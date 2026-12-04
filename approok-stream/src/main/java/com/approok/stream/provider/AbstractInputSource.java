@@ -14,6 +14,7 @@ public abstract class AbstractInputSource<T> implements InputSource<T> {
 	protected final String id;
 	private long transferred;
 	private final boolean compress;
+	protected Exception readFailure;
 	private int inputBufferSize = InputSource.DEFAULT_READ_BUFFER_SIZE;
 
 	/**
@@ -35,6 +36,11 @@ public abstract class AbstractInputSource<T> implements InputSource<T> {
 	public AbstractInputSource(String id, boolean compress) {
 		this.id = id;
 		this.compress = compress;
+	}
+
+	/** Returns the cause of the most recent unsuccessful read, or null at EOF. */
+	public final Exception lastReadFailure() {
+		return readFailure;
 	}
 
 	@Override

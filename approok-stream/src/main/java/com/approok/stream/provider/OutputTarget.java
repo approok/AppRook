@@ -42,7 +42,11 @@ public interface OutputTarget<T> {
 	 */
 	public T getChannel();
 
-	/** {@return the destination cleanup outcome} */
+	/**
+	 * Closes the destination. Starting this operation on an active built-in target requests
+	 * cancellation of its managed send until the last write or final acknowledgement is accepted.
+	 * @return the destination cleanup outcome
+	 */
 	public Future<Void> close();
 
 	/**

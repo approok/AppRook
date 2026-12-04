@@ -50,7 +50,8 @@ public interface Chain extends Serializable {
 	public Handler<ChainLink> onChainLinkTransferException();
 
 	/**
-	 * Registers the callback used when a link transfer fails.
+	 * Registers the link error callback. A managed single-target send reports its terminal failure
+	 * or cancellation here after cleanup.
 	 *
 	 * @param event callback to receive the event
 	 */
@@ -64,7 +65,8 @@ public interface Chain extends Serializable {
 	public Handler<ChainLink> onChainTransferComplated();
 
 	/**
-	 * Registers the callback used when the chain finishes transferring.
+	 * Registers the completion callback. A managed single-target send reports success after its
+	 * last local write or final remote acknowledgement and successful local cleanup.
 	 *
 	 * @param event callback to receive the event
 	 */

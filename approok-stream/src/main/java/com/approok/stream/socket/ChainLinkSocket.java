@@ -1,6 +1,7 @@
 package com.approok.stream.socket;
 
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 import org.apache.commons.lang3.SerializationUtils;
 
@@ -14,6 +15,7 @@ import com.approok.core.socket.tcp.AbstractMessageSocket;
 import com.approok.stream.chain.Chain;
 import com.approok.stream.chain.ChainLink;
 import com.approok.stream.provider.OutputTarget;
+import com.approok.stream.provider.SocketOutputTarget;
 import com.approok.stream.type.StreamTCPMessageCode;
 
 import io.netty.channel.ChannelFuture;
@@ -26,6 +28,11 @@ public class ChainLinkSocket extends AbstractMessageSocket {
 
 	private Chain chain;
     private Handler<Throwable> transferFailure;
+	private BiConsumer<AbstractInteractMessage, ChannelFuture> finalReplyObserver;
+
+	void observeFinalReply(BiConsumer<AbstractInteractMessage, ChannelFuture> observer) {
+		finalReplyObserver = observer;
+	}
     /**
      * Sets the transfer failure.
      *
@@ -89,47 +96,47 @@ public class ChainLinkSocket extends AbstractMessageSocket {
 	}
 
     private boolean handleTransferMessage(AbstractInteractMessage event) {
-
-			switch (event.getCode()) {
-			case StreamTCPMessageCode.STREAM_CHAIN_LINK_TRANSFER_COMPLATE: {
-                if (mSocketOutputTarget instanceof com.approok.stream.provider.SocketOutputTarget target) {
-                    if (!target.acknowledgeTransfer(event)) return false;
-                } else getContext().cancel(mTimeoutTimerId);
-                if (onChainLinkTransferComplated != null) {
-					onChainLinkTransferComplated.handle(currentChainLink);
-				}
-				if (mSocketOutputTarget.onChainLinkTransferComplated() != null) {
-					mSocketOutputTarget.onChainLinkTransferComplated().handle(currentChainLink);
-				}
-				break;
-			}
-			case StreamTCPMessageCode.STREAM_CHAIN_TRANSFER_COMPLATE: {
-                if (mSocketOutputTarget instanceof com.approok.stream.provider.SocketOutputTarget target) {
-                    if (!target.acknowledgeTransfer(event)) return false;
-                } else getContext().cancel(mTimeoutTimerId);
-                if (onChainLinkTransferComplated != null) {
-					onChainLinkTransferComplated.handle(currentChainLink);
-				}
-				if (mSocketOutputTarget.onChainLinkTransferComplated() != null) {
-					mSocketOutputTarget.onChainLinkTransferComplated().handle(currentChainLink);
-				}
-
-				close();
-				break;
-			}
-            case StreamTCPMessageCode.STREAM_CHAIN_TRANSFER_EXCEPTION: {
+        switch (event.getCode()) {
+        case StreamTCPMessageCode.STREAM_CHAIN_LINK_TRANSFER_COMPLATE:
+        case StreamTCPMessageCode.STREAM_CHAIN_TRANSFER_COMPLATE:
+            if (mSocketOutputTarget instanceof SocketOutputTarget target) {
+                if (!target.acknowledgeTransfer(event)) return false;
+            } else {
                 getContext().cancel(mTimeoutTimerId);
-                try {
-                    if (transferFailure != null) transferFailure.handle(event.cause());
-                    else if (mSocketOutputTarget != null && mSocketOutputTarget.onTransferException() != null)
-                        mSocketOutputTarget.onTransferException().handle(event.cause());
-                    if (onChainTransferException != null) onChainTransferException.handle(currentChainLink);
-                } finally { close(); }
-                break;
             }
-            default: return false;
+            notifyObserver(onChainLinkTransferComplated, currentChainLink);
+            if (mSocketOutputTarget != null)
+                notifyObserver(mSocketOutputTarget.onChainLinkTransferComplated(), currentChainLink);
+            if (event.getCode() == StreamTCPMessageCode.STREAM_CHAIN_TRANSFER_COMPLATE && !isManaged())
+                close();
+            return true;
+        case StreamTCPMessageCode.STREAM_CHAIN_TRANSFER_EXCEPTION:
+            try {
+                if (transferFailure != null) notifyObserver(transferFailure, event.cause());
+                else if (mSocketOutputTarget != null)
+                    notifyObserver(mSocketOutputTarget.onTransferException(), event.cause());
+                notifyObserver(onChainTransferException, currentChainLink);
+            } finally {
+                if (!isManaged()) close();
             }
             return true;
+        default:
+            return false;
+        }
+    }
+
+    private boolean isManaged() {
+        return mSocketOutputTarget instanceof SocketOutputTarget target && target.isChainManaged();
+    }
+
+    private static <T> void notifyObserver(Handler<T> observer, T value) {
+        if (observer == null) return;
+        try {
+            observer.handle(value);
+        } catch (RuntimeException error) {
+            System.getLogger(ChainLinkSocket.class.getName()).log(System.Logger.Level.ERROR,
+                    "Stream socket observer failed", error);
+        }
     }
 
 	/**
@@ -174,7 +181,10 @@ public class ChainLinkSocket extends AbstractMessageSocket {
 
 	@Override
 	public ChannelFuture writeAndFlush(AbstractInteractMessage msg) {
-		return writeAndFlush(((AbstractInteractMessage) msg).setNodeId(getContext().id()).serialize().toComBuff());
+		ChannelFuture write = writeAndFlush(msg.setNodeId(getContext().id()).serialize().toComBuff());
+		if (finalReplyObserver != null && msg.getCode() == StreamTCPMessageCode.STREAM_CHAIN_TRANSFER_COMPLATE)
+			finalReplyObserver.accept(msg, write);
+		return write;
 	}
 
 	@Override

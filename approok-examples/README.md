@@ -534,13 +534,20 @@ The launcher starts a fresh sender and receiver JVM for each scenario. The recei
 
 The printed run directory retains the sample, the complete destination and per-process logs. The destination path is chosen locally by the receiver. The example uses plain TCP on loopback.
 
+The launcher also transfers an empty file and checks its final acknowledgement at byte zero. To check compatibility with a previous build, supply its examples classpath. The launcher sends an empty file with the current sender to the previous receiver, then a non-empty file with the previous sender to the current receiver.
+
+```powershell
+$legacyCp = 'C:/path/to/previous/AppRook/approok-examples/target/classes;C:/path/to/previous/AppRook/approok-examples/target/dependency/*'
+java "-Dapprook.stream.legacyClasspath=$legacyCp" -cp $exampleCp com.approok.examples.stream.TcpFileStreamExample
+```
+
 To run the two roles yourself, use the same classpath in two terminals. In the receiver terminal, choose a new destination in an existing directory.
 
 ```powershell
 java -cp $exampleCp com.approok.examples.stream.TcpFileStreamReceiver 0 'C:/temp/received.bin'
 ```
 
-Use the printed port in the sender terminal and pass a small, non-empty input file. The receiver waits up to 30 seconds for the transfer after printing its port.
+Use the printed port in the sender terminal and pass a small input file. The receiver waits up to 30 seconds for the transfer after printing its port.
 
 ```powershell
 $receiverPort = 54001 # Replace with the printed port.

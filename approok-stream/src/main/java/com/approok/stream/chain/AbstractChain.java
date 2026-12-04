@@ -1,15 +1,19 @@
 package com.approok.stream.chain;
 
 import java.util.Base64;
+import java.util.List;
+import java.util.function.Supplier;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.approok.core.Context;
+import com.approok.core.async.Future;
 import com.approok.core.async.Handler;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.json.JsonObject;
 import com.approok.core.message.TCPMessage;
 import com.approok.core.socket.tcp.NetworkClientConfig;
 import com.approok.stream.provider.OutputProvider;
+import com.approok.stream.provider.OutputTarget;
 import com.approok.stream.provider.SocketOutputTarget;
 import com.approok.stream.socket.ChainLinkSocket;
 import com.approok.stream.type.ChainType;
@@ -61,6 +65,10 @@ public abstract class AbstractChain implements Chain {
 	@JsonIgnore
 	private OutputProvider outputProvider;
 
+	private transient volatile SingleTargetTransfer transfer;
+	private transient Exception readFailure;
+	private transient volatile Future<Void> inputClosure;
+
 	/**
 	 * Creates a chain and connects provider errors to its link error callback when a provider is supplied.
 	 *
@@ -83,7 +91,7 @@ public abstract class AbstractChain implements Chain {
 			}
 
 			outputProvider.onExceptionCaught(h -> {
-				if (onChainLinkTransferException != null) {
+				if (transfer == null && currentChainLink != null && onChainLinkTransferException != null) {
 					currentChainLink.setCause(h);
 					onChainLinkTransferException.handle(currentChainLink);
 				}
@@ -108,12 +116,12 @@ public abstract class AbstractChain implements Chain {
 			}
 			break;
 		case FIRST_PART:
-			if (chainLink.isFirstChainLink()) {
+			if (getData() != null && chainLink.isFirstChainLink()) {
 				chainLink.getChainInfo().put("data", getData().toString());
 			}
 			break;
 		case LAST_PART:
-			if (chainLink.isLastChainLink()) {
+			if (getData() != null && chainLink.isLastChainLink()) {
 				chainLink.getChainInfo().put("data", getData().toString());
 			}
 			break;
@@ -131,6 +139,11 @@ public abstract class AbstractChain implements Chain {
 	private Handler<TCPMessage> linkMessageReceived = new Handler<TCPMessage>() {
 		@Override
 		public void handle(TCPMessage event) {
+			SingleTargetTransfer active = transfer;
+			if (active != null) {
+				active.reply(event);
+				return;
+			}
 			if (currentChainLink != null) {
 				currentChainLink.setSocket(event.getSocket());
 			}
@@ -178,6 +191,22 @@ public abstract class AbstractChain implements Chain {
 	 */
 	@Override
 	public void send() {
+		SingleTargetTransfer singleTarget = null;
+		synchronized (this) {
+			if (transfer != null) return;
+			List<OutputTarget<?>> outputs = outputProvider == null ? null : outputProvider.getOutputs();
+			List<OutputTarget<?>> targets = outputs == null ? List.of() : outputs.stream()
+					.filter(target -> id != null && id.equals(target.getChainId())).toList();
+			if (targets.size() <= 1) {
+				singleTarget = new SingleTargetTransfer(this, outputProvider, targets.isEmpty() ? null : targets.getFirst());
+				transfer = singleTarget;
+				singleTarget.observeTarget();
+			}
+		}
+		if (singleTarget != null) {
+			singleTarget.start();
+			return;
+		}
 		outputProvider.initOutputs(id).onSuccess(h -> {
 			outputProvider.getOutputs().forEach(o -> {
 				if (o instanceof SocketOutputTarget) {
@@ -189,6 +218,37 @@ public abstract class AbstractChain implements Chain {
 			f.printStackTrace();
 		});
 
+	}
+
+	/** Lets the socket claim a valid ACK before running any application callbacks. */
+	public final boolean acceptAcknowledgement(ChainLink link, boolean finalAck, long acknowledgedPosition) {
+		SingleTargetTransfer active = transfer;
+		return active == null || active.acknowledge(link, finalAck, acknowledgedPosition);
+	}
+
+	final void rememberReadFailure(Exception cause) {
+		readFailure = cause;
+	}
+
+	final ChainLink readForTransfer() throws Exception {
+		readFailure = null;
+		ChainLink link = nextChainLink();
+		if (readFailure != null) throw readFailure;
+		return link;
+	}
+
+	final synchronized void closeSource(Supplier<Future<Void>> close) {
+		if (inputClosure == null) inputClosure = close.get();
+	}
+
+	final void resetSourceClosure() {
+		inputClosure = null;
+	}
+
+	final Future<Void> closeTransferInput() {
+		close();
+		Future<Void> result = inputClosure;
+		return result == null ? Future.succeededFuture() : result;
 	}
 
 	private void sendNextChainLink() {
@@ -263,7 +323,7 @@ public abstract class AbstractChain implements Chain {
 
 	@JsonIgnore
 	public double getCompletionRate() {
-		return (double) position / (double) chainSize * 100;
+		return chainSize == 0 ? (complated ? 100 : 0) : (double) position / (double) chainSize * 100;
 	}
 
 	@Override

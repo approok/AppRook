@@ -11,15 +11,15 @@ import java.util.concurrent.TimeUnit;
 
 import com.approok.core.message.Message;
 
-/** Verifies successful and interrupted TCP file streams with separate sender and receiver JVMs. */
+/** Verifies complete, empty and interrupted TCP file streams with separate sender and receiver JVMs. */
 public final class TcpFileStreamExample {
 
     private TcpFileStreamExample() {
     }
 
     /**
-     * Creates a binary source, verifies final acknowledgement and byte equality,
-     * then repeats with a deliberate disconnect and checks that no partial output remains.
+     * Checks final acknowledgement and byte equality for complete and empty files,
+     * then verifies partial file cleanup after a deliberate disconnect.
      *
      * @param args unused command-line arguments
      * @throws Exception if a process, transfer or verification fails
@@ -35,15 +35,19 @@ public final class TcpFileStreamExample {
         Path source = Files.write(directory.resolve("source.bin"), sample);
         System.out.println("TCP stream run directory: " + directory);
 
-        Path received = directory.resolve("received.bin");
-        run(directory, source, received, false);
-        if (Files.mismatch(source, received) != -1) {
-            throw new IOException("The received file differs from the source");
+        String current = System.getProperty("java.class.path");
+        transfer(directory, "complete", source, current, current);
+        Path empty = Files.createFile(directory.resolve("empty.bin"));
+        transfer(directory, "empty", empty, current, current);
+
+        String legacy = System.getProperty("approok.stream.legacyClasspath");
+        if (legacy != null && !legacy.isBlank()) {
+            transfer(directory, "legacy-receiver", empty, current, legacy);
+            transfer(directory, "legacy-sender", source, legacy, current);
         }
-        System.out.println("Byte-for-byte TCP transfer verified (" + sample.length + " bytes)");
 
         Path interrupted = directory.resolve("interrupted.bin");
-        run(directory, source, interrupted, true);
+        run(directory, "interrupted", source, interrupted, true, current, current);
         try (var files = Files.list(directory)) {
             if (Files.exists(interrupted) || files.anyMatch(file -> file.toString().endsWith(".part"))) {
                 throw new IOException("The interrupted stream left a final or staged file");
@@ -52,16 +56,26 @@ public final class TcpFileStreamExample {
         System.out.println("Interrupted TCP transfer verified; no destination or staging file remains");
     }
 
-    private static void run(Path directory, Path source, Path destination, boolean interrupt) throws Exception {
-        String label = interrupt ? "interrupted" : "complete";
+    private static void transfer(Path directory, String label, Path source, String senderCp, String receiverCp)
+            throws Exception {
+        Path destination = directory.resolve(label.equals("complete") ? "received.bin" : label + "-received.bin");
+        run(directory, label, source, destination, false, senderCp, receiverCp);
+        if (Files.mismatch(source, destination) != -1) {
+            throw new IOException("The received file differs from the source");
+        }
+        System.out.println(label + " transfer verified byte for byte (" + Files.size(source) + " bytes)");
+    }
+
+    private static void run(Path directory, String label, Path source, Path destination, boolean interrupt,
+            String senderCp, String receiverCp) throws Exception {
         var receiverArgs = new ArrayList<>(List.of("0", destination.toString()));
         if (interrupt) {
             receiverArgs.add("--interrupt");
         }
-        try (var receiver = Child.start(TcpFileStreamReceiver.class, directory.resolve(label + "-receiver.log"),
+        try (var receiver = Child.start(TcpFileStreamReceiver.class, receiverCp, directory.resolve(label + "-receiver.log"),
                 receiverArgs)) {
             int port = receiver.awaitPort();
-            try (var sender = Child.start(TcpFileStreamSender.class, directory.resolve(label + "-sender.log"),
+            try (var sender = Child.start(TcpFileStreamSender.class, senderCp, directory.resolve(label + "-sender.log"),
                     List.of(Integer.toString(port), source.toString()))) {
                 if (interrupt) {
                     String senderLog = sender.awaitExit(TcpFileStreamSender.INTERRUPTED);
@@ -89,11 +103,11 @@ public final class TcpFileStreamExample {
     }
 
     private record Child(Process process, Path log) implements AutoCloseable {
-        private static Child start(Class<?> entryPoint, Path log, List<String> args) throws IOException {
+        private static Child start(Class<?> entryPoint, String classpath, Path log, List<String> args) throws IOException {
             Path bin = Path.of(System.getProperty("java.home"), "bin");
             Path java = bin.resolve(System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java");
             var command = new ArrayList<>(List.of(java.toString(), "-Dstdout.encoding=UTF-8",
-                    "-Dstderr.encoding=UTF-8", "-cp", System.getProperty("java.class.path"), entryPoint.getName()));
+                    "-Dstderr.encoding=UTF-8", "-cp", classpath, entryPoint.getName()));
             command.addAll(args);
             Process process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
             return new Child(process, log);

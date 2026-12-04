@@ -52,8 +52,8 @@ public final class TcpFileStreamSender {
             throw new IllegalArgumentException("Supply a receiver port between 1 and 65535");
         }
         Path source = Path.of(args[1]);
-        if (!Files.isRegularFile(source) || Files.size(source) == 0) {
-            throw new IllegalArgumentException("Supply a non-empty regular source file");
+        if (!Files.isRegularFile(source)) {
+            throw new IllegalArgumentException("Supply a regular source file");
         }
 
         var app = new EventBusApplication("tcp-file-stream-sender", ExampleSupport.runtimeConfig());

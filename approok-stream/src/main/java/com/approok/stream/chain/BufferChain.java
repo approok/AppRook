@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.approok.core.Context;
+import com.approok.core.buffer.Buffer;
 import com.approok.core.buffer.BufferChannel;
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonObject;
@@ -69,12 +70,17 @@ public class BufferChain extends AbstractChain {
 			if (bufferInputSource.readNextBuffer()) {
 				setComplated(bufferInputSource.inputReadComplated());
 				setPosition(bufferInputSource.inputPosition());
-				ChainLink message = createLink(bufferInputSource.buffer());
-				return message;
+				Buffer payload = bufferInputSource.buffer();
+				try {
+					return createLink(payload);
+				} finally {
+					payload.release();
+				}
 			}
+			rememberReadFailure(bufferInputSource.lastReadFailure());
 			return null;
 		} catch (Exception e) {
-			e.printStackTrace();
+			rememberReadFailure(e);
 			return null;
 		}
 	}
@@ -91,7 +97,7 @@ public class BufferChain extends AbstractChain {
 
 	@Override
 	public void close() {
-		bufferInputSource.close();
+		if (bufferInputSource != null) closeSource(bufferInputSource::close);
 	}
 
 	@Override
@@ -111,6 +117,7 @@ public class BufferChain extends AbstractChain {
 	 */
 	public void setBufferInputSource(BufferInputSource bufferInputSource) {
 		this.bufferInputSource = bufferInputSource;
+		resetSourceClosure();
 	}
 
 }

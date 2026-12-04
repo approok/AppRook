@@ -47,7 +47,7 @@ public class FileOutputTarget extends AbstractOutputTarget<FileChannel> {
 
 	@Override
 	public Future<FileChannel> init() {
-		return Future.future(promise -> {
+		return initializeOnce(promise -> {
 			try {
 				this.outFile = new RandomAccessFile(getFile().toFile(), "rw");
 				this.channel = outFile.getChannel();
@@ -71,11 +71,14 @@ public class FileOutputTarget extends AbstractOutputTarget<FileChannel> {
                     onChainLinkTransferComplated().handle(chainLink);
             });
             try {
+                if (isClosing()) throw new IOException("Stream file target is closed");
+                if (isTrackedByChain() && chainLink.getChainSize() == 0) channel.truncate(0);
                 Buffer buffer = chainLink.getPayload();
                 try {
                     java.nio.ByteBuffer bytes = buffer.byteBuf().nioBuffer();
                     while (bytes.hasRemaining()) channel.write(bytes);
                 } finally { buffer.release(); }
+                notifyLocalWrite(chainLink);
                 promise.tryComplete();
             } catch (Exception error) {
                 setStatus(OutputTargetStatus.FAILED);
@@ -86,17 +89,15 @@ public class FileOutputTarget extends AbstractOutputTarget<FileChannel> {
 
 	@Override
 	public Future<Void> close() {
-		return Future.future(promise -> {
+		return closeOnce(promise -> {
 			try {
-				getChannel().close();
-				outFile.close();
+				// Closing the RandomAccessFile closes its associated FileChannel.
+				if (outFile != null) outFile.close();
 				promise.complete();
 			} catch (IOException e) {
-				e.printStackTrace();
 				promise.fail(e);
 			}
 		});
-
 	}
 
 	/** {@return the file} */
