@@ -1,0 +1,18 @@
+{
+  "telemetryConfig": {
+    "schemaVersion": 1,
+    "gatewayUniqueIp": {
+      "dailyEnabled": true,
+      "monthlyEnabled": true,
+      "timeZone": "UTC",
+      "precision": 12,
+      "dailyRetention": 32,
+      "monthlyRetention": 6,
+      "maxGatewayBytes": 262144,
+      "maxDiskBytes": 16777216,
+      "pollIntervalMs": 15000,
+      "keyFile": "secrets/gateway-unique-ip.key",
+      "directory": "var/management-gateway-unique-ip"
+    }
+  }
+}

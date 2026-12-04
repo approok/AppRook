@@ -1,0 +1,16 @@
+{
+  "type": "EventBusApp",
+  "name": "queue-example",
+  "appRookConfig": {
+    "contextThreadCount": 1,
+    "workerThreadCount": 1
+  },
+  "eventBusConfig": {},
+  "application": {
+    "workerName": "invoice-worker",
+    "concurrency": 2,
+    "pollingIntervalMillis": 50,
+    "jobs": ["invoice-101", "invoice-102", "invoice-103"],
+    "rejectedJob": "invoice-102"
+  }
+}

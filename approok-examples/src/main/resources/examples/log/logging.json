@@ -1,0 +1,4 @@
+{
+  "consoleLevels": ["INFO", "WARNING", "ERROR"],
+  "fileLevels": ["DEBUG", "INFO", "WARNING", "ERROR"]
+}

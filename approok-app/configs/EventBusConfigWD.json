@@ -1,0 +1,82 @@
+{
+	"name": "wilabs-exp-eventbus",
+	"type": "EventBusApp",
+	"clusterConfig": {
+		"sslConfiguration": {
+			"keyStoreAlias": "approok-example",
+			"keyStoreFilePath": "resources/certs/example-tls.jks",
+			"keyStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"keyStoreType": "JKS",
+			"trustStoreFilePath": "resources/certs/example-tls.jks",
+			"trustStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"trustStoreType": "JKS",
+			"disabledTrustManager": true,
+			"ssl": true,
+			"sslEngine": "JDK"
+		},
+		"clusterName": "approok-example",
+		"discoverySpiConfig": {
+			"discoveryType": "HTTP",
+			"discoveryServerAddress": "https://localhost:2021/dsc/",
+			"idleTimeout": 0,
+			"idleTimeoutUnit": "SECONDS",
+			"sslHandshakeTimeout": 2000,
+			"sslHandshakeTimeoutUnit": "MILLISECONDS",
+			"messageResponseTimeout": 1000,
+			"connectTimeout": 60000,
+			"trustAll": false,
+			"reconnectAttempts": -1,
+			"reconnectInterval": 2000
+		},
+		"communicationSpiConfig": {
+			"sendBufferSize": 1048576,
+			"receiveBufferSize": 1048576,
+			"idleTimeout": 0,
+			"idleTimeoutUnit": "SECONDS",
+			"sslHandshakeTimeout": 2000,
+			"sslHandshakeTimeoutUnit": "MILLISECONDS",
+			"messageResponseTimeout": 1000,
+			"connectTimeout": 60000,
+			"trustAll": false,
+			"reconnectAttempts": 0,
+			"reconnectInterval": 2000,
+			"localAddress": {
+				"host": "127.0.0.1/28",
+				"port": "44508",
+				"path": null
+			}
+		}
+	},
+	"eventBusConfig": {
+		"accessEntry": [
+			{
+				"accessEntryType": "ANY"
+			}
+		],
+		"timeout": 60000,
+		"requestQueueSize": 1000,
+		"queueSizeMode": "ACCEPT_NEW"
+	},
+	"logger": {
+		"prpvides":[{
+		
+		}],
+		"announceAddress": "example.logs",
+		"systemLogAnnounceAddress": "example.system-logs"
+	},
+	"application": {
+		"user": {
+			"type": "secureObject",
+			"encrytMethod": "RSA",
+			"privateKeyPath": "$ENV(APPROOK_DEMO_EVENTBUS_PRIVATE_KEY)",
+			"val": "$ENV(APPROOK_DEMO_EVENTBUS_ENCRYPTED_USER)"
+		},
+		"password": {
+			"type": "secureObject",
+			"encrytMethod": "RSA",
+			"privateKeyPath": "$ENV(APPROOK_DEMO_EVENTBUS_PRIVATE_KEY)",
+			"val": "$ENV(APPROOK_DEMO_EVENTBUS_ENCRYPTED_PASSWORD)"
+		}
+		
+	}
+}

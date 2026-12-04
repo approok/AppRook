@@ -1,0 +1,16 @@
+{
+  "type": "EventBusApp",
+  "name": "hello-demo",
+  "appRookConfig": {
+    "contextThreadCount": 1,
+    "workerThreadCount": 2
+  },
+  "eventBusConfig": {},
+  "logger": {
+    "providers": [{ "type": "CONSOLE" }]
+  },
+  "application": {
+    "greeting": "Welcome to the AppRook demo",
+    "audience": "AppRook developer"
+  }
+}

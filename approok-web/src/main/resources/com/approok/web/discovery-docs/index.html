@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>AppRook İletişim Kataloğu</title>
+  <link rel="stylesheet" href="./theme.css">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="catalog.js" defer></script>
+</head>
+<body>
+<div id="ar-catalog" lang="tr">
+  <aside class="ar-sidebar">
+    <div class="ar-brand"><span class="ar-mark" aria-hidden="true"></span><strong>AppRook<small>Discovery</small></strong></div>
+    <nav aria-label="Protokol filtresi">
+      <span class="ar-group">Katalog</span>
+      <button type="button" data-filter="all" aria-pressed="true">Tüm kanallar</button>
+      <span class="ar-group">Protokoller</span>
+      <button type="button" data-filter="http">HTTP / HTTPS</button>
+      <button type="button" data-filter="bus">EventBus</button>
+      <button type="button" data-filter="tcp">TCP</button>
+      <button type="button" data-filter="queue">Queue Manager</button>
+    </nav>
+  </aside>
+  <main>
+    <header class="ar-header"><strong>Discovery Service</strong><span class="ar-mode">Salt okunur</span></header>
+    <div class="ar-content">
+      <header class="ar-banner">
+        <div class="ar-banner-copy"><h1>İletişim kataloğu</h1><p><span id="ar-cluster">Discovery</span> <span aria-hidden="true">·</span> <code id="ar-base"></code></p></div>
+        <div class="ar-art" aria-hidden="true"><div class="ar-network"><i></i><i></i><b class="ar-mark"></b><em></em><em></em><em></em><em></em></div></div>
+      </header>
+      <div class="ar-controls">
+        <label class="ar-search"><span class="ar-hidden">Kanal ara</span><span class="ar-magnifier" aria-hidden="true"></span><input type="search" placeholder="İşlem, adres veya hizmet ara" id="ar-query" autocomplete="off"></label>
+        <label class="ar-scope">Kapsam <select id="ar-scope"><option value="cluster">Tüm küme</option><option value="local">Yerel düğüm</option><option value="examples">Örnekler</option></select></label>
+      </div>
+      <div id="ar-notice" role="status" hidden></div>
+      <div class="ar-layout">
+        <section class="ar-panel ar-results" aria-label="Kanal listesi">
+          <div class="ar-list-head"><h2>Kanallar</h2><span id="ar-count" role="status"></span></div>
+          <div id="ar-rows"></div><button id="ar-more" type="button" hidden>Daha fazla göster</button>
+        </section>
+        <section id="ar-detail" class="ar-panel ar-detail" aria-label="Kanal belgesi">
+          <div class="ar-doc-head">
+            <div class="ar-meta"><span id="ar-kind" class="ar-kind"></span><span id="ar-service"></span></div>
+            <h2 id="ar-title"></h2>
+            <code id="ar-address" class="ar-address"></code>
+            <p id="ar-description"></p>
+          </div>
+          <div class="ar-tabs" role="group" aria-label="Belge bölümü">
+            <button type="button" data-section="input">Girdi</button>
+            <button type="button" data-section="output">Yanıt</button>
+            <button type="button" data-section="error">Hata</button>
+          </div>
+          <div class="ar-body" aria-live="polite">
+            <label id="ar-choice-label" hidden><span id="ar-choice-caption"></span> <select id="ar-choice"></select></label>
+            <div class="ar-outcome" id="ar-outcome" hidden></div>
+            <div class="ar-fields" id="ar-fields"></div>
+            <div class="ar-example-heading"><h3>Örnek gövde</h3><code id="ar-media"></code></div>
+            <pre class="ar-json"><code id="ar-example"></code></pre>
+            <details id="ar-schema-box"><summary>JSON Schema</summary><pre class="ar-json"><code id="ar-schema"></code></pre></details>
+          </div>
+          <div id="ar-gateway" hidden></div>
+          <footer class="ar-source"><span>Kaynak düğüm</span><code id="ar-node"></code></footer>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,39 @@
+{
+  "name": "crm-auth",
+  "type": "OAuthAuthorizationServerApp",
+  "eventBusConfig": {},
+  "endPointConfig": {
+    "host": "127.0.0.1",
+    "port": 8443,
+    "rootPath": "/",
+    "ssl": true,
+    "sslConfiguration": {
+      "keyStoreType": "PKCS12",
+      "keyStoreFilePath": "$ENV(CRM_TLS_KEYSTORE)",
+      "keyStorePassword": "$ENV(CRM_TLS_PASSWORD)"
+    }
+  },
+  "oauthAuthorizationServer": {
+    "issuer": "https://localhost:8443",
+    "audience": "crm-api",
+    "signingKeyRef": "$ENV(CRM_SIGNING_KEYSTORE)",
+    "signingKeyAlias": "$ENV(CRM_SIGNING_ALIAS)",
+    "signingKeyPassword": "$ENV(CRM_SIGNING_PASSWORD)",
+    "scopes": ["customers.read", "customers.write"],
+    "userLogin": {
+      "users": {
+        "ada": {
+          "id": "crm-user-ada",
+          "passwordVerifier": "$ENV(CRM_USER_PASSWORD_VERIFIER)"
+        }
+      }
+    },
+    "clients": {
+      "crm-browser": {
+        "grantTypes": ["authorization_code"],
+        "redirectUris": ["https://localhost:9443/oauth/callback"],
+        "scopes": ["customers.read"]
+      }
+    }
+  }
+}

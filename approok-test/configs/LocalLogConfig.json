@@ -1,0 +1,87 @@
+{
+	"name": "demo-local-log",
+	"type": "EventBusApp",
+	"clusterConfig": {
+		"sslConfiguration": {
+			"keyStoreAlias": "approok-example",
+			"keyStoreFilePath": "$ENV(APPROOK_EXAMPLE_TLS_STORE)",
+			"keyStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"keyStoreType": "JKS",
+			"trustStoreFilePath": "$ENV(APPROOK_EXAMPLE_TLS_STORE)",
+			"trustStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"trustStoreType": "JKS",
+			"disabledTrustManager": true,
+			"ssl": true,
+			"sslEngine": "JDK"
+		},
+		"clusterName": "approok-example",
+		"authTokenValidationAnnounceAddress": "demo.auth.validate",
+		"discoverySpiConfig": {
+			"sendBufferSize": 1048576,
+			"receiveBufferSize": 1048576,
+			"idleTimeout": 0,
+			"idleTimeoutUnit": "SECONDS",
+			"sslHandshakeTimeout": 2000,
+			"sslHandshakeTimeoutUnit": "MILLISECONDS",
+			"messageResponseTimeout": 1000,
+			"connectTimeout": 60000,
+			"trustAll": false,
+			"reconnectAttempts": 3,
+			"reconnectInterval": 2000,
+			"localAddress": {
+				"port": 44505,
+				"path": null,
+				"host": "127.0.0.1"
+			},
+			"ips": [
+				"127.0.0.1:44600..44610"
+			],
+			"subnets": null
+		},
+		"communicationSpiConfig": {
+			"sendBufferSize": 1048576,
+			"receiveBufferSize": 1048576,
+			"idleTimeout": 0,
+			"idleTimeoutUnit": "SECONDS",
+			"sslHandshakeTimeout": 2000,
+			"sslHandshakeTimeoutUnit": "MILLISECONDS",
+			"messageResponseTimeout": 1000,
+			"connectTimeout": 60000,
+			"trustAll": false,
+			"reconnectAttempts": 3,
+			"reconnectInterval": 2000,
+			"localAddress": {
+				"port": 44605,
+				"path": null,
+				"host": "127.0.0.1"
+			}
+		}
+	},
+	"eventBusConfig": {
+		"accessEntry": [
+			{
+				"accessEntryType": "ANY"
+			}
+		],
+		"timeout": 60000,
+		"requestQueueSize": 1000,
+		"queueSizeMode": "ACCEPT_NEW"
+	},
+	"logger": {
+		"announceAddress": "demo.log.announce",
+		"systemLogAnnounceAddress": "demo.log.system.announce",
+		"localLogFileNamePattern": "example-%g.log",
+		"localFileSizeLimit": 3,
+		"maxiumLocalFileCount": 30,
+		"localLogFilePath": "."
+	},
+	"application": {
+		"DWHCouchBaseConnectionInfo": {
+			"host": "127.0.0.1",
+			"port": 8091,
+			"managerPort": 8091,
+			"user": "demo_couchbase",
+			"password": "$ENV(APPROOK_DEMO_COUCHBASE_PASSWORD)"
+		}
+	}
+}

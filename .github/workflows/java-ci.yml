@@ -1,0 +1,57 @@
+name: Java checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: java-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  java-checks:
+    name: Java 25 build and smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Install Maven 3.10.0
+        run: |
+          archive="$RUNNER_TEMP/apache-maven-3.10.0-bin.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' \
+            https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.0/apache-maven-3.10.0-bin.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' \
+            908b1501bfb420bf7c8affb855534a9c407fd6099367bfb9f2f2dcb8e9799102bffb84518cde74c679bd76870247c6528683abdd620581bffa90f95d92d175aa \
+            "$archive" | sha512sum --check
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP"
+          printf '%s\n' "$RUNNER_TEMP/apache-maven-3.10.0/bin" >> "$GITHUB_PATH"
+
+      - name: Build and run the default tests
+        run: mvn -B -ntp package
+
+      - name: Run Hello World
+        run: |
+          output="$(java -cp 'approok-examples/target/classes:approok-examples/target/dependency/*' \
+            com.approok.examples.helloworld.HelloWorld)"
+          printf '%s\n' "$output"
+          grep -Fq 'Hello from AppRook! Application: hello-world' <<< "$output"

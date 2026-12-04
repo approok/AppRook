@@ -1,0 +1,152 @@
+{
+	"name": "wilabs-exp-management",
+	"type": "ManagementApp",
+	"appRookConfig": {
+		"contextThreadCount": 400,
+		"workerThreadCount": 400
+	},
+	"clusterConfig": {
+		"sslConfiguration": {
+			"keyStoreAlias": "approok-example",
+			"keyStoreFilePath": "resources/certs/example-tls.jks",
+			"keyStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"keyStoreType": "JKS",
+			"trustStoreFilePath": "resources/certs/example-tls.jks",
+			"trustStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"trustStoreType": "JKS",
+			"disabledTrustManager": true,
+			"ssl": true,
+			"sslEngine": "JDK"
+		},
+		"clusterName": "approok-example",
+		"discoverySpiConfig": {
+			"discoveryType": "HTTP",
+			"discoveryServerAddress": "https://localhost:2021/dsc/",
+			"idleTimeout": 0,
+			"idleTimeoutUnit": "SECONDS",
+			"sslHandshakeTimeout": 1000,
+			"sslHandshakeTimeoutUnit": "MILLISECONDS",
+			"messageResponseTimeout": 1000,
+			"connectTimeout": 60000,
+			"trustAll": false,
+			"reconnectAttempts": -1,
+			"reconnectInterval": 2000
+		},
+		"communicationSpiConfig": {
+			"sendBufferSize": 1048576,
+			"receiveBufferSize": 1048576,
+			"idleTimeout": 0,
+			"idleTimeoutUnit": "SECONDS",
+			"sslHandshakeTimeout": 2000,
+			"sslHandshakeTimeoutUnit": "MILLISECONDS",
+			"messageResponseTimeout": 5000,
+			"connectTimeout": 60000,
+			"trustAll": false,
+			"reconnectAttempts": 0,
+			"reconnectInterval": 2000,
+			"localAddress": {
+				"host": "127.0.0.1",
+				"port": 44590,
+				"path": null
+			}
+		}
+	},
+	"endPointConfig": {
+		"port": 43348,
+		"host": "127.0.0.1",
+		"rootPath": "/mgt",
+		"sendBufferSize": 1048576,
+		"receiveBufferSize": 1048576,
+		"idleTimeout": 0,
+		"idleTimeoutUnit": "SECONDS",
+		"compressionSupported": false,
+		"compressionLevel": 6,
+		"maxChunkSize": 8192,
+		"maxInitialLineLength": 4096,
+		"maxHeaderSize": 1048576,
+		"handle100ContinueAutomatically": false,
+		"maxBodySize": 5242880,
+		"useDefaultBodyHanlder": true,
+		"ssl": true,
+		"sslConfiguration": {
+			"keyStoreAlias": "approok-example",
+			"keyStoreFilePath": "resources/certs/example-tls.jks",
+			"keyStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"keyStoreType": "JKS",
+			"trustStoreFilePath": "resources/certs/example-tls.jks",
+			"trustStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"trustStoreType": "JKS",
+			"disabledTrustManager": true,
+			"ssl": true,
+			"sslEngine": "JDK"
+		},
+		"corsConfig": {
+			"allow": true,
+			"origins": "*"
+		},
+		"httpSecurityConfig": {
+			"xssFilterEnabled": true,
+			"authTokenValidationAnnounceAddress": "wilabs-auth-announce",
+			"authHeaders": null
+		}
+	},
+	"managementConfig": {
+		"clusterName": "approok-example",
+		"managementHost": "127.0.0.1",
+		"managementPort": 9990,
+		"apiRootPath": "/mgt",
+		"authOptions": {
+			"sslConfig": {
+				"keyStoreAlias": "approok-example",
+				"keyStoreFilePath": "resources/certs/example-tls.jks",
+				"keyStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+				"keyStoreType": "JKS",
+				"trustStoreFilePath": "resources/certs/example-tls.jks",
+				"trustStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+				"trustStoreType": "JKS",
+				"disabledTrustManager": true,
+				"ssl": true,
+				"sslEngine": "JDK"
+			},
+			"manageTokens": true,
+			"maxTokenUseCount": 0,
+			"tokenValidationAddress": "wilabs-auth-announce",
+			"tokenLifeTime": 1,
+			"tokenLifeTimeUnit": "DAYS",
+			"algoritmName": "RS512",
+			"forceSingleToken": true,
+			"otpConfig": {
+				"mode": "OPTIONAL",
+				"issuer": "approok-example",
+				"showUserNemeInOtpUrl": true,
+				"otpTokenUseCount": 10
+			},
+			"captchaConfig": {
+				"mode": "OPTIONAL",
+				"captchaLenth": 6,
+				"forceCaptchaWrongEntries": 1000
+			}
+		}
+	},
+	"eventBusConfig": {
+		"accessEntry": [
+			{
+				"accessEntryType": "ANY"
+			}
+		],
+		"timeout": 60000,
+		"requestQueueSize": 1000,
+		"queueSizeMode": "ACCEPT_NEW"
+	},
+	"logger": {
+		"providers": [
+			{
+				"type": "CONSOLE"
+			},
+			{
+				"type": "EVENT-BUS",
+				"logAnnounceAddress": "example.logs"
+			}
+		]
+	}
+}

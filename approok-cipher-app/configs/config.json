@@ -1,0 +1,22 @@
+	{
+	"authOptions": {
+		"sslConfig": {
+			"keyStoreAlias": "WiLabs",
+			"keyStoreFilePath": "resources/certs/wilabs_test.jks",
+			"keyStorePassword": null,
+			"keyStoreType": "JKS",
+			"trustStoreFilePath": "resources/certs/wilabs_test.jks",
+			"trustStorePassword": null,
+			"trustStoreType": "JKS",
+			"disabledTrustManager": true,
+			"ssl": true,
+			"sslEngine": "JDK"
+		},
+		"algoritmName": "RS512"
+	},
+	"cipherOptions": {
+		"algorithm": "RSA",
+		"allowAPIAccess": true,
+		"restAPIPermission": "USER"
+	}
+}

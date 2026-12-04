@@ -1,0 +1,244 @@
+{
+  "uid": "approok-invoice",
+  "title": "AppRook Invoice Observability",
+  "tags": [
+    "approok",
+    "invoice"
+  ],
+  "editable": false,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Gateway requests",
+      "description": "Inbound HTTP requests at the Gateway since the example started.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "approok-invoice-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "editorMode": "code",
+          "expr": "sum(approok_http_requests_total{job=\"invoice-gateway\",listener_kind=\"gateway\"})",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "HTTP service requests",
+      "description": "Inbound HTTP requests at the invoice service since the example started.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "approok-invoice-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "editorMode": "code",
+          "expr": "sum(approok_http_requests_total{job=\"invoice-http\",listener_kind=\"application\"})",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "EventBus deliveries",
+      "description": "Messages delivered to the invoices.import consumer since it registered.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "approok-invoice-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "editorMode": "code",
+          "expr": "sum(approok_eventbus_messages_received_total{job=\"invoice-eventbus\",topic=\"invoices.import\"})",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Requests and deliveries over time",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "approok-invoice-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "lineInterpolation": "stepAfter",
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "editorMode": "code",
+          "expr": "sum(approok_http_requests_total{job=\"invoice-gateway\",listener_kind=\"gateway\"})",
+          "legendFormat": "Gateway",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "editorMode": "code",
+          "expr": "sum(approok_http_requests_total{job=\"invoice-http\",listener_kind=\"application\"})",
+          "legendFormat": "HTTP service",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "C",
+          "editorMode": "code",
+          "expr": "sum(approok_eventbus_messages_received_total{job=\"invoice-eventbus\",topic=\"invoices.import\"})",
+          "legendFormat": "EventBus",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Invoice import logs",
+      "description": "Expand a log entry and select View Zipkin trace to inspect its Gateway → HTTP service → EventBus spans.",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "approok-invoice-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 11
+      },
+      "options": {
+        "enableLogDetails": true,
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "editorMode": "code",
+          "expr": "{service_name=\"invoice-eventbus\"} | approok_event_name=\"invoice.import.started\"",
+          "queryType": "range",
+          "maxLines": 100
+        }
+      ]
+    }
+  ]
+}

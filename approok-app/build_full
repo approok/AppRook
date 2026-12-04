@@ -1,0 +1,57 @@
+cd /d "%~dp0..\approok-core"
+mvn clean install  -DskipTests
+
+cd /d "%~dp0..\approok-security"
+mvn clean install  -DskipTests
+
+cd /d "%~dp0..\providers\provider-core"
+mvn clean install  -DskipTests 
+
+cd /d "%~dp0..\providers\provider-couchbase"
+mvn clean install  -DskipTests 
+
+cd /d "%~dp0..\providers\provider-filesystem"
+mvn clean install  -DskipTests  
+
+cd /d "%~dp0..\providers\provider-mongodb"
+mvn clean install  -DskipTests 
+
+cd /d "%~dp0..\providers\provider-mssql"
+mvn clean install  -DskipTests  
+
+cd /d "%~dp0..\providers\provider-mysql"
+mvn clean install  -DskipTests 
+
+cd /d "%~dp0..\providers\provider-postgresql"
+mvn clean install  -DskipTests 
+
+cd /d "%~dp0..\providers\provider-oracle"
+mvn clean install  -DskipTests 
+
+cd /d "%~dp0..\providers\provider-yugabytedb"
+mvn clean install  -DskipTests 
+
+cd /d "%~dp0..\providers\provider"
+mvn clean install  -DskipTests 
+
+cd /d "%~dp0..\approok-web"
+mvn clean install  -DskipTests
+
+cd /d "%~dp0..\approok-auth"
+mvn clean install  -DskipTests
+
+cd /d "%~dp0..\approok-log"
+mvn clean install  -DskipTests
+
+cd /d "%~dp0..\approok-management"
+mvn clean install  -DskipTests 
+
+cd /d "%~dp0..\approok-stream"
+mvn clean install  -DskipTests
+
+cd /d "%~dp0..\approok-app"
+mvn clean install  -DskipTests
+
+cd /d "%~dp0..\approok-communication"
+mvn clean install  -DskipTests
+

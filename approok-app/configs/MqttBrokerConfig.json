@@ -1,0 +1,10 @@
+{
+  "name": "local-mqtt-broker",
+  "type": "MqttBrokerApp",
+  "appRookConfig": { "contextThreadCount": 1, "workerThreadCount": 2 },
+  "mqttBrokerConfig": {
+    "protocols": ["3.1.1"],
+    "listeners": [{ "host": "127.0.0.1", "port": 1883 }],
+    "store": { "type": "memory" }
+  }
+}

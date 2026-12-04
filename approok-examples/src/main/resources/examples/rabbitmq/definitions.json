@@ -1,0 +1,27 @@
+{
+  "vhosts": [
+    { "name": "approok-invoices" }
+  ],
+  "exchanges": [
+    { "vhost": "approok-invoices", "name": "billing.jobs", "type": "direct", "durable": true, "auto_delete": false, "internal": false, "arguments": {} },
+    { "vhost": "approok-invoices", "name": "billing.failed", "type": "direct", "durable": true, "auto_delete": false, "internal": false, "arguments": {} }
+  ],
+  "queues": [
+    { "vhost": "approok-invoices", "name": "billing.invoice.create", "durable": true, "auto_delete": false, "arguments": {} },
+    { "vhost": "approok-invoices", "name": "billing.invoice.failed", "durable": true, "auto_delete": false, "arguments": {} }
+  ],
+  "bindings": [
+    { "vhost": "approok-invoices", "source": "billing.jobs", "destination": "billing.invoice.create", "destination_type": "queue", "routing_key": "invoice.create", "arguments": {} },
+    { "vhost": "approok-invoices", "source": "billing.failed", "destination": "billing.invoice.failed", "destination_type": "queue", "routing_key": "invoice.failed", "arguments": {} }
+  ],
+  "policies": [
+    {
+      "vhost": "approok-invoices",
+      "name": "invoice-dead-letter",
+      "pattern": "^billing[.]invoice[.]create$",
+      "apply-to": "queues",
+      "priority": 0,
+      "definition": { "dead-letter-exchange": "billing.failed", "dead-letter-routing-key": "invoice.failed" }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+    "name": "logging-api-example",
+    "type": "LoggingApp",
+    "eventBusConfig": {
+        "requestQueueSize": 100
+    },
+    "endPointConfig": {
+        "host": "127.0.0.1",
+        "port": 43102,
+        "rootPath": "/logs"
+    },
+    "loggerConfig": {
+        "announceAddress": "example-logs",
+        "cachedLogCount": 100,
+        "pushBatchSize": 10
+    }
+}

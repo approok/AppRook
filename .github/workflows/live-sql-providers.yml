@@ -1,0 +1,100 @@
+name: Live SQL providers
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/live-sql-providers.yml'
+      - '.mvn/**'
+      - 'pom.xml'
+      - 'approok-core/**'
+      - 'approok-security/**'
+      - 'providers/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/live-sql-providers.yml'
+      - '.mvn/**'
+      - 'pom.xml'
+      - 'approok-core/**'
+      - 'approok-security/**'
+      - 'providers/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  transactions:
+    name: PostgreSQL and MySQL transactions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgresql:
+        image: postgres:16.4
+        env:
+          POSTGRES_USER: approok_it
+          POSTGRES_PASSWORD: postgres-ci-only
+          POSTGRES_DB: approok_it
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U approok_it -d approok_it"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 24
+      mysql:
+        image: mysql:8.4.0
+        env:
+          MYSQL_ROOT_PASSWORD: mysql-root-ci-only
+          MYSQL_USER: approok_it
+          MYSQL_PASSWORD: mysql-ci-only
+          MYSQL_DATABASE: approok_it
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "mysqladmin ping --protocol=TCP --host=127.0.0.1 --silent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 24
+    steps:
+      - name: Download sources for the tested commit
+        shell: bash
+        env:
+          SOURCE_TOKEN: ${{ github.token }}
+        run: |
+          # The SQL reactor can run from a source archive without submodule metadata.
+          archive="$RUNNER_TEMP/approok-$GITHUB_SHA.tar.gz"
+          printf 'Authorization: Bearer %s\n' "$SOURCE_TOKEN" |
+            curl --fail --silent --show-error --location --retry 3 \
+              --header @- --output "$archive" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA"
+          tar --extract --gzip --file "$archive" --strip-components=1
+
+      - name: Set up Java 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Run live transaction and builder tests
+        shell: pwsh
+        env:
+          MAVEN_ARGS: >-
+            -Dtest=SQLTransactionTest,SQLAdapterTransactionTest,MySQLConnectionOptionsTest,PgSQLConnectionOptionsTest,SqlTestSettingsTest
+            -Dsurefire.failIfNoSpecifiedTests=false
+          APPROOK_IT_POSTGRESQL_URL: "jdbc:postgresql://127.0.0.1:${{ job.services.postgresql.ports['5432'] }}/approok_it"
+          APPROOK_IT_POSTGRESQL_USER: approok_it
+          APPROOK_IT_POSTGRESQL_PASSWORD: postgres-ci-only
+          APPROOK_IT_MYSQL_URL: "jdbc:mysql://127.0.0.1:${{ job.services.mysql.ports['3306'] }}/approok_it?sslMode=REQUIRED"
+          APPROOK_IT_MYSQL_USER: approok_it
+          APPROOK_IT_MYSQL_PASSWORD: mysql-ci-only
+        run: ./providers/scripts/test-sql.ps1 -Integration -DatabaseMode external -Database postgresql,mysql
+
+      - name: Upload Failsafe reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-sql-failsafe-reports
+          path: providers/provider-integration-tests/target/failsafe-reports/

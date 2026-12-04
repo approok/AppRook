@@ -1,0 +1,29 @@
+{
+  "telemetryConfig": {
+    "schemaVersion": 1,
+    "nodeResources": {
+      "jvmEnabled": true,
+      "environmentEnabled": true,
+      "sampleIntervalMs": 3000
+    },
+    "resourceHistory": {
+      "enabled": true,
+      "directory": "node-resource-history",
+      "pollIntervalMs": 1500,
+      "maxPendingSamples": 60,
+      "maxDiskBytes": 67108864,
+      "maxSeries": 448,
+      "maxQueryBuckets": 300,
+      "gc": {
+        "enabled": true,
+        "maxPendingSlices": 120,
+        "maxRecordingBytes": 8388608
+      },
+      "tiers": [
+        { "resolutionSeconds": 5, "retentionSeconds": 21600 },
+        { "resolutionSeconds": 15, "retentionSeconds": 86400 },
+        { "resolutionSeconds": 60, "retentionSeconds": 604800 }
+      ]
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "telemetryConfig": {
+    "schemaVersion": 1,
+    "producer": {
+      "flushIntervalMs": 1000,
+      "flushBatchSize": 500,
+      "maxPoolSize": 10000,
+      "maxBatchBytes": 1048576,
+      "maxPendingBytes": 33554432,
+      "collectorAddress": "wi-telemetry-ingest",
+      "enabledTypes": ["CLUSTER", "HTTP", "EVENTBUS"]
+    },
+    "events": {
+      "retentionMs": 86400000,
+      "maxRecords": 10000,
+      "maxBytes": 67108864
+    },
+    "liveTraffic": {
+      "windowSeconds": 300,
+      "bucketSeconds": 5,
+      "maxAddresses": 16384,
+      "maxEdges": 4096
+    }
+  }
+}

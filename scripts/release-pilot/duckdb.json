@@ -1,0 +1,24 @@
+{
+  "change": "DuckDB optional data provider (historical pilot)",
+  "source": "approok/AppRook e674cc10e1f68b0085613451814d26513a4139a8",
+  "owner": "Provider maintainer",
+  "next": "Run the independent consumer and verify deployment evidence for the selected release.",
+  "impact": "provider",
+  "semver": "minor",
+  "target": "9.3.25 source baseline; release unassigned",
+  "outputs": {
+    "code": {"state": "ready", "note": "Optional adapter and shared builder.", "files": ["providers/provider-duckdb/pom.xml", "providers/provider/src/main/java/com/approok/provider/SQLProviderBuilder.java"]},
+    "tests": {"state": "ready", "note": "Embedded behavior and opt-in classpath checks.", "files": ["providers/provider/src/test/java/com/approok/provider/EmbeddedDataSourceTest.java", "providers/provider-integration-tests/src/test/java/com/approok/provider/integration/OptionalDataSourcePackageTest.java"]},
+    "catalog": {"state": "ready", "note": "Adapter coordinates, runtime bundle and provider catalog.", "files": ["pom.xml", "approok-all/pom.xml", "providers/docs/data-source-providers.md"]},
+    "guide": {"state": "ready", "note": "Provider selection and connection setup.", "files": ["docs/developer/user-guide/README.md", "providers/docs/data-source-providers.md"]},
+    "how-to": {"state": "ready", "note": "DuckDB connection and query guide.", "files": ["providers/docs/data-source-providers.md"]},
+    "api": {"state": "ready", "note": "Public adapter types and Javadoc source.", "files": ["providers/provider-duckdb/src/main/java/com/approok/provider/duckdb/DuckDbConnectionOptions.java", "providers/provider-duckdb/src/main/java/com/approok/provider/duckdb/DuckDbConnectionPool.java"]},
+    "configs": {"state": "ready", "note": "Driver URL, connection scope and pool size.", "files": ["docs/developer/configs/services.md", "providers/docs/data-source-providers.md"]},
+    "example": {"state": "ready", "note": "Independent Maven fixture for the adapter.", "files": ["scripts/release-pilot/duckdb-consumer/pom.xml", "scripts/release-pilot/duckdb-consumer/src/main/java/example/DuckDbSmoke.java"]},
+    "json": {"state": "ready", "note": "In-memory settings for the independent consumer.", "files": ["scripts/release-pilot/duckdb-consumer/src/main/resources/duckdb.json"]},
+    "site": {"state": "pending", "owner": "Documentation maintainer", "note": "Verify the live guide, Javadoc and manifest for the selected tag."},
+    "demo": {"state": "not-needed", "note": "The adapter can be demonstrated with the in-memory fixture."},
+    "notes": {"state": "pending", "owner": "Release maintainer", "note": "Record the optional DuckDB adapter with the release that ships it."},
+    "migration": {"state": "not-needed", "note": "DuckDB is an opt-in adapter."}
+  }
+}

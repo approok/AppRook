@@ -1,0 +1,97 @@
+{
+  "change": "Use synthetic data and local fixtures in the example applications",
+  "owner": "AppRook maintainers",
+  "next": "Rebuild the 0.1.0 source, binary and Javadoc archives from the merged revision and verify their contents before publication.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "0.1.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "The manual HTTP, TCP and authentication examples use local fixtures and avoid printing credentials or incoming header values.",
+      "files": [
+        "approok-app/src/main/java/examples/TestDK.java",
+        "approok-web/src/main/java/examples/TestController.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "OIDC, local management setup and logging tests use synthetic identities and run-scoped passwords.",
+      "files": [
+        "approok-examples/src/test/java/com/approok/auth/GoogleOidcFixture.java",
+        "approok-examples/src/test/java/com/approok/examples/management/ManagementDemoSetupIT.java",
+        "approok-examples/src/test/java/com/approok/examples/log/OtlpLoggingExampleTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The examples use existing modules and artifacts."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The example index links to instructions for the manual applications.",
+      "files": [
+        "approok-examples/README.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "The manual guide describes local TLS, example input files and optional external services.",
+      "files": [
+        "approok-test/README.md"
+      ]
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "Public framework APIs and Maven coordinates are unchanged."
+    },
+    "configs": {
+      "state": "ready",
+      "note": "Sample TLS and service settings document the environment values required by each fixture.",
+      "files": [
+        "approok-test/README.md",
+        "approok-app/configs/LoggingApiExample.json"
+      ]
+    },
+    "example": {
+      "state": "ready",
+      "note": "The loopback HTTP example demonstrates query parameters, form submission and a synthetic file upload.",
+      "files": [
+        "approok-app/src/main/java/examples/TestDK.java"
+      ]
+    },
+    "json": {
+      "state": "ready",
+      "note": "Bundled profiles use local endpoints and placeholders for credentials.",
+      "files": [
+        "approok-test/configs/EventBusConfig.json",
+        "approok-test/resources/configs/rest_api_config_https.json"
+      ]
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The changes apply to the repository's manual fixtures and launch instructions."
+    },
+    "demo": {
+      "state": "ready",
+      "note": "The authentication and management demos build transient users in memory.",
+      "files": [
+        "approok-examples/src/main/java/com/approok/examples/support/ExampleUsers.java"
+      ]
+    },
+    "notes": {
+      "state": "ready",
+      "note": "The first release includes local sample endpoints, generated test credentials and updated launcher instructions.",
+      "files": [
+        "approok-test/README.md"
+      ]
+    },
+    "migration": {
+      "state": "ready",
+      "note": "Existing manual launchers keep their class names. The manual guide lists the inputs and TLS files for their new local fixtures.",
+      "files": [
+        "approok-test/README.md"
+      ]
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "change": "Separate response budgets for three-JVM cache CRUD tests",
+  "owner": "AppRook maintainers",
+  "next": "Verify Java checks and delivery status on the pull request head.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "The response budgets and readiness checks belong to the test fixture."},
+    "tests": {"state": "ready", "note": "The CRUD tests still use three independent JVMs, real TCP, durable replication and the existing data assertions.", "files": ["approok-core/src/test/java/com/approok/cache/CacheTcpProcessTest.java", "approok-core/src/test/java/com/approok/cache/TcpCacheNodeProcess.java"]},
+    "catalog": {"state": "not-needed", "note": "The fixture uses the existing Core module."},
+    "guide": {"state": "not-needed", "note": "The existing cache guidance applies to the same runtime behavior."},
+    "how-to": {"state": "not-needed", "note": "The scenarios run through Maven tests."},
+    "api": {"state": "not-needed", "note": "The tests exercise the existing cache API and transport."},
+    "configs": {"state": "not-needed", "note": "The budgets are supplied to child JVMs by the fixture."},
+    "example": {"state": "not-needed", "note": "The integration tests exercise the cache scenarios directly."},
+    "json": {"state": "not-needed", "note": "The fixture constructs its node settings programmatically."},
+    "site": {"state": "not-needed", "note": "The change addresses repository CI."},
+    "demo": {"state": "not-needed", "note": "Automated tests cover the three-JVM workload."},
+    "notes": {"state": "not-needed", "note": "The change corrects a CI-only timing assumption."},
+    "migration": {"state": "not-needed", "note": "Applications keep their existing cache setup."}
+  }
+}

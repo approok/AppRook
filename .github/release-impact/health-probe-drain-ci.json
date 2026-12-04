@@ -1,0 +1,23 @@
+{
+  "change": "Stabilize the health probe shutdown check",
+  "owner": "AppRook maintainers",
+  "next": "Verify Java checks and delivery status on the pull request head.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "The change is confined to the health integration test."},
+    "tests": {"state": "ready", "note": "Verify complete readiness and liveness responses during drain and wait for a refused TCP connection after stop.", "files": ["approok-examples/src/test/java/com/approok/examples/observability/HealthCheckExampleTest.java"]},
+    "catalog": {"state": "not-needed", "note": "The regression belongs to the existing examples module."},
+    "guide": {"state": "not-needed", "note": "The documented readiness and liveness contract still applies."},
+    "how-to": {"state": "not-needed", "note": "The regression runs in the existing Maven test suite."},
+    "api": {"state": "not-needed", "note": "The test exercises the existing probe and shutdown APIs."},
+    "configs": {"state": "not-needed", "note": "The test uses the existing health profile."},
+    "example": {"state": "not-needed", "note": "The existing health example supplies the test fixture."},
+    "json": {"state": "not-needed", "note": "The ready-to-run health profile covers the same probes."},
+    "site": {"state": "not-needed", "note": "The change addresses repository CI."},
+    "demo": {"state": "not-needed", "note": "The automated test runs the health drain scenario locally."},
+    "notes": {"state": "not-needed", "note": "The change corrects a CI timing assumption."},
+    "migration": {"state": "not-needed", "note": "Applications keep their existing probe configuration."}
+  }
+}

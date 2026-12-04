@@ -1,0 +1,7 @@
+AppRook BigQuery provider
+Copyright 2026 Muharrem Uğurelli
+
+This provider bundles the Google BigQuery JDBC driver.
+Copyright 2025 Google LLC.
+The driver is licensed under the Apache License, Version 2.0, included at META-INF/LICENSE.
+The bundled JAR at META-INF/approok/bigquery-jdbc.jar retains its upstream META-INF/NOTICE and license files.

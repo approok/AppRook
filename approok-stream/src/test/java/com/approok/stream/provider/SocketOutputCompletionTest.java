@@ -1,0 +1,163 @@
+package com.approok.stream.provider;
+
+import com.approok.core.Context;
+import com.approok.core.app.AppRookConfig;
+import com.approok.core.async.*;
+import com.approok.core.socket.SocketAddress;
+import com.approok.core.socket.tcp.NetworkClientConfig;
+import com.approok.stream.socket.ChainLinkSocket;
+import com.approok.stream.type.OutputTargetStatus;
+import io.netty.channel.*;
+import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.util.ReferenceCountUtil;
+import io.netty.util.concurrent.ImmediateEventExecutor;
+import org.junit.jupiter.api.*;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import static org.junit.jupiter.api.Assertions.*;
+
+class SocketOutputCompletionTest {
+    Context context;
+    EmbeddedChannel scheduler;
+    TestSocket socket;
+    SocketOutputTarget target;
+    DefaultChannelPromise write;
+    Handler<Void> timeout;
+    Set<Long> cancelled = new HashSet<>();
+    AtomicInteger failures = new AtomicInteger();
+    AtomicInteger timerIds = new AtomicInteger();
+
+    class TestSocket extends ChainLinkSocket {
+        @Override public EventLoop eventLoop() { return scheduler.eventLoop(); }
+        @Override public ChannelFuture writeAndFlush(Object frame) { ReferenceCountUtil.release(frame); return write; }
+        @Override public ChannelFuture close() { return new DefaultChannelPromise(this, ImmediateEventExecutor.INSTANCE).setSuccess(); }
+        void receive(com.approok.core.message.TCPMessage message) {
+            var bytes = message.serialize();
+            try { processEof(Set.of(bytes)); }
+            finally { bytes.release(); }
+        }
+    }
+
+    @BeforeEach void setup() {
+        AppRookConfig config = new AppRookConfig();
+        config.setContextThreadCount(1); config.setWorkerThreadCount(1);
+        context = new Context(config) {
+            @Override public long timer(Handler<Void> action, EventLoopGroup loop, long delay) { timeout = action; return timerIds.incrementAndGet(); }
+            @Override public void cancel(long id) { cancelled.add(id); }
+        };
+        scheduler = new EmbeddedChannel();
+        socket = new TestSocket();
+        socket.setContext(context);
+        write = new DefaultChannelPromise(socket, ImmediateEventExecutor.INSTANCE);
+        target = new SocketOutputTarget(context, "chain", SocketAddress.inetSocketAddress(1, "127.0.0.1"), new NetworkClientConfig(), false);
+        target.setChannel(socket); target.setStatus(OutputTargetStatus.READY);
+        socket.mSocketOutputTarget = target;
+        target.onTransferException(error -> { failures.incrementAndGet(); throw new IllegalStateException("observer"); });
+    }
+
+    @AfterEach void cleanup() {
+        socket.unsafe().closeForcibly(); scheduler.finishAndReleaseAll();
+        context.getContextEventLoopGroup().shutdownGracefully(0, 1, TimeUnit.SECONDS).syncUninterruptibly();
+        context.getWorkerEventLoopGroup().shutdownGracefully(0, 1, TimeUnit.SECONDS).syncUninterruptibly();
+    }
+
+    @Test void timeoutFailsPendingWriteAndLateWriteCannotCompleteAgain() {
+        Future<Void> result = target.write(OutputCompletionTest.link()); Futures.join(result);
+        assertFalse(result.isComplated());
+        timeout.handle(null);
+        Throwable failure = result.cause(); assertTrue(result.failed());
+        assertDoesNotThrow(() -> write.setSuccess());
+        assertDoesNotThrow(() -> timeout.handle(null));
+        assertSame(failure, result.cause()); assertEquals(1, failures.get());
+        assertEquals(OutputTargetStatus.FAILED, target.getStatus()); assertTrue(cancelled.contains(1L));
+    }
+
+    @Test void writeFailureCancelsTimerAndObserverFailureCannotLeavePromisePending() {
+        Future<Void> result = target.write(OutputCompletionTest.link()); Futures.join(result);
+        Throwable failure = new IllegalStateException("write failed");
+        write.setFailure(failure); timeout.handle(null);
+        assertTrue(result.failed()); assertSame(failure, result.cause()); assertEquals(1, failures.get());
+        assertTrue(cancelled.contains(1L));
+    }
+
+    @Test void remoteTransferErrorSettlesPendingWriteWithOriginalCause() {
+        Future<Void> result = target.write(OutputCompletionTest.link()); Futures.join(result);
+        Throwable failure = new IllegalStateException("remote target failed");
+        socket.onTransferFailure().handle(failure);
+        write.setSuccess(); timeout.handle(null);
+        assertSame(failure, result.cause()); assertTrue(result.failed()); assertEquals(1, failures.get());
+    }
+
+    @Test void flushedWriteRemainsSuccessfulWhileMissingAckReportsTransferFailureOnce() {
+        Future<Void> result = target.write(OutputCompletionTest.link()); Futures.join(result);
+        write.setSuccess(); assertTrue(result.succeeded());
+        timeout.handle(null); timeout.handle(null);
+        assertTrue(result.succeeded()); assertNull(result.cause()); assertEquals(1, failures.get());
+    }
+
+    @Test void staleAckTimeoutAndWriteCallbackCannotAffectNextLink() {
+        var first = OutputCompletionTest.link(); first.getChainInfo().put("position", 7L);
+        Future<Void> firstResult = target.write(first); Futures.join(firstResult);
+        Handler<Void> oldTimeout = timeout;
+        DefaultChannelPromise oldWrite = write;
+        var ack = new com.approok.core.message.TCPMessage().setPayload(first.getChainInfo().toBuffer());
+        assertTrue(target.acknowledgeTransfer(ack));
+        assertTrue(firstResult.succeeded());
+
+        var second = OutputCompletionTest.link(); second.getChainInfo().put("position", 14L);
+        write = new DefaultChannelPromise(socket, ImmediateEventExecutor.INSTANCE);
+        Future<Void> secondResult = target.write(second); Futures.join(secondResult);
+        assertFalse(target.acknowledgeTransfer(ack));
+        oldTimeout.handle(null); oldWrite.setFailure(new IllegalStateException("late write callback"));
+        assertFalse(secondResult.isComplated()); assertEquals(0, failures.get());
+        assertFalse(cancelled.contains(2L));
+        assertEquals(OutputTargetStatus.READY, target.getStatus());
+        write.setSuccess();
+        assertTrue(target.acknowledgeTransfer(new com.approok.core.message.TCPMessage().setPayload(second.getChainInfo().toBuffer())));
+        assertTrue(secondResult.succeeded()); assertTrue(cancelled.contains(2L));
+    }
+
+    @Test void overlappingWriteIsRejectedWithoutReplacingActiveTransfer() {
+        var first = OutputCompletionTest.link();
+        Future<Void> pending = target.write(first); Futures.join(pending);
+        Future<Void> overlapping = target.write(OutputCompletionTest.link()); Futures.join(overlapping);
+        assertTrue(overlapping.failed()); assertFalse(pending.isComplated());
+        assertEquals(0, failures.get()); assertEquals(1, timerIds.get());
+        assertTrue(target.acknowledgeTransfer(new com.approok.core.message.TCPMessage().setPayload(first.getChainInfo().toBuffer())));
+        assertTrue(pending.succeeded());
+    }
+
+    @Test void closingFailsPendingWriteOnceAndCancelsItsTimer() {
+        Future<Void> pending = target.write(OutputCompletionTest.link()); Futures.join(pending);
+        Future<Void> closing = target.close(); Futures.join(closing);
+        Throwable failure = pending.cause();
+        assertNotNull(failure); assertTrue(closing.succeeded());
+        write.setSuccess(); timeout.handle(null);
+        assertSame(failure, pending.cause()); assertEquals(1, failures.get());
+        assertTrue(cancelled.contains(1L));
+    }
+
+    @Test void duplicateAckDoesNotReachChainOrCancelNextLinksTimer() {
+        AtomicInteger chainReplies = new AtomicInteger();
+        socket.setChain((com.approok.stream.chain.Chain) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {com.approok.stream.chain.Chain.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("linkMessageReceived"))
+                        return (Handler<com.approok.core.message.TCPMessage>) message -> chainReplies.incrementAndGet();
+                    throw new UnsupportedOperationException(method.getName());
+                }));
+        var first = OutputCompletionTest.link(); first.getChainInfo().put("position", 7L);
+        Futures.join(target.write(first));
+        var ack = new com.approok.core.message.TCPMessage().setPayload(first.getChainInfo().toBuffer())
+                .setCode(com.approok.stream.type.StreamTCPMessageCode.STREAM_CHAIN_LINK_TRANSFER_COMPLATE);
+        socket.receive((com.approok.core.message.TCPMessage) ack);
+        assertEquals(1, chainReplies.get());
+        write = new DefaultChannelPromise(socket, ImmediateEventExecutor.INSTANCE);
+        var second = OutputCompletionTest.link(); second.getChainInfo().put("position", 14L);
+        Future<Void> secondResult = target.write(second); Futures.join(secondResult);
+        socket.receive((com.approok.core.message.TCPMessage) ack);
+        assertEquals(1, chainReplies.get()); assertFalse(cancelled.contains(2L));
+        assertFalse(secondResult.isComplated());
+    }
+}

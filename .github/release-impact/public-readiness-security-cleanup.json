@@ -1,0 +1,74 @@
+{
+  "change": "Update flagged runtime dependencies and anonymize the TestDK fixture",
+  "owner": "AppRook maintainers",
+  "next": "Verify the Java, live SQL, and delivery checks on the pull request head.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "0.1.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Update Commons Lang to 3.22.0, Nimbus JOSE + JWT to 9.37.4, and Bouncy Castle PKIX to jdk18on 1.87.",
+      "files": [
+        "approok-core/pom.xml",
+        "approok-app/pom.xml"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Core cache and message tests passed. An independent approok-all consumer exercised all three updated libraries.",
+      "files": [
+        "approok-core/src/test/java/com/approok/cache/CacheCompletionTest.java",
+        "approok-core/src/test/java/com/approok/core/message/MessageStateTest.java",
+        ".github/workflows/java-ci.yml"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The AppRook module list and published coordinates stay the same."
+    },
+    "guide": {
+      "state": "not-needed",
+      "note": "The dependency updates require no new application setup."
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The example itself identifies the value as a placeholder for the test environment."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "AppRook Java signatures stay the same."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The dependency updates preserve the AppRook configuration schema."
+    },
+    "example": {
+      "state": "ready",
+      "note": "TestDK uses a synthetic identity placeholder.",
+      "files": [
+        "approok-app/src/main/java/examples/TestDK.java"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The request example sets the placeholder in Java."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The published module catalog and installation commands stay the same."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The change updates a request fixture and library versions."
+    },
+    "notes": {
+      "state": "not-needed",
+      "note": "The updated versions are listed in this delivery record."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Applications keep their existing AppRook coordinates."
+    }
+  }
+}

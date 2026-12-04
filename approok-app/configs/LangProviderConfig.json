@@ -1,0 +1,35 @@
+{
+	"name": "wilabs-exp-langprovider",
+	"type": "EventBusApp",
+	"lang":"en-US",
+	"eventBusConfig": {
+		"accessEntry": [
+			{
+				"accessEntryType": "ANY"
+			}
+		],
+		"timeout": 60000,
+		"requestQueueSize": 1000,
+		"queueSizeMode": "ACCEPT_NEW"
+	},
+	"logger": {
+		"providers": [
+			{
+				"type": "CONSOLE"
+			},
+			{
+				"type": "EVENT-BUS",
+				"logAnnounceAddress": "example.logs"
+			}
+		]
+	},
+	"langProviderConfig": {
+		"FILE": {
+			"sourcePath": "resources/lang",
+			"autoLoad": true,
+			"reloadAnnounceAddress": "reload-lang-files",
+			"langFiles": null
+		}
+	}
+}
+

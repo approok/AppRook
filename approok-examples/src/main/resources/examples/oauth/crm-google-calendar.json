@@ -1,0 +1,41 @@
+{
+  "name": "crm-api",
+  "type": "RestAPIApp",
+  "eventBusConfig": {},
+  "endPointConfig": {
+    "host": "127.0.0.1",
+    "port": 8444,
+    "rootPath": "/",
+    "ssl": true,
+    "sslConfiguration": {
+      "keyStoreType": "PKCS12",
+      "keyStoreFilePath": "$ENV(CRM_TLS_KEYSTORE)",
+      "keyStorePassword": "$ENV(CRM_TLS_PASSWORD)"
+    },
+    "httpSecurityConfig": {
+      "oauthResourceServer": {
+        "issuer": "https://localhost:8443",
+        "audience": "crm-api",
+        "defaultPolicy": "deny",
+        "routes": [
+          { "method": "GET", "path": "/customers", "scopes": ["customers.read"] },
+          { "method": "POST", "path": "/customers", "scopes": ["customers.write"] },
+          { "method": "POST", "path": "/oauth/connections/google-calendar/authorize", "scopes": ["calendar.connect"] },
+          { "method": "POST", "path": "/oauth/connections/google-calendar/events", "scopes": ["calendar.write"] },
+          { "method": "DELETE", "path": "/oauth/connections/google-calendar", "scopes": ["calendar.connect"] }
+        ]
+      }
+    }
+  },
+  "application": {
+    "oauthConnections": {
+      "storageFile": "$ENV(CRM_OAUTH_STORAGE_FILE)",
+      "storageKey": "$ENV(CRM_OAUTH_STORAGE_KEY)",
+      "googleCalendar": {
+        "clientId": "$ENV(CRM_GOOGLE_CLIENT_ID)",
+        "clientSecret": "$ENV(CRM_GOOGLE_CLIENT_SECRET)",
+        "redirectUri": "https://localhost:8444/oauth/connections/google-calendar/callback"
+      }
+    }
+  }
+}

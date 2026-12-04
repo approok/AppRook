@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Takvim · AppRook CRM</title>
+  <link rel="stylesheet" href="crm.css">
+  <script src="crm.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="mark" aria-hidden="true">A</span> AppRook <span class="brand-product">CRM</span></div>
+    <div class="account" id="account"><span class="dot" aria-hidden="true"></span><span id="session-label">Oturum kontrol ediliyor</span></div>
+  </header>
+  <main>
+    <div class="heading">
+      <h1>Takvim</h1>
+      <p>Google Takvim bağlantını yönet ve kendi takviminde toplantı planla.</p>
+    </div>
+
+    <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+
+    <div class="workspace">
+      <section class="panel connection" aria-labelledby="connection-title">
+        <div class="panel-heading">
+          <span class="calendar-mark" aria-hidden="true"><span>31</span></span>
+          <div><h2 id="connection-title">Google Takvim</h2><span id="connection-status" class="connection-status">Kontrol ediliyor</span></div>
+        </div>
+        <p id="connection-detail">Bağlantı durumu CRM oturumuna göre gösterilir.</p>
+        <div class="actions">
+          <a id="sign-in" class="button primary" href="oidc/login/google" hidden>Google ile giriş</a>
+          <button id="connect" class="button primary" type="button" hidden>Takvimi bağla</button>
+          <button id="disconnect" class="button secondary" type="button" hidden>Bağlantıyı kaldır</button>
+          <button id="refresh" class="button secondary" type="button" hidden>Durumu yenile</button>
+        </div>
+      </section>
+
+      <section class="panel appointment" aria-labelledby="appointment-title">
+        <div class="appointment-heading">
+          <h2 id="appointment-title">Toplantı oluştur</h2>
+          <p id="form-hint">Toplantı planlamak için Google Takvim’ini bağla.</p>
+        </div>
+        <form id="meeting-form" method="post">
+          <fieldset id="meeting-fields" disabled aria-describedby="form-hint">
+            <label for="summary">Toplantı adı</label>
+            <input id="summary" name="summary" type="text" maxlength="500" autocomplete="off" placeholder="Örn. Müşteri değerlendirmesi" required>
+            <div class="date-grid">
+              <div><label for="meeting-start">Başlangıç</label><input id="meeting-start" name="start" type="datetime-local" required></div>
+              <div><label for="meeting-end">Bitiş</label><input id="meeting-end" name="end" type="datetime-local" required></div>
+            </div>
+            <div class="form-footer">
+              <small id="time-zone"></small>
+              <button id="create-meeting" class="button primary" type="submit">Toplantı oluştur</button>
+            </div>
+          </fieldset>
+        </form>
+        <a id="meeting-link" class="meeting-link" target="_blank" rel="noopener noreferrer" hidden>Toplantıyı Google Takvim’de aç ↗</a>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

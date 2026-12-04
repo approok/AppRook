@@ -1,0 +1,17 @@
+{
+  "tracingConfig": {
+    "enabled": true,
+    "endpoint": "http://127.0.0.1:4318/v1/traces",
+    "sampleRatio": 1.0
+  },
+  "loggerConfig": {
+    "announceAddress": "invoice-tracing-logs",
+    "otlp": {
+      "endpoint": "http://127.0.0.1:4318/v1/logs",
+      "serviceName": "invoice-eventbus",
+      "approvedMessages": {
+        "Started the invoice import": "invoice.import.started"
+      }
+    }
+  }
+}

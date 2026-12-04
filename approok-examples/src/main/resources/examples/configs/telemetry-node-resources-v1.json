@@ -1,0 +1,10 @@
+{
+  "telemetryConfig": {
+    "schemaVersion": 1,
+    "nodeResources": {
+      "jvmEnabled": true,
+      "environmentEnabled": true,
+      "sampleIntervalMs": 5000
+    }
+  }
+}

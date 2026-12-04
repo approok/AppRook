@@ -1,0 +1,17 @@
+{
+  "mqtt": {
+    "protocolVersion": "3.1.1",
+    "host": "localhost",
+    "port": 1883,
+    "clientId": "approok-sensor-v311",
+    "keepAliveSeconds": 20,
+    "session": { "cleanSession": false },
+    "limits": { "maxPendingPublishes": 32, "maxPendingDeliveries": 16 },
+    "publishers": {
+      "temperatureOut": { "topic": "plant/sensor-07/temperature", "qos": 1, "retain": false }
+    },
+    "subscriptions": {
+      "temperatureIn": { "topicFilter": "plant/+/temperature", "qos": 1 }
+    }
+  }
+}

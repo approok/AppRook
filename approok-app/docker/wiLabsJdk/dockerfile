@@ -1,0 +1,4 @@
+FROM openjdk:latest
+RUN microdnf update 
+RUN microdnf install net-tools
+RUN microdnf install bind-utils

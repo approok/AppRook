@@ -1,0 +1,23 @@
+{
+  "change": "Recognize Connector/J cancellation in the MySQL row-lock timeout test",
+  "owner": "AppRook maintainers",
+  "next": "Verify Java checks, live SQL providers, and delivery status on the pull request head.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "The change is confined to the SQL integration test fixture."},
+    "tests": {"state": "ready", "note": "The live row-lock test still checks rollback and pool reuse. A regression checks the MySQL-specific cancellation without a SQLState.", "files": ["providers/provider-integration-tests/src/test/java/com/approok/provider/integration/TransactionContract.java", "providers/provider-integration-tests/src/test/java/com/approok/provider/integration/TransactionContractTest.java"]},
+    "catalog": {"state": "not-needed", "note": "The test uses the existing MySQL provider."},
+    "guide": {"state": "not-needed", "note": "The existing transaction guide covers the operation."},
+    "how-to": {"state": "not-needed", "note": "The scenario runs as an automated test."},
+    "api": {"state": "not-needed", "note": "The test exercises the existing transaction and pool interfaces."},
+    "configs": {"state": "not-needed", "note": "The test uses the existing MySQL fixture settings."},
+    "example": {"state": "not-needed", "note": "The live test runs the scenario."},
+    "json": {"state": "not-needed", "note": "The test creates the fixture directly."},
+    "site": {"state": "not-needed", "note": "The change affects repository CI."},
+    "demo": {"state": "not-needed", "note": "Automated tests verify the cancellation path."},
+    "notes": {"state": "not-needed", "note": "The change corrects a test assertion for an existing driver response."},
+    "migration": {"state": "not-needed", "note": "Application callers use the existing interfaces."}
+  }
+}

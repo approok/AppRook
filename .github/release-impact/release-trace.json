@@ -1,0 +1,23 @@
+{
+  "change": "Validate AppRook delivery records and release evidence",
+  "owner": "AppRook maintainers",
+  "next": "Review the GitHub Actions summary and attach the release evidence when a candidate is ready.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "ready", "note": "Delivery record and release evidence checks.", "files": ["scripts/release-trace.py", ".github/workflows/release-trace.yml"]},
+    "tests": {"state": "ready", "note": "Delivery check regressions and the DuckDB pilot.", "files": ["scripts/test_release_trace.py", "scripts/release-pilot/duckdb.json"]},
+    "catalog": {"state": "not-needed", "note": "The checks use the existing reactor module list."},
+    "guide": {"state": "not-needed", "note": "Contributor instructions cover the pull request check."},
+    "how-to": {"state": "not-needed", "note": "The workflow uses the existing DuckDB provider guide."},
+    "api": {"state": "not-needed", "note": "The checks add no public API."},
+    "configs": {"state": "not-needed", "note": "The verification fixture uses existing configuration."},
+    "example": {"state": "ready", "note": "Independent Maven smoke fixture.", "files": ["scripts/release-pilot/duckdb-consumer/pom.xml"]},
+    "json": {"state": "ready", "note": "In-memory DuckDB settings.", "files": ["scripts/release-pilot/duckdb-consumer/src/main/resources/duckdb.json"]},
+    "site": {"state": "not-needed", "note": "The workflow performs version checks for a supplied deployment."},
+    "demo": {"state": "not-needed", "note": "The smoke fixture runs in CI."},
+    "notes": {"state": "not-needed", "note": "This change adds repository checks."},
+    "migration": {"state": "not-needed", "note": "Existing consumers can keep using the same artifact coordinates."}
+  }
+}

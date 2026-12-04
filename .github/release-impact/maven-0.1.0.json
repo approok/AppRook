@@ -1,0 +1,23 @@
+{
+  "change": "Prepare signed Maven packages for the first public release",
+  "owner": "AppRook maintainers",
+  "next": "Muharrem reviews the local preview and separately approves Maven Central and website publication. Verify the public artifacts and versioned pages after publication.",
+  "impact": "internal",
+  "semver": "minor",
+  "target": "0.1.0",
+  "outputs": {
+    "code": {"state": "ready", "note": "The runtime reports the initial public version.", "files": ["approok-core/src/main/java/com/approok/core/Context.java"]},
+    "tests": {"state": "ready", "note": "Check embedded Maven coordinates and exercise the independent consumer.", "files": ["scripts/verify-maven-archives.py", "scripts/release-pilot/duckdb-consumer/src/main/java/example/DuckDbSmoke.java"]},
+    "catalog": {"state": "ready", "note": "The parent supplies release metadata and signing to the runtime modules and provider adapters.", "files": ["pom.xml", "approok-all/pom.xml"]},
+    "guide": {"state": "pending", "owner": "Muharrem", "note": "The source guide uses 0.1.0. Approve the public edition after the Central consumer check.", "files": ["docs/developer/user-guide/start-a-maven-project.md"]},
+    "how-to": {"state": "pending", "owner": "Muharrem", "note": "The local examples use 0.1.0. Public documentation approval is pending.", "files": ["docs/developer/how-to/serve-a-greeting.md"]},
+    "api": {"state": "pending", "owner": "Muharrem", "note": "The API reference and signed Javadoc archives are prepared locally. Public versioned Javadoc verification is pending.", "files": ["docs/developer/api/README.md"]},
+    "configs": {"state": "not-needed", "note": "The package changes preserve the configuration schema."},
+    "example": {"state": "ready", "note": "The standalone DuckDB consumer requests the candidate version.", "files": ["scripts/release-pilot/duckdb-consumer/pom.xml"]},
+    "json": {"state": "not-needed", "note": "The existing DuckDB fixture exercises the same configuration."},
+    "site": {"state": "pending", "owner": "Muharrem", "note": "Review the local website preview and approve the public installation and download pages."},
+    "demo": {"state": "not-needed", "note": "Package signing introduces no new application behavior to demonstrate."},
+    "notes": {"state": "pending", "owner": "Muharrem", "note": "The candidate notes cover the local verification and outstanding checks. Public release approval is pending.", "files": ["docs/developer/release-notes.md"]},
+    "migration": {"state": "not-needed", "note": "This is the initial public version and retains the existing Maven group and artifact names."}
+  }
+}

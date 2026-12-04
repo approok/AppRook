@@ -1,0 +1,21 @@
+{
+  "name": "discovery-docs",
+  "type": "EventBusApp",
+  "appRookConfig": { "contextThreadCount": 2, "workerThreadCount": 2 },
+  "clusterConfig": {
+    "clusterName": "approok-docs",
+    "sslConfiguration": { "ssl": false },
+    "communicationSpiConfig": { "localAddress": { "host": "127.0.0.1", "port": 42134 } },
+    "discoverySpiConfig": {
+      "discoveryType": "HTTP",
+      "httpDiscoveryServerConfig": { "host": "127.0.0.1", "port": 8381, "rootPath": "/dsc" },
+      "documentation": {
+        "enabled": true,
+        "listener": "discovery",
+        "path": "/docs",
+        "access": { "mode": "loopback" }
+      }
+    }
+  },
+  "eventBusConfig": { "accessEntry": [{ "accessEntryType": "ANY" }] }
+}

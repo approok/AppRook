@@ -1,0 +1,96 @@
+cd /d "%~dp0..\approok-core"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+cd /d "%~dp0..\approok-security"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+cd /d "%~dp0..\providers\provider-core"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests 
+
+cd /d "%~dp0..\providers\provider-couchbase"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+cd /d "%~dp0..\providers\provider-filesystem"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+cd /d "%~dp0..\providers\provider-mongodb"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+cd /d "%~dp0..\providers\provider-mssql"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+
+cd /d "%~dp0..\providers\provider-mysql"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+cd /d "%~dp0..\providers\provider-postgresql"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+cd /d "%~dp0..\providers\provider-oracle"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+cd /d "%~dp0..\providers\provider-yugabytedb"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+cd /d "%~dp0..\providers\provider"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+cd /d "%~dp0..\approok-web"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+cd /d "%~dp0..\approok-auth"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+cd /d "%~dp0..\approok-log"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+cd /d "%~dp0..\approok-management"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+cd /d "%~dp0..\approok-stream"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+cd /d "%~dp0..\approok-app"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+
+cd /d "%~dp0..\approok-communication"
+mvn clean 
+mvn install -DskipTests
+mvn deploy -DskipTests
+

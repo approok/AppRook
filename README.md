@@ -1,0 +1,92 @@
+# AppRook
+
+[![JDK 25](https://img.shields.io/badge/JDK-25-314E63)](#build-from-source)
+[![Maven build](https://img.shields.io/badge/build-Maven-9C2638)](#build-from-source)
+[![License Apache-2.0](https://img.shields.io/badge/license-Apache%202.0-365A74)](LICENSE)
+
+[Quickstart](#quickstart) · [Developer guide](docs/developer/README.md) · [Examples](approok-examples/README.md) · [Architecture and configuration](approok-app/docs/README.md) · [Management demo](approok-examples/management-demo.md)
+
+## What is AppRook?
+
+AppRook is a modular Java framework for building backend services. Start with an application in one JVM and add HTTP routing, cluster discovery, or distributed caching as your services grow. The same runtime supports both standalone and clustered applications.
+
+```mermaid
+flowchart LR
+    Client["HTTP client"] --> Gateway["AppRook Gateway"]
+    Gateway --> NodeA["Orders service"]
+    NodeA <-->|"EventBus"| NodeB["Inventory service"]
+    NodeB --> Cache["Distributed cache"]
+    classDef service fill:#eef6ff,stroke:#3374b5,color:#132b45
+    class Gateway,NodeA,NodeB service
+```
+
+## Runtime and EventBus
+
+Run asynchronous handlers, timers, and queue workers. The EventBus supports request and reply as well as one-way publish. Use it within one JVM or between connected AppRook nodes. [Core module](approok-core/) · [EventBus example](approok-examples/README.md#request-and-publish-on-the-eventbus)
+
+## REST, WebSocket, and Gateway
+
+Serve REST endpoints over HTTP or HTTPS, handle WebSocket messages, and route requests through an AppRook gateway. [Web module](approok-web/) · [Gateway example](approok-examples/README.md#route-a-rest-request-through-the-gateway)
+
+## Cluster discovery and distributed caching
+
+Connect nodes with TCP or HTTP discovery. Use named caches in a single runtime or distribute data across nodes. A runnable example uses HTTP discovery to start a store and a separate client that queries the store remotely. [Discovery guide](approok-app/docs/architecture/http-discovery-v2.md) · [Distributed cache example](approok-examples/README.md#query-a-distributed-cache)
+
+## Data providers
+
+Connect to SQL and NoSQL systems, local filesystems, and object storage through provider modules. [Provider modules](providers/)
+
+## Observability
+
+Scrape application metrics with Prometheus or export request traces to an OpenTelemetry collector. [Observability examples](approok-examples/README.md#scrape-approok-counters-with-prometheus)
+
+## Quickstart
+
+Use JDK 25 and Apache Maven. The build was tested with Maven 3.10.0. Check that `mvn -version` reports Java 25. Clone the repository and build the examples.
+
+```sh
+git clone https://github.com/approok/AppRook.git
+cd AppRook
+mvn -pl approok-examples -am package -DskipTests
+```
+
+**Windows PowerShell**
+
+```powershell
+java -cp 'approok-examples/target/classes;approok-examples/target/dependency/*' com.approok.examples.helloworld.HelloWorld
+```
+
+**Linux and macOS**
+
+```sh
+java -cp 'approok-examples/target/classes:approok-examples/target/dependency/*' com.approok.examples.helloworld.HelloWorld
+```
+
+The example starts and stops a local AppRook application without requiring a database, broker, or credentials.
+
+```text
+Hello from AppRook! Application: hello-world
+```
+
+## Build from source
+
+Package the full Maven reactor and run the default test suite from the repository root.
+
+```sh
+mvn -DskipTests package
+mvn test
+```
+
+Build outputs are under each module’s `target/` directory. For database-backed tests, see the [SQL integration test guide](providers/docs/sql-integration-tests.md).
+
+## Developer documentation
+
+Follow a stock-tracking service in the [overview](docs/developer/overview/README.md), look up an API in the [API reference](docs/developer/api/README.md), or choose a setting in the [configuration guide](docs/developer/configs/README.md).
+
+## Contributing
+
+See the [contributing guide](CONTRIBUTING.md) for build, test, and pull request instructions. Use the [security policy](SECURITY.md) to report vulnerabilities privately.
+
+## License
+
+AppRook is licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE), and [Third-party notices](THIRD_PARTY_NOTICES.md).

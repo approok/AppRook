@@ -1,0 +1,15 @@
+{
+  "ledgerId": "demo",
+  "block": 1,
+  "part": "demo",
+  "entries": [
+    {
+      "sId": "demo",
+      "mId": "100",
+      "md": "example",
+      "sd": "example",
+      "a": 1.0,
+      "dc": "C"
+    }
+  ]
+}

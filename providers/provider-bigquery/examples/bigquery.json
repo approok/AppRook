@@ -1,0 +1,14 @@
+{
+  "url": "jdbc:bigquery://https://www.googleapis.com/bigquery/v2:443",
+  "poolSize": 2,
+  "preInitialize": true,
+  "properties": {
+    "ProjectId": "my-gcp-project",
+    "DefaultDataset": "my-gcp-project:analytics",
+    "Location": "EU",
+    "OAuthType": 3,
+    "UseQueryCache": true,
+    "MaximumBytesBilled": 10485760,
+    "EnableDiagnosticTelemetry": false
+  }
+}

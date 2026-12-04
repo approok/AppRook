@@ -1,0 +1,160 @@
+name: AppRook delivery status
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Check to run
+        type: choice
+        options: [inventory, duckdb-pilot, release-readiness, published-release]
+        default: inventory
+      version:
+        description: Candidate version for release-readiness mode
+        type: string
+      release_base:
+        description: Full commit of the last verified release, if one exists
+        type: string
+      site_manifest:
+        description: HTTPS manifest URL for published-release mode
+        type: string
+      site_commit:
+        description: Full deployed site commit for published-release mode
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: delivery-status-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  delivery-status:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      duckdb: ${{ steps.pilot_scope.outputs.duckdb }}
+    steps:
+      - &checkout_source
+        name: Check out the exact source revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test release tooling
+        run: python3 -B -m unittest discover -s scripts -p test_release_trace.py
+      - name: Select DuckDB smoke for changed pilot or adapter files
+        id: pilot_scope
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed="$(git diff --name-only "$PR_BASE"...HEAD -- scripts/release-pilot providers/provider-duckdb)"
+          if [[ -n "$changed" ]]; then
+            echo 'duckdb=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check changes, versions and release evidence
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+          MODE: ${{ inputs.mode }}
+          VERSION: ${{ inputs.version }}
+          RELEASE_BASE: ${{ inputs.release_base }}
+          SITE_MANIFEST: ${{ inputs.site_manifest }}
+          SITE_COMMIT: ${{ inputs.site_commit }}
+        run: |
+          args=(--report delivery-status.md --run-url "$RUN_URL" --repository-url "$REPOSITORY_URL")
+          if [[ -n "$PR_BASE" ]]; then
+            args+=(--base "$PR_BASE" --change-url "$PR_URL")
+          elif [[ "$MODE" == duckdb-pilot ]]; then
+            args+=(--pilot --central)
+          elif [[ "$MODE" == release-readiness ]]; then
+            args+=(--candidate "$VERSION" --central)
+            if [[ -n "$RELEASE_BASE" ]]; then
+              args+=(--release-base "$RELEASE_BASE")
+            fi
+          elif [[ "$MODE" == published-release ]]; then
+            [[ "$GITHUB_REF_TYPE" == tag && -n "$SITE_MANIFEST" && -n "$SITE_COMMIT" ]]
+            args+=(--tag "$GITHUB_REF_NAME" --require-central
+              --site-manifest "$SITE_MANIFEST" --site-commit "$SITE_COMMIT")
+          else
+            args+=(--central)
+          fi
+          python3 scripts/release-trace.py "${args[@]}"
+      - name: Show the delivery status
+        if: ${{ !cancelled() && hashFiles('delivery-status.md') != '' }}
+        run: cat delivery-status.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the delivery evidence
+        if: ${{ !cancelled() && hashFiles('delivery-status.md') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: delivery-status
+          path: delivery-status.md
+          retention-days: 30
+
+  duckdb-consumer:
+    needs: delivery-status
+    if: ${{ !cancelled() && (inputs.mode == 'duckdb-pilot' || inputs.mode == 'published-release' || (needs.delivery-status.result == 'success' && needs.delivery-status.outputs.duckdb == 'true')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - *checkout_source
+      - name: Set up Java 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Install Maven 3.10.0
+        run: |
+          archive="$RUNNER_TEMP/apache-maven-3.10.0-bin.tar.gz"
+          curl --fail --silent --show-error --proto '=https' \
+            https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.0/apache-maven-3.10.0-bin.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' \
+            908b1501bfb420bf7c8affb855534a9c407fd6099367bfb9f2f2dcb8e9799102bffb84518cde74c679bd76870247c6528683abdd620581bffa90f95d92d175aa \
+            "$archive" | sha512sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/apache-maven-3.10.0/bin" >> "$GITHUB_PATH"
+      - name: Test the historical adapter and install candidate packages
+        if: ${{ inputs.mode != 'published-release' }}
+        run: |
+          set -o pipefail
+          settings="$PWD/scripts/release-pilot/duckdb-consumer/central-settings.xml"
+          mvn -B -ntp -s "$settings" -gs "$settings" "-Dmaven.repo.local=$RUNNER_TEMP/pilot-m2" \
+            -pl providers/provider,providers/provider-integration-tests -am \
+            -Dtest=EmbeddedDataSourceTest,OptionalDataSourcePackageTest \
+            -Dsurefire.failIfNoSpecifiedTests=false install | tee duckdb-reactor.log
+      - name: Run the independent DuckDB consumer
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -o pipefail
+          consumer="$RUNNER_TEMP/duckdb-consumer"
+          cp -R scripts/release-pilot/duckdb-consumer "$consumer"
+          settings="$consumer/central-settings.xml"
+          repository="$RUNNER_TEMP/pilot-m2"
+          args=()
+          if [[ "$MODE" == published-release ]]; then
+            [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            repository="$(mktemp -d "$RUNNER_TEMP/central-m2.XXXXXX")"
+            args+=("-Dapprook.version=${GITHUB_REF_NAME#v}" -Daether.remoteRepositoryFilter.prefixes=false)
+          fi
+          printf 'Source commit %s\n' "$(git rev-parse HEAD)" > "$GITHUB_WORKSPACE/duckdb-consumer.log"
+          cd "$consumer"
+          mvn -B -ntp -s "$settings" -gs "$settings" "-Dmaven.repo.local=$repository" \
+            "${args[@]}" package org.codehaus.mojo:exec-maven-plugin:3.5.0:java | tee -a "$GITHUB_WORKSPACE/duckdb-consumer.log"
+      - name: Keep test and consumer evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: duckdb-consumer-evidence
+          path: |
+            duckdb-reactor.log
+            duckdb-consumer.log
+            providers/provider/target/surefire-reports/TEST-com.approok.provider.EmbeddedDataSourceTest.xml
+            providers/provider-integration-tests/target/surefire-reports/TEST-com.approok.provider.integration.OptionalDataSourcePackageTest.xml

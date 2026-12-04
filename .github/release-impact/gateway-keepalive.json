@@ -1,0 +1,68 @@
+{
+  "change": "Keep Gateway HTTP/1.1 connections open for sequential requests",
+  "owner": "AppRook maintainers",
+  "next": "Verify the Gateway lifecycle regression and Java checks on the pull request merge revision.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "0.1.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Accept a sequential request after the previous response is flushed and safely discard any previous upstream lease still completing.",
+      "files": [
+        "approok-web/src/main/java/com/approok/web/http/HttpProxySourceHandlerAdapter.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Real loopback HTTP tests cover two sequential POSTs on one connection, late completion, and rejection while a response is still unfinished.",
+      "files": [
+        "approok-web/src/test/java/com/approok/web/http/HttpProxyLifecycleTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The fix ships in the existing Web module."
+    },
+    "guide": {
+      "state": "not-needed",
+      "note": "The fix restores standard HTTP/1.1 keep-alive behavior."
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "Existing Gateway applications require no new steps."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The Gateway Java API and route contracts stay the same."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "HTTP and pool settings keep their current meanings."
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "The existing Gateway examples benefit from the fix directly."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The Gateway configuration schema stays the same."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The fix adds no public site feature."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The real-connection regression covers the sequence."
+    },
+    "notes": {
+      "state": "not-needed",
+      "note": "This delivery record captures the keep-alive reliability fix for 0.1.0."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Existing Gateway deployments keep the same settings and HTTP contract."
+    }
+  }
+}

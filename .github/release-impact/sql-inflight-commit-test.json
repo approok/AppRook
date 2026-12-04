@@ -1,0 +1,23 @@
+{
+  "change": "Keep the driver reply blocked in the SQL in-flight commit timeout test",
+  "owner": "AppRook maintainers",
+  "next": "Verify the Java, live SQL, and delivery checks on the pull request.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "The test fixture controls the driver reply."},
+    "tests": {"state": "ready", "note": "The test checks rollback rejection, an unknown commit outcome after the cleanup deadline, and quarantine of the lease.", "files": ["providers/provider-core/src/test/java/com/approok/provider/core/sql/SQLTransactionTest.java"]},
+    "catalog": {"state": "not-needed", "note": "The test uses the existing SQL provider modules."},
+    "guide": {"state": "not-needed", "note": "The transaction guide covers failure outcomes."},
+    "how-to": {"state": "not-needed", "note": "The scenario runs in the automated test suite."},
+    "api": {"state": "not-needed", "note": "The fixture exercises the current transaction API."},
+    "configs": {"state": "not-needed", "note": "The test configures the cleanup deadline in its fixture."},
+    "example": {"state": "not-needed", "note": "The test uses its own H2 database."},
+    "json": {"state": "not-needed", "note": "The test sets up its fixture programmatically."},
+    "site": {"state": "not-needed", "note": "The change applies to repository CI."},
+    "demo": {"state": "not-needed", "note": "An automated test exercises the blocked driver."},
+    "notes": {"state": "not-needed", "note": "The change removes a scheduling dependency from the test."},
+    "migration": {"state": "not-needed", "note": "Applications use the existing transaction contract."}
+  }
+}

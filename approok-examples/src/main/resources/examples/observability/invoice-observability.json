@@ -1,0 +1,55 @@
+{
+  "interactive": true,
+  "tracingConfig": {
+    "enabled": true,
+    "endpoint": "http://127.0.0.1:4318/v1/traces",
+    "sampleRatio": 1
+  },
+  "loggerConfig": {
+    "announceAddress": "invoice-tracing-logs",
+    "otlp": {
+      "endpoint": "http://127.0.0.1:4318/v1/logs",
+      "serviceName": "invoice-eventbus",
+      "approvedMessages": {
+        "Started the invoice import": "invoice.import.started"
+      }
+    }
+  },
+  "gateway": {
+    "metricsConfig": {
+      "enabled": true,
+      "host": "127.0.0.1",
+      "port": 9466
+    }
+  },
+  "httpService": {
+    "metricsConfig": {
+      "enabled": true,
+      "host": "127.0.0.1",
+      "port": 9467
+    },
+    "healthConfig": {
+      "enabled": true,
+      "host": "127.0.0.1",
+      "port": 9470
+    }
+  },
+  "worker": {
+    "metricsConfig": {
+      "enabled": true,
+      "host": "127.0.0.1",
+      "port": 9468,
+      "eventBusTopics": [
+        "invoices.import"
+      ]
+    },
+    "healthConfig": {
+      "enabled": true,
+      "host": "127.0.0.1",
+      "port": 9471,
+      "requiredEventBusTopics": [
+        "invoices.import"
+      ]
+    }
+  }
+}

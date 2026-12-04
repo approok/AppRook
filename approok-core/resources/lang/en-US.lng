@@ -1,0 +1,12 @@
+{
+	"category":"Category",
+	"category-list": {
+		"sound system":"Sound system",
+		"monitor":"Monitor",
+		"chair":{
+			"gamer":"Gamer chair",
+			"office":"Office chair"
+		},
+		"mouse":"mause %,.3f"
+	}
+} 

@@ -1,0 +1,9 @@
+apiVersion: 1
+
+providers:
+  - name: AppRook invoice dashboard
+    folder: AppRook Examples
+    type: file
+    allowUiUpdates: false
+    options:
+      path: $APPROOK_GRAFANA_DASHBOARDS

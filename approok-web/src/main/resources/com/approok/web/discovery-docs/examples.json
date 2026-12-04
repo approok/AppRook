@@ -1,0 +1,410 @@
+[
+  {
+    "id": "create-invoice",
+    "variant": "example",
+    "service": "billing-api",
+    "protocol": "https",
+    "operation": "POST",
+    "address": "/invoices",
+    "summary": "Fatura oluştur",
+    "description": "Sipariş için bir fatura kaydı açar ve fatura numarasını döndürür.",
+    "tags": [],
+    "input": {
+      "fields": [],
+      "payload": {
+        "required": true,
+        "mediaType": "application/json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string"
+            },
+            "currency": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "orderId",
+            "currency"
+          ]
+        },
+        "example": "{\n  \"orderId\": \"ORD-784\",\n  \"currency\": \"TRY\"\n}"
+      }
+    },
+    "responses": [
+      {
+        "code": "201",
+        "description": "Fatura kaydı oluşturuldu.",
+        "message": {
+          "fields": [],
+          "payload": {
+            "required": true,
+            "mediaType": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "invoiceId": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "invoiceId",
+                "status"
+              ]
+            },
+            "example": "{\n  \"invoiceId\": \"INV-42\",\n  \"status\": \"draft\"\n}"
+          }
+        }
+      },
+      {
+        "code": "409",
+        "description": "Bu sipariş için bir fatura zaten var.",
+        "message": {
+          "fields": [],
+          "payload": {
+            "required": true,
+            "mediaType": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "invoiceId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "invoiceId"
+              ]
+            },
+            "example": "{\n  \"code\": \"INVOICE_EXISTS\",\n  \"invoiceId\": \"INV-42\"\n}"
+          }
+        }
+      }
+    ],
+    "exceptions": [
+      {
+        "type": "DuplicateInvoiceException",
+        "responseCode": "409",
+        "description": "Aynı sipariş iki kez faturalandırılamaz."
+      }
+    ],
+    "sources": [
+      {
+        "nodeName": "billing-01",
+        "nodeId": "billing-01",
+        "binding": ""
+      }
+    ]
+  },
+  {
+    "id": "issue-invoice",
+    "variant": "example",
+    "service": "billing-core",
+    "protocol": "eventbus",
+    "operation": "consumer",
+    "address": "invoice.issue",
+    "summary": "Faturayı düzenle",
+    "description": "Taslak faturayı düzenler ve sonucu isteği gönderen hizmete bildirir.",
+    "tags": [],
+    "input": {
+      "fields": [],
+      "payload": {
+        "required": true,
+        "mediaType": "application/json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "invoiceId"
+          ]
+        },
+        "example": "{\n  \"invoiceId\": \"INV-42\"\n}"
+      }
+    },
+    "responses": [
+      {
+        "code": "ISSUED",
+        "description": "Fatura düzenlendi.",
+        "message": {
+          "fields": [],
+          "payload": {
+            "required": true,
+            "mediaType": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "invoiceId": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "invoiceId",
+                "status"
+              ]
+            },
+            "example": "{\n  \"invoiceId\": \"INV-42\",\n  \"status\": \"issued\"\n}"
+          }
+        }
+      },
+      {
+        "code": "NOT_FOUND",
+        "description": "Fatura bulunamadı.",
+        "message": {
+          "fields": [],
+          "payload": {
+            "required": true,
+            "mediaType": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "invoiceId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "invoiceId"
+              ]
+            },
+            "example": "{\n  \"code\": \"INVOICE_NOT_FOUND\",\n  \"invoiceId\": \"INV-42\"\n}"
+          }
+        }
+      }
+    ],
+    "exceptions": [
+      {
+        "type": "InvoiceNotFoundException",
+        "responseCode": "NOT_FOUND",
+        "description": "İstenen fatura numarası kayıtlı değil."
+      }
+    ],
+    "sources": [
+      {
+        "nodeName": "discovery-01",
+        "nodeId": "discovery-01",
+        "binding": ""
+      }
+    ]
+  },
+  {
+    "id": "post-ledger",
+    "variant": "example",
+    "service": "ledger-bridge",
+    "protocol": "tcp",
+    "operation": "handler",
+    "address": "ledger.post",
+    "summary": "Muhasebe kaydı işle",
+    "description": "Fatura tutarını kuruş cinsinden alır ve muhasebe kaydının sıra numarasını döndürür.",
+    "tags": [],
+    "input": {
+      "fields": [],
+      "payload": {
+        "required": true,
+        "mediaType": "application/json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "amountMinor": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "invoiceId",
+            "amountMinor"
+          ]
+        },
+        "example": "{\n  \"invoiceId\": \"INV-42\",\n  \"amountMinor\": 125000\n}"
+      }
+    },
+    "responses": [
+      {
+        "code": "ACK",
+        "description": "Muhasebe kaydı işlendi.",
+        "message": {
+          "fields": [],
+          "payload": {
+            "required": true,
+            "mediaType": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "invoiceId": {
+                  "type": "string"
+                },
+                "sequence": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "invoiceId",
+                "sequence"
+              ]
+            },
+            "example": "{\n  \"invoiceId\": \"INV-42\",\n  \"sequence\": 728\n}"
+          }
+        }
+      },
+      {
+        "code": "PERIOD_CLOSED",
+        "description": "Muhasebe dönemi kapalı.",
+        "message": {
+          "fields": [],
+          "payload": {
+            "required": true,
+            "mediaType": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "invoiceId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "invoiceId"
+              ]
+            },
+            "example": "{\n  \"code\": \"LEDGER_PERIOD_CLOSED\",\n  \"invoiceId\": \"INV-42\"\n}"
+          }
+        }
+      }
+    ],
+    "exceptions": [
+      {
+        "type": "LedgerClosedException",
+        "responseCode": "PERIOD_CLOSED",
+        "description": "Kapalı döneme kayıt eklenemez."
+      }
+    ],
+    "sources": [
+      {
+        "nodeName": "ledger-01",
+        "nodeId": "ledger-01",
+        "binding": ""
+      }
+    ]
+  },
+  {
+    "id": "render-invoice",
+    "variant": "example",
+    "service": "document-worker",
+    "protocol": "queue",
+    "operation": "job",
+    "address": "invoice.pdf",
+    "summary": "Fatura PDF’i üret",
+    "description": "Kuyruktaki faturadan PDF üretir. İş tamamlandığında dosyanın anahtarını kaydeder.",
+    "tags": [],
+    "input": {
+      "fields": [],
+      "payload": {
+        "required": true,
+        "mediaType": "application/json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "invoiceId": {
+              "type": "string"
+            },
+            "locale": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "invoiceId",
+            "locale"
+          ]
+        },
+        "example": "{\n  \"invoiceId\": \"INV-42\",\n  \"locale\": \"tr-TR\"\n}"
+      }
+    },
+    "responses": [
+      {
+        "code": "COMPLETED",
+        "description": "PDF dosyası kaydedildi.",
+        "message": {
+          "fields": [],
+          "payload": {
+            "required": true,
+            "mediaType": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "fileKey": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "fileKey"
+              ]
+            },
+            "example": "{\n  \"fileKey\": \"invoices/INV-42.pdf\"\n}"
+          }
+        }
+      },
+      {
+        "code": "FAILED",
+        "description": "PDF şablonu bulunamadı.",
+        "message": {
+          "fields": [],
+          "payload": {
+            "required": true,
+            "mediaType": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "invoiceId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "invoiceId"
+              ]
+            },
+            "example": "{\n  \"code\": \"TEMPLATE_MISSING\",\n  \"invoiceId\": \"INV-42\"\n}"
+          }
+        }
+      }
+    ],
+    "exceptions": [
+      {
+        "type": "TemplateMissingException",
+        "responseCode": "FAILED",
+        "description": "İstenen dildeki şablon eksik."
+      }
+    ],
+    "sources": [
+      {
+        "nodeName": "worker-02",
+        "nodeId": "worker-02",
+        "binding": ""
+      }
+    ]
+  }
+]

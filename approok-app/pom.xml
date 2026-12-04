@@ -1,0 +1,169 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>com.approok</groupId>
+		<artifactId>approok-build</artifactId>
+		<version>0.1.0</version>
+	</parent>
+	<groupId>com.approok</groupId>
+	<artifactId>approok-app</artifactId>
+	<name>AppRook App</name>
+	<description>Application bootstrap and runtime modules for AppRook.</description>
+	<properties>
+		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+	</properties> 
+	<build>
+		<plugins> 
+			<plugin>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<version>3.15.0</version>
+				<configuration>
+					<release>25</release> 
+				</configuration>
+			</plugin>
+			<!-- Do not ship local example keys or their configuration, even from a previous build's classes directory. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-jar-plugin</artifactId>
+				<version>3.3.0</version>
+				<configuration>
+					<excludes>
+						<exclude>META-INF/maven/${project.groupId}/${project.artifactId}/**</exclude>
+						<exclude>certs/**/*.jks</exclude>
+						<exclude>certs/**/*.pkcs8</exclude>
+						<exclude>certs/**/privkey.pem</exclude>
+						<exclude>configs/management_config.json</exclude>
+						<exclude>configs/rest_api_config*.json</exclude>
+						<exclude>KeyStore.cmd</exclude>
+					</excludes>
+				</configuration>
+			</plugin>
+
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<version>3.5.2</version>
+				<configuration>
+					<skipTests>false</skipTests>
+					<useModulePath>false</useModulePath>
+				</configuration>
+			</plugin>
+		</plugins>
+		<resources>
+			<resource>
+				<directory>resources/</directory>
+				<includes>
+					<include>**/*</include>
+				</includes>
+				<!-- Resource exclusions also apply to the Maven sources archive. -->
+				<excludes>
+					<exclude>certs/**/*.jks</exclude>
+					<exclude>certs/**/*.pkcs8</exclude>
+					<exclude>certs/**/privkey.pem</exclude>
+					<exclude>configs/management_config.json</exclude>
+					<exclude>configs/rest_api_config*.json</exclude>
+					<exclude>KeyStore.cmd</exclude>
+				</excludes>
+			</resource>
+		</resources>
+	</build>
+	<!-- Keep independently built modules on the same security patch lines. -->
+	<dependencyManagement>
+		<dependencies>
+			<dependency>
+				<groupId>com.fasterxml.jackson</groupId>
+				<artifactId>jackson-bom</artifactId>
+				<version>2.18.12</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.logging.log4j</groupId>
+				<artifactId>log4j-bom</artifactId>
+				<version>2.26.1</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<dependency>
+				<groupId>io.netty</groupId>
+				<artifactId>netty-bom</artifactId>
+				<version>4.2.21.Final</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
+	<dependencies>
+
+		<dependency>
+			<groupId>com.approok</groupId>
+			<artifactId>approok-mqtt-broker</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>com.approok</groupId>
+			<artifactId>approok-core</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+
+		<dependency>
+			<groupId>com.approok</groupId>
+			<artifactId>approok-security</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>com.approok</groupId>
+			<artifactId>approok-web</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>com.approok</groupId>
+			<artifactId>approok-observability</artifactId>
+			<version>${project.version}</version>
+			<optional>true</optional>
+		</dependency>
+		<dependency>
+			<groupId>com.approok</groupId>
+			<artifactId>approok-log</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		
+		<dependency>
+			<groupId>com.approok</groupId>
+			<artifactId>approok-auth</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		
+		<dependency>
+			<groupId>com.approok</groupId> 
+			<artifactId>approok-management</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+		    <groupId>com.nimbusds</groupId>
+		    <artifactId>nimbus-jose-jwt</artifactId>
+		    <version>9.37.4</version>
+		</dependency>
+
+		<dependency>
+		    <groupId>org.bouncycastle</groupId>
+		    <artifactId>bcpkix-jdk18on</artifactId>
+		    <version>1.87</version>
+		</dependency>
+
+		<!-- Test deps -->
+		<dependency>
+			<groupId>org.junit.jupiter</groupId>
+			<artifactId>junit-jupiter-api</artifactId>
+			<version>5.10.2</version>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.junit.jupiter</groupId>
+			<artifactId>junit-jupiter-engine</artifactId>
+			<version>5.10.2</version>
+			<scope>test</scope>
+		</dependency>
+
+	</dependencies>
+</project>

@@ -1,0 +1,30 @@
+{
+  "name": "invoice-health-example",
+  "type": "RestAPIApp",
+  "appRookConfig": {
+    "contextThreadCount": 1,
+    "workerThreadCount": 1
+  },
+  "eventBusConfig": {},
+  "logger": {
+    "providers": [{ "type": "CONSOLE" }]
+  },
+  "endPointConfig": {
+    "host": "127.0.0.1",
+    "port": 0,
+    "rootPath": "/",
+    "workerThreads": 1,
+    "ssl": false
+  },
+  "healthConfig": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 9465,
+    "requiredEventBusTopics": ["invoices.import"]
+  },
+  "tracingConfig": {
+    "enabled": true,
+    "endpoint": "http://127.0.0.1:4318/v1/traces",
+    "sampleRatio": 1.0
+  }
+}

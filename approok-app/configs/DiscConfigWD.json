@@ -1,0 +1,92 @@
+{
+	"name": "wilabs-exp-disc",
+	"type": "EventBusApp",
+	"appRookConfig": {
+		"contextThreadCount": 200,
+		"workerThreadCount": 200
+	},
+	"clusterConfig": {
+		"sslConfiguration": {
+			"keyStoreAlias": "approok-example",
+			"keyStoreFilePath": "resources/certs/example-tls.jks",
+			"keyStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"keyStoreType": "JKS",
+			"trustStoreFilePath": "resources/certs/example-tls.jks",
+			"trustStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"trustStoreType": "JKS",
+			"disabledTrustManager": true,
+			"ssl": true,
+			"sslEngine": "JDK"
+		},
+		"clusterName": "approok-example",
+		"connectionLostDelay": 0,
+		"discoverySpiConfig": {
+			"sendBufferSize": 1048576,
+			"receiveBufferSize": 1048576,
+			"discoveryType": "HTTP",
+			"httpDiscoveryServerConfig": {
+				"port": 2021,
+				"host": "0.0.0.0",
+				"rootPath": "/dsc"
+			},
+			"idleTimeoutUnit": "SECONDS",
+			"sslHandshakeTimeout": 4000,
+			"sslHandshakeTimeoutUnit": "MILLISECONDS",
+			"trustAll": false
+		},
+		"communicationSpiConfig": {
+			"sendBufferSize": 1048576,
+			"receiveBufferSize": 1048576,
+			"idleTimeout": 0,
+			"idleTimeoutUnit": "SECONDS",
+			"sslHandshakeTimeout": 2000,
+			"sslHandshakeTimeoutUnit": "MILLISECONDS",
+			"messageResponseTimeout": 1000,
+			"connectTimeout": 60000,
+			"trustAll": false,
+			"reconnectAttempts": 0,
+			"reconnectInterval": 2000,
+			"localAddress": {
+				"host": "127.0.0.1",
+				"port": 42134,
+				"path": null
+			}
+		}
+	},
+	"gatewayConfig": {
+		"proxyClientConfig": {
+			"responseTimeout": 1000,
+			"eventLoopGroupThreads": 5,
+			"connectTimeout": 3000,
+			"soLinger": 0
+		}
+	},
+	"eventBusConfig": {
+		"accessEntry": [
+			{
+				"accessEntryType": "ANY"
+			}
+		],
+		"timeout": 60000,
+		"requestQueueSize": 1000,
+		"queueSizeMode": "ACCEPT_NEW"
+	},
+	"logger": {
+		"providers": [
+			{
+				"type": "CONSOLE"
+			},
+			{
+				"type": "EVENT-BUS",
+				"logAnnounceAddress": "example.logs"
+			}
+		]
+	},
+	"application": {
+		"addConfig": "@FILE(configs/addconfig.json)",
+		"addConfig-2": {
+			"field1": "test",
+			"field2": "@FILE(configs/addconfig2.json)"
+		}
+	}
+}

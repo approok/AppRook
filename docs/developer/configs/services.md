@@ -1,0 +1,57 @@
+# Services, clients and providers
+
+To configure a service hosted by the initializer, find its `type` and section in the [startup table](startup.md#select-the-role). To connect a caller to a broker or a data store, look at the code that creates that client. These two sides often take different options.
+
+## Identity and OAuth
+
+| Role and section | Decisions made here | Example or contract |
+| --- | --- | --- |
+| `AuthApp` → `authOptions` | Select signing material and a compatible algorithm. `tokenLifeTime` defaults to `1` and `tokenLifeTimeUnit` to `DAYS`. `manageTokens` and `forceSingleToken` default to `false`. `otpConfig` and `captchaConfig` configure additional login checks. The Java factories accept either a signing keystore or an HMAC secret. | [AuthOptions](../../../approok-security/src/main/java/com/approok/security/AuthOptions.java) · [Sign-in lesson](../../../approok-examples/README.md#sign-in-and-call-a-protected-rest-endpoint) |
+| `AuthApp` → `cipherOptions` | Optional application cipher settings. The standalone encryption lesson supplies its own input text and constructs its cipher in Java. | [CipherOptions](../../../approok-security/src/main/java/com/approok/security/CipherOptions.java) · [Cipher lesson](../../../approok-examples/README.md#encrypt-and-decrypt-text) |
+| `OAuthAuthorizationServerApp` → `oauthAuthorizationServer` | Set `issuer`, `audience`, signing key reference, alias and password. Define allowed `scopes`. Under `clients`, each client has its own grant types and scopes. The machine-client profile uses `client_credentials` and a secret. The PKCE profile uses `authorization_code`, registered `redirectUris` and `userLogin`. | [Machine-client issuer](../../../approok-examples/src/main/resources/examples/oauth/crm-auth.json) · [PKCE issuer](../../../approok-examples/src/main/resources/examples/oauth/crm-auth-code.json) |
+| `RestAPIApp` → `endPointConfig.httpSecurityConfig.oauthResourceServer` | Match issuer and audience to the issuer profile. The CRM API uses `defaultPolicy: "deny"` and grants named scopes by HTTP method and path. A client that holds `customers.read` can call the read route. The write route requires `customers.write`. | [Protected API profile](../../../approok-examples/src/main/resources/examples/oauth/crm-api.json) · [CRM client credentials lesson](../../../approok-examples/README.md#protect-the-crm-api-with-oauth-client-credentials) |
+| `RestAPIApp` → `application.oauthConnections` or `application.oidcLogin` | Select the OAuth connections application for delegated API access or browser login. Connect a Google Calendar account with the former and sign a user in with the latter. | [Calendar profile](../../../approok-examples/src/main/resources/examples/oauth/crm-google-calendar.json) · [OIDC profile](../../../approok-examples/src/main/resources/examples/oauth/crm-google-oidc.json) · [Combined CRM lesson](../../../approok-examples/README.md#run-the-combined-oauth-and-google-crm) |
+
+## Logging
+
+Use `logger` on a producing node to select its outputs. Use `loggerConfig` on a `LoggingApp` to configure the service that receives and stores or forwards records.
+
+| Location | Options and effect |
+| --- | --- |
+| `logger.providers[]` | Each entry has a case-sensitive `type`. `CONSOLE` adds the default console output. `FILE` writes a local file. `EVENT-BUS` and `WEB` send records through application-dependent outputs. Omitting the list adds console output. An empty list adds no regular output through this list. |
+| `logger.providers[]` with `type: "FILE"` | Choose `localLogFilePath`, `localLogFileNamePattern`, `localFileSizeLimit` in bytes, `maximumLocalFileCount` and `logLevels`. `format` defaults to `XML`. Choose `JSON_LINES` for a structured record per line. |
+| `logger.audit` | Supply a separate `providers` array for audit records. An audit object defaults `enabled` to `true`. Set it to `false` to skip its providers. |
+| `loggerConfig` | `announceAddress` selects the service address, `cachedLogCount` controls the record cache and `pushBatchSize` sets the push batch. A configured `userRepository.users` array installs a basic-auth user repository on the service. |
+| `loggerConfig.otlp` | Use the collector's full log ingestion `endpoint`, `serviceName` and any `approvedMessages` mappings from exact text to event names. The lesson configures `/v1/logs`. |
+| Java SLF4J output | Add `approok-slf4j` and configure its output adapter and logging backend as shown in the lesson. The JSON provider switch above recognizes four types. |
+
+[Output selection](../../../approok-app/src/main/java/com/approok/app/ApplicationInitializer.java) · [File output](../../../approok-core/src/main/java/com/approok/core/log/FileLogOutputConfig.java) · [Logger service configuration](../../../approok-log/src/main/java/com/approok/log/config/LoggerConfig.java) · [OTLP example JSON](../../../approok-examples/src/main/resources/examples/log/logging-otlp.json) · [SLF4J lesson](../../../approok-examples/README.md#send-approok-and-netty-logs-to-one-slf4j-backend)
+
+## MQTT and RabbitMQ
+
+| Consumer | Configuration choices |
+| --- | --- |
+| Embedded broker, `mqttBrokerConfig` | `protocols` supports `["3.1.1"]`. Each entry in `listeners` sets `host`, `port`, optional `tls` and `allowRemoteAnonymous`. Defaults are loopback, plain TCP, port `1883` and remote anonymous access disabled. With TLS and an unspecified port, the port is `8883`. With port `0` the OS selects it. |
+| Broker storage and limits | `store.type` defaults to `memory`. `journal` requires a directory exclusively owned by the broker and the SQLite JDBC driver. `store.stopTimeoutMillis` defaults to `5000` for the journal. `limits` bounds client connections (default `1000`), packet bytes (`262144`), subscriptions per session (`64`), fan-out jobs and bytes, and in-flight and persistent session state. |
+| MQTT client, `MqttConfig` | Choose `protocolVersion` explicitly when connecting to the embedded broker. The client parser defaults to `"5"` and the embedded broker accepts `"3.1.1"`. Use `session.cleanSession` for 3.1.1 or `session.cleanStart` and `session.sessionExpirySeconds` for 5. Mixing the two sets of session fields fails validation. Named `publishers` set topics, QoS and retain behavior. Named `subscriptions` specify filters and QoS. The sensor lesson's `client` object supplies these settings. See the client guide for version-specific sessions, credentials, TLS, timeouts and limits. |
+| RabbitMQ client, `RabbitMqConfig` | The invoice launcher reads `application.rabbitmq`. Set host, port, virtual host and credentials for the target broker. Named publishers map to an exchange and routing key. Named subscriptions set queue, prefetch and concurrency. `eventBusBridge.publish` and `eventBusBridge.notify` connect those names to local topics. `maxPendingConfirms` and the millisecond connect, publish and shutdown timeouts bound the caller's work. |
+
+[Broker options and defaults](../../../approok-mqtt-broker/src/main/java/com/approok/mqtt/broker/MqttBrokerConfig.java) · [Broker guide](../../../approok-mqtt-broker/README.md) · [MQTT client guide](../../../approok-mqtt/README.md) · [RabbitMQ profile](../../../approok-examples/src/main/resources/examples/rabbitmq/invoice.json) · [RabbitMQ lesson](../../../approok-examples/README.md#send-an-invoice-job-through-rabbitmq)
+
+## Data providers and application-owned settings
+
+Select the Maven adapter, construct its connection options and pass them to the provider. The sample JSON supplies only the values its launcher reads. For example, the S3 lesson accepts `port` and `bucket` and constructs the object storage connection in Java.
+
+| Task | Where its settings live |
+| --- | --- |
+| Connect to SQL | Select the database-specific connection options and configure transaction behavior on the SQL operation. The individual adapter specifies the backend and driver. [SQL options](../../../providers/provider-core/src/main/java/com/approok/provider/core/sql/SQLConnectionOptions.java) · [Transactions](../../../providers/docs/sql-transactions.md) · [Backend fixtures](../../../providers/docs/sql-integration-tests.md) |
+| Connect to DuckDB, H2, ClickHouse, CockroachDB or Cassandra | Add the optional adapter and use its Java connection and pool options. The adapter guide lists the driver URLs, database names and TLS settings. [Adapter setup](../../../providers/docs/data-source-providers.md#package-1-usage) |
+| Query Google BigQuery | Add `provider-bigquery` and pass the driver settings to the SQL builder. Configure the project, dataset, location and Application Default Credentials. [BigQuery adapter](../../../providers/provider-bigquery/README.md) · [Example JSON](../../../providers/provider-bigquery/examples/bigquery.json) |
+| Connect to MongoDB or Couchbase | Use the selected module's connection options. Couchbase also exposes operation timeouts. [MongoDB options](../../../providers/provider-mongodb/src/main/java/com/approok/provider/mongodb/MongoDbConnectionOptions.java) · [Couchbase options](../../../providers/provider-couchbase/src/main/java/com/approok/provider/couchbase/CouchBaseConnectionOptions.java) |
+| Work with Redis, S3, Elasticsearch or local files | The lesson maps fixture settings to the provider. Follow the adapter guide for the full connection, authentication and resource options. [Redis](../../../providers/provider-redis/README.md) · [S3](../../../providers/provider-s3/README.md) · [Elasticsearch](../../../providers/provider-elasticsearch/README.md) · [Local filesystem launcher](../../../approok-examples/src/main/java/com/approok/examples/provider/LocalFileSystemExample.java) |
+| Send mail, send TCP messages or stream files | Application code selects the transport configuration. The SMTP lesson's file sets message content. The TCP lesson's file supplies the port and message. [SMTP lesson](../../../approok-examples/README.md#send-and-verify-a-message-over-local-smtp) · [TCP input](../../../approok-examples/src/main/resources/examples/tcp/tcp.json) · [TCP streaming lesson](../../../approok-examples/README.md#stream-a-file-between-two-jvms-over-tcp) |
+| Load translated messages | At startup, `langProviderConfig.FILE` configures the file language provider. Supply `lang` as a language tag, or use the JVM default locale with that provider. The file provider supports `sourcePath`, `langFiles`, `autoLoad` and `reloadAnnounceAddress`. [File language options](../../../approok-core/src/main/java/com/approok/core/lang/FileLangProviderConfig.java) · [Reload lesson](../../../approok-examples/README.md#load-and-reload-localized-messages) |
+
+## Run the example
+
+With the [examples classpath](README.md#run-your-first-configuration), run `java -cp "$exampleCp" com.approok.examples.mqtt.MqttBrokerExample`. The launcher reads `broker` for the embedded listener and `client` for a publisher and subscriber. It verifies the received temperature reading and prints `MQTT subscriber verified plant/sensor-07/temperature`. [MqttBrokerExample.java](../../../approok-examples/src/main/java/com/approok/examples/mqtt/MqttBrokerExample.java) · [Sensor JSON](../../../approok-examples/src/main/resources/examples/mqtt/loopback-sensor.json) · [MQTT lesson](../../../approok-examples/README.md#publish-a-sensor-reading-through-the-embedded-mqtt-broker)

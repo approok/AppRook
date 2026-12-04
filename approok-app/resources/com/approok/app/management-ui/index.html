@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>AppRook Management</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>Enable JavaScript to use AppRook Management.</noscript>
+    <template id="approok-node-inventory-template">
+      <div class="management-action-bar">
+        <div class="management-action-context" data-context hidden>
+          <span class="management-action-clock" aria-hidden="true"></span>
+          <div role="status">
+            <p class="inventory-count" data-node-count></p>
+            <p class="observation" data-observation hidden>Last observed <time></time></p>
+          </div>
+        </div>
+        <div class="management-actions" role="group" aria-label="Actions">
+          <button class="data-button" type="button" data-recheck>Recheck health</button>
+          <button class="data-button data-button-primary" type="button" data-refresh>Refresh list</button>
+        </div>
+      </div>
+      <p class="data-notice data-error" role="alert" data-list-error hidden></p>
+      <p class="data-notice data-error" role="alert" data-health-error hidden></p>
+      <p class="data-notice data-warning" role="status" data-partial hidden>Partial health results. Some nodes did not return runtime information.</p>
+      <p class="data-empty" role="status" data-empty>Loading nodes…</p>
+      <section class="inventory-browser" aria-label="Node inventory" hidden>
+        <div class="inventory-toolbar data-panel">
+          <div class="inventory-fields">
+            <input type="search" aria-label="Search nodes" placeholder="Search nodes…" data-search>
+            <select aria-label="Application type" data-role></select>
+            <select aria-label="Connection" data-connection></select>
+            <select aria-label="Sort results" data-sort>
+              <option value="status">Attention first</option>
+              <option value="name">Name A–Z</option>
+              <option value="metric">JVM CPU descending</option>
+            </select>
+          </div>
+          <div class="inventory-toolbar-footer">
+            <div class="inventory-status-filters" role="group" aria-label="Health filter"></div>
+            <div class="inventory-results">
+              <span class="observation" role="status" data-result-count></span>
+              <button type="button" class="data-button" data-clear hidden>Clear filters</button>
+            </div>
+          </div>
+        </div>
+        <ul class="inventory-grid" tabindex="-1"></ul>
+        <p class="data-panel data-empty inventory-empty" hidden>No results match the current filters.</p>
+        <nav class="inventory-pages" aria-label="Node inventory pages" hidden>
+          <button class="data-button" type="button" data-previous>Previous</button>
+          <span class="observation" role="status" data-page></span>
+          <button class="data-button" type="button" data-next>Next</button>
+        </nav>
+      </section>
+      <template data-node-card>
+        <li class="data-panel inventory-card">
+          <div class="inventory-card-header">
+            <div class="inventory-card-identity">
+              <span class="inventory-card-symbol" aria-hidden="true"></span>
+              <div><h3><a></a></h3><p class="node-role" data-card-role></p></div>
+            </div>
+            <span class="inventory-card-state"><span class="state-badge" data-card-health></span></span>
+          </div>
+          <dl class="inventory-card-fields">
+            <div><dt>Connection</dt><dd><span class="state-badge" data-card-link></span></dd></div>
+            <div><dt>JVM CPU</dt><dd><span data-cpu></span><meter min="0" max="100" aria-hidden="true"></meter></dd></div>
+            <div><dt>JVM heap</dt><dd><span data-heap></span><meter min="0" max="100" aria-hidden="true"></meter></dd></div>
+          </dl>
+        </li>
+      </template>
+    </template>
+  </body>
+</html>

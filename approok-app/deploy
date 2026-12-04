@@ -1,0 +1,27 @@
+cd /d "%~dp0..\approok-core"
+mvn clean install deploy
+
+cd /d "%~dp0..\approok-security"
+mvn clean install deploy
+
+cd /d "%~dp0..\approok-web"
+mvn clean install deploy
+
+cd /d "%~dp0..\approok-auth"
+mvn clean install deploy
+
+cd /d "%~dp0..\approok-log"
+mvn clean install deploy
+
+cd /d "%~dp0..\approok-management"
+mvn clean install  deploy
+
+cd /d "%~dp0..\approok-stream"
+mvn clean install deploy
+
+cd /d "%~dp0..\approok-app"
+mvn clean install deploy
+
+cd /d "%~dp0..\approok-communication"
+mvn clean install deploy
+

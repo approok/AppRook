@@ -1,0 +1,20 @@
+{
+  "endPointConfig": {
+    "host": "127.0.0.1",
+    "port": 0,
+    "rootPath": "/log",
+    "workerThreads": 1,
+    "ssl": false
+  },
+  "loggerConfig": {
+    "otlp": {
+      "endpoint": "http://127.0.0.1:4318/v1/logs",
+      "serviceName": "approok-invoice-example",
+      "approvedMessages": {
+        "Started the invoice import": "invoice.import.started"
+      }
+    }
+  },
+  "exportPolicy": "REWRITE",
+  "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+}

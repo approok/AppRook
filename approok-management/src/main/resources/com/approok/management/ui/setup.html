@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Set up AppRook Management</title>
+    <link rel="stylesheet" href="../styles.css">
+  </head>
+  <body>
+    <main class="login">
+      <aside class="login-intro" aria-label="AppRook Management">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-text">AppRook <span>Management</span></span>
+        </div>
+        <div class="login-overview">
+          <div class="login-hero">
+            <h2>See your cluster. <span>Follow the traffic.</span></h2>
+            <div class="topology" aria-hidden="true">
+              <div class="topology-ring topology-ring-outer"></div>
+              <div class="topology-ring topology-ring-inner"></div>
+              <div class="topology-core"><span class="brand-mark"></span></div>
+              <span class="topology-node topology-node-north"></span>
+              <span class="topology-node topology-node-east"></span>
+              <span class="topology-node topology-node-south"></span>
+              <span class="topology-node topology-node-west"></span>
+            </div>
+          </div>
+          <ul class="login-capabilities" aria-label="Management capabilities" role="list">
+            <li>
+              <strong>Clusters &amp; nodes</strong>
+              <p>Map connections and check node health.</p>
+            </li>
+            <li>
+              <strong>HTTP &amp; TCP servers</strong>
+              <p>Track listeners, traffic, and errors.</p>
+            </li>
+            <li>
+              <strong>Caches &amp; queues</strong>
+              <p>Inspect cache placement, queue depth, and worker activity.</p>
+            </li>
+            <li>
+              <strong>EventBus consumers</strong>
+              <p>See message rates and handler timings by topic.</p>
+            </li>
+          </ul>
+        </div>
+      </aside>
+      <section class="login-panel" aria-labelledby="setup-heading">
+        <div class="login-card">
+          <h1 id="setup-heading">Create an administrator</h1>
+          <p class="login-copy">Enter the setup code from the file on the server, then choose the username and password for your management account.</p>
+          <form method="post" action="./" accept-charset="UTF-8">
+            <div class="field">
+              <div class="setup-code-heading">
+                <label for="setupCode">Setup code</label>
+                <details class="setup-code-help">
+                  <summary aria-label="Where to find the setup code"><span aria-hidden="true">i</span></summary>
+                  <div class="setup-code-instructions">
+                    <p>Look for <strong>Management administrator setup code file</strong> in the server startup log.
+                      Open the path shown and paste the file contents here.</p>
+                    <p>The default path is <code>management/user.wli.setup-code</code> under the server's working directory.
+                      For a custom <code>managementConfig.userFile</code>, add <code>.setup-code</code> to that path.</p>
+                    <p><strong>File missing?</strong> Restart Management before creating the first administrator.
+                      AppRook generates the file at that path. If setup is already complete, reopen the console and sign in.</p>
+                  </div>
+                </details>
+              </div>
+              <input id="setupCode" name="setupCode" type="text" maxlength="128" required
+                     autocomplete="off" autocapitalize="none" spellcheck="false">
+            </div>
+            <div class="field">
+              <label for="userName">Username</label>
+              <input id="userName" name="userName" type="text" maxlength="64" required
+                     autocomplete="username" autocapitalize="none" spellcheck="false">
+            </div>
+            <div class="field">
+              <label for="password">Password</label>
+              <input id="password" name="password" type="password" minlength="12" maxlength="128" required
+                     autocomplete="new-password" aria-describedby="password-help">
+              <p id="password-help" class="login-copy">Use at least 12 characters.</p>
+            </div>
+            <div class="field">
+              <label for="confirmPassword">Confirm password</label>
+              <input id="confirmPassword" name="confirmPassword" type="password" minlength="12" maxlength="128"
+                     required autocomplete="new-password">
+            </div>
+            <!-- SETUP_ERROR -->
+            <button class="primary-button" type="submit">Create administrator <span aria-hidden="true">→</span></button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

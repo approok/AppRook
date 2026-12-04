@@ -1,0 +1,46 @@
+{
+  "type": "EventBusApp",
+  "name": "rabbitmq-invoice-example",
+  "appRookConfig": {
+    "contextThreadCount": 1,
+    "workerThreadCount": 2
+  },
+  "eventBusConfig": {},
+  "application": {
+    "rabbitmq": {
+      "host": "$ENV(RABBITMQ_HOST)",
+      "port": 5672,
+      "virtualHost": "approok-invoices",
+      "username": "$ENV(RABBITMQ_USER)",
+      "password": "$ENV(RABBITMQ_PASSWORD)",
+      "connectTimeoutMillis": 5000,
+      "publishTimeoutMillis": 5000,
+      "shutdownTimeoutMillis": 5000,
+      "maxPendingConfirms": 128,
+      "eventBusBridge": {
+        "publish": {
+          "billing.invoice.submit": {
+            "publisher": "invoiceJobs",
+            "messageIdField": "invoiceId"
+          }
+        },
+        "notify": {
+          "invoiceWorker": "billing.invoice.processed"
+        }
+      },
+      "publishers": {
+        "invoiceJobs": {
+          "exchange": "billing.jobs",
+          "routingKey": "invoice.create"
+        }
+      },
+      "subscriptions": {
+        "invoiceWorker": {
+          "queue": "billing.invoice.create",
+          "prefetch": 16,
+          "concurrency": 4
+        }
+      }
+    }
+  }
+}

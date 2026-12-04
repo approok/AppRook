@@ -1,0 +1,12 @@
+{
+	"category":"Kategori",
+	"category-list": {
+		"sound system":"ses sistemi",
+		"monitor":"ekran",
+		"chair":{
+			"gamer":"Oyuncu Koltuğu",
+			"office":"Ofis Koltuğu"
+		},
+		"mouse":"fare %,.3f"
+	}
+} 

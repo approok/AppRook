@@ -1,0 +1,30 @@
+{
+  "telemetryConfig": {
+    "schemaVersion": 1,
+    "infrastructureHistory": {
+      "queuesEnabled": true,
+      "cachesEnabled": true,
+      "cacheRatesEnabled": true,
+      "queueRatesEnabled": true,
+      "queueWorkerHistoryEnabled": true,
+      "maxWorkersPerNode": 8,
+      "producerHistoryEnabled": true,
+      "sampleIntervalMs": 1000,
+      "maxResourcesPerNode": 32,
+      "storage": {
+        "enabled": true,
+        "directory": "infrastructure-history",
+        "pollIntervalMs": 1500,
+        "maxPendingSamples": 60,
+        "maxDiskBytes": 67108864,
+        "maxSeries": 448,
+        "maxQueryBuckets": 300,
+        "tiers": [
+          { "resolutionSeconds": 5, "retentionSeconds": 21600 },
+          { "resolutionSeconds": 15, "retentionSeconds": 86400 },
+          { "resolutionSeconds": 60, "retentionSeconds": 604800 }
+        ]
+      }
+    }
+  }
+}

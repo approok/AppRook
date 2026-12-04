@@ -1,0 +1,23 @@
+{
+  "change": "Separate SQL connection acquisition and transaction setup timeout tests",
+  "owner": "AppRook maintainers",
+  "next": "Verify Java checks, live SQL providers, and delivery status on the pull request head.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "Only the SQL transaction test fixture changes."},
+    "tests": {"state": "ready", "note": "Acquisition timeout checks reuse of the late connection. Setup timeout checks closure and replacement in a one-slot pool.", "files": ["providers/provider-core/src/test/java/com/approok/provider/core/sql/SQLTransactionTest.java"]},
+    "catalog": {"state": "not-needed", "note": "The existing SQL provider modules cover both cases."},
+    "guide": {"state": "not-needed", "note": "Both cases use the existing SQL transaction flow."},
+    "how-to": {"state": "not-needed", "note": "The scenarios run in the automated SQL transaction tests."},
+    "api": {"state": "not-needed", "note": "The tests use the existing pool and transaction interfaces."},
+    "configs": {"state": "not-needed", "note": "The fixture sets timeout values inside the tests."},
+    "example": {"state": "not-needed", "note": "The H2 fixture exercises the two timeout cases."},
+    "json": {"state": "not-needed", "note": "The fixture configures the pool directly."},
+    "site": {"state": "not-needed", "note": "The change affects repository CI."},
+    "demo": {"state": "not-needed", "note": "Automated tests verify both scenarios."},
+    "notes": {"state": "not-needed", "note": "The change corrects a timing assumption in the test suite."},
+    "migration": {"state": "not-needed", "note": "Application callers can use their existing setup."}
+  }
+}

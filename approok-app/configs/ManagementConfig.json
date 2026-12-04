@@ -1,0 +1,118 @@
+{
+	"name": "wilabs-exp-restapi",
+	"type": "EventBusApp",
+	"clusterConfig": {
+		"sslConfiguration": {
+			"keyStoreAlias": "approok-example",
+			"keyStoreFilePath": "resources/certs/example-tls.jks",
+			"keyStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"keyStoreType": "JKS",
+			"trustStoreFilePath": "resources/certs/example-tls.jks",
+			"trustStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"trustStoreType": "JKS",
+			"disabledTrustManager": true,
+			"ssl": true,
+			"sslEngine": "JDK"
+		},
+		"clusterName": "approok-example",
+		"authTokenValidationAnnounceAddress": "wilabs-auth-announce",
+		"discoverySpiConfig": {
+			"sendBufferSize": 1048576,
+			"receiveBufferSize": 1048576,
+			"idleTimeout": 0,
+			"idleTimeoutUnit": "SECONDS",
+			"sslHandshakeTimeout": 2000,
+			"sslHandshakeTimeoutUnit": "MILLISECONDS",
+			"messageResponseTimeout": 1000,
+			"connectTimeout": 60000,
+			"trustAll": false,
+			"reconnectAttempts": 3,
+			"reconnectInterval": 2000,
+			"localAddress": {
+				"host": "127.0.0.1",
+				"port": 44603,
+				"path": null
+			},
+			"ips": [
+				"127.0.0.1:44600..44610"
+			]
+		},
+		"communicationSpiConfig": {
+			"sendBufferSize": 1048576,
+			"receiveBufferSize": 1048576,
+			"idleTimeout": 0,
+			"idleTimeoutUnit": "SECONDS",
+			"sslHandshakeTimeout": 2000,
+			"sslHandshakeTimeoutUnit": "MILLISECONDS",
+			"messageResponseTimeout": 1000,
+			"connectTimeout": 60000,
+			"trustAll": false,
+			"reconnectAttempts": 3,
+			"reconnectInterval": 2000,
+			"localAddress": {
+				"host": "127.0.0.1",
+				"port": 44503,
+				"path": null
+			}
+		}
+	},
+	"managementConfig": {
+		"clusterName": "approok-example",
+		"managementHost": "127.0.0.1",
+		"managementPort": 9990,
+		"authOptions": {
+			"sslConfig": {
+				"keyStoreAlias": "approok-example",
+				"keyStoreFilePath": "resources/certs/example-tls.jks",
+				"keyStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+				"keyStoreType": "JKS",
+				"trustStoreFilePath": "resources/certs/example-tls.jks",
+				"trustStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+				"trustStoreType": "JKS",
+				"disabledTrustManager": true,
+				"ssl": true,
+				"sslEngine": "JDK"
+			},
+			"manageTokens": true,
+			"maxTokenUseCount": 0,
+			"tokenValidationAddress": "wilabs-auth-announce",
+			"tokenLifeTime": 1,
+			"tokenLifeTimeUnit": "DAYS",
+			"algoritmName": "RS512",
+			"forceSingleToken": true,
+			"otpConfig": {
+				"mode": "OPTIONAL",
+				"issuer": "approok-example",
+				"showUserNemeInOtpUrl": true,
+				"otpTokenUseCount": 10
+			},
+			"captchaConfig": {
+				"mode": "OPTIONAL",
+				"captchaLenth": 6,
+				"forceCaptchaWrongEntries": 1000
+			}
+		}
+	},
+	
+	"eventBusConfig": {
+		"accessEntry": [
+			{
+				"accessEntryType": "ANY"
+			}
+		],
+		"timeout": 60000,
+		"requestQueueSize": 1000,
+		"queueSizeMode": "ACCEPT_NEW"
+	},
+	"logger": {
+		"announceAddress": "example.logs",
+		"systemLogAnnounceAddress": "wilabs-system-log"
+	},
+	"application": {
+		"endProcessIfNoOpeningJE": true,
+		"source": {
+			"sourceType": "LFS",
+			"path": "$ENV(APPROOK_EXAMPLE_SOURCE_PATH)"
+		}
+	}
+}

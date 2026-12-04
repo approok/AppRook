@@ -1,0 +1,6 @@
+scrape_configs:
+  - job_name: approok
+    scrape_interval: 2s
+    scrape_timeout: 1s
+    static_configs:
+      - targets: ["127.0.0.1:9464"]

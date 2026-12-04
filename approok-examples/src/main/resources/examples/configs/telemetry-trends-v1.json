@@ -1,0 +1,18 @@
+{
+  "telemetryConfig": {
+    "schemaVersion": 1,
+    "trends": {
+      "enabled": true,
+      "directory": "var/management-traffic-trends",
+      "maxDiskBytes": 1073741824,
+      "allowedLatenessSeconds": 900,
+      "pollIntervalMs": 2000,
+      "maxQueryBuckets": 600,
+      "tiers": [
+        { "resolutionSeconds": 60, "retentionSeconds": 172800, "maxBytes": 268435456 },
+        { "resolutionSeconds": 900, "retentionSeconds": 2592000, "maxBytes": 268435456 },
+        { "resolutionSeconds": 3600, "retentionSeconds": 15552000, "maxBytes": 402653184 }
+      ]
+    }
+  }
+}

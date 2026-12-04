@@ -1,0 +1,130 @@
+{
+	"name": "demo-rest-https",
+	"type": "RestAPIApp",
+	"clusterConfig": {
+		"sslConfiguration": {
+			"keyStoreFilePath": "$ENV(APPROOK_EXAMPLE_TLS_STORE)",
+			"keyStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"keyStoreType": "JKS",
+			"trustStoreFilePath": "$ENV(APPROOK_EXAMPLE_TLS_STORE)",
+			"trustStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"trustStoreType": "JKS",
+			"disabledTrustManager": true,
+			"ssl": true,
+			"keyStoreAlias": "approok-example"
+		},
+		"clusterName": "approok-example",
+		"authTokenValidationAnnounceAddress": null,
+		"discoverySpiConfig": {
+			"reconnectCount": 10,
+			"ackTimeout": 2000,
+			"comBufferSize": 800000,
+			"localAddress": {
+				"host": "127.0.0.1",
+				"hostName": null,
+				"ipAddress": "127.0.0.1",
+				"port": 44601,
+				"path": null
+			},
+			"ips": [
+				"127.0.0.1:44600..44601"
+			],
+			"subnets": null,
+			"remotePort": 10,
+			"reconnectDelay": 2000,
+			"networkTimeout": 5000,
+			"socketTimeout": 0
+		},
+		"communicationSpiConfig": {
+			"sockTimeout": 0,
+			"netTimeout": 5000,
+			"reconnectCount": 10,
+			"reconDelay": 2000,
+			"ackTimeout": 5000,
+			"sendBufferSize": 800000,
+			"receivebufferSize": 800000,
+			"localAddress": {
+				"host": "127.0.0.1",
+				"hostName": null,
+				"ipAddress": "127.0.0.1",
+				"port": 44301,
+				"path": null
+			}
+		}
+	},
+	"eventBusConfig": {
+		"accessEntry": [
+			{
+				"accessEntryType": "ANY"
+			}
+		],
+		"timeout": 60000,
+		"requestQueueSize": 1000,
+		"queueSizeMode": "ACCEPT_NEW"
+	},
+	"endPointConfig": {
+		"ssl": true,
+		"host": "localhost",
+		"port": 8080,
+		"rootPath": "/api",
+		"allowCrossOrigin": false,
+		"allowedOriginPattern": "*",
+		"allowedHeaders": null,
+		"allowedMethods": null,
+		"uploadPath": "./uploads",
+		"maxBodySize": 5242880,
+		"accessEntry": [
+			{
+				"accessEntryType": "NODE_NAME",
+				"subNet": null,
+				"host": null,
+				"nodeName": "demo-rest-https"
+			},
+			{
+				"accessEntryType": "HOST",
+				"subNet": null,
+				"host": "localhost",
+				"nodeName": null
+			}
+		],
+		"authHeaders": null,
+		"http2Settings": {
+			"headerTableSize": 4096,
+			"pushEnabled": true,
+			"maxConcurrentStreams": 100,
+			"initialWindowSize": 65535,
+			"maxFrameSize": 16384,
+			"maxHeaderListSize": 2147483647,
+			"extraSettings": null
+		},
+		"compressionSupported": false,
+		"compressionLevel": 6,
+		"maxWebSocketFrameSize": 65536,
+		"maxWebSocketMessageSize": 262144,
+		"webSocketSubProtocols": null,
+		"handle100ContinueAutomatically": false,
+		"maxChunkSize": 8192,
+		"maxInitialLineLength": 4096,
+		"maxHeaderSize": 8192,
+		"http2ConnectionWindowSize": -1,
+		"decompressionSupported": false,
+		"acceptUnmaskedFrames": false,
+		"decoderInitialBufferSize": 128,
+		"perFrameWebSocketCompressionSupported": true,
+		"perMessageWebSocketCompressionSupported": true,
+		"webSocketCompressionLevel": 6,
+		"webSocketAllowServerNoContext": false,
+		"webSocketPreferredClientNoContext": false,
+		"sslConfiguration": {
+			"keyStoreFilePath": "$ENV(APPROOK_EXAMPLE_TLS_STORE)",
+			"keyStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"keyStoreType": "JKS",
+			"trustStoreFilePath": "$ENV(APPROOK_EXAMPLE_TLS_STORE)",
+			"trustStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"trustStoreType": "JKS",
+			"disabledTrustManager": true,
+			"ssl": true,
+			"keyStoreAlias": "approok-example"
+		}
+	}
+}

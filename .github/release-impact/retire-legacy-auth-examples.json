@@ -1,0 +1,87 @@
+{
+  "change": "Retire the legacy demo user repositories and their dependent launchers",
+  "owner": "AppRook maintainers",
+  "next": "Rebuild the 0.1.0 candidate from the merged revision and verify the source, binary and Javadoc archives before publication.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "0.1.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Three legacy example user repositories and the three launchers that directly instantiated them were removed from the runtime modules.",
+      "files": [
+        "approok-examples/src/main/java/com/approok/examples/auth/AuthExampleLauncher.java",
+        "approok-examples/src/main/java/com/approok/examples/web/RestExampleLauncher.java",
+        "approok-examples/src/main/java/com/approok/examples/management/ManagementDemoLauncher.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "The dedicated examples verify JWT sign-in, loopback REST over HTTP and HTTPS, and the local Management cluster.",
+      "files": [
+        "approok-web/src/test/java/com/approok/web/app/GatewayCompatibilityTest.java",
+        "approok-management/src/test/java/com/approok/management/ManagementLocalAdminTest.java",
+        "approok-examples/src/test/java/com/approok/examples/management/ManagementDemoSetupIT.java"
+      ]
+    },
+    "catalog": {
+      "state": "ready",
+      "note": "The aggregate README describes the remaining example class overlap and points readers to the dedicated examples.",
+      "files": [
+        "approok-all/src/main/resources/META-INF/README.md"
+      ]
+    },
+    "guide": {
+      "state": "not-needed",
+      "note": "The dedicated example guide already documents the maintained launchers."
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The maintained example instructions are already in the existing guide."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The retired classes are demo fixtures and entry points. Framework APIs are unchanged."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The maintained launchers continue to use their existing local profiles."
+    },
+    "example": {
+      "state": "ready",
+      "note": "The maintained Authentication, REST and Management launchers are available in the dedicated examples module.",
+      "files": [
+        "approok-examples/README.md"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "No runtime or example profile contract changed."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The repository release notes provide the migration instructions."
+    },
+    "demo": {
+      "state": "ready",
+      "note": "The example guide shows how to run the self-terminating Management smoke check.",
+      "files": [
+        "approok-examples/management-demo.md"
+      ]
+    },
+    "notes": {
+      "state": "ready",
+      "note": "The release notes announce the retired demo entry points.",
+      "files": [
+        "docs/developer/release-notes.md"
+      ]
+    },
+    "migration": {
+      "state": "ready",
+      "note": "The release notes point existing demo scripts to the maintained Authentication, REST and Management launchers.",
+      "files": [
+        "docs/developer/release-notes.md"
+      ]
+    }
+  }
+}

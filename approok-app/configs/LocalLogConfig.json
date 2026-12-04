@@ -1,0 +1,81 @@
+{
+	"name": "wilabs-exp-eventbus",
+	"type": "EventBusApp",
+	"clusterConfig": {
+		"sslConfiguration": {
+			"keyStoreAlias": "approok-example",
+			"keyStoreFilePath": "resources/certs/example-tls.jks",
+			"keyStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"keyStoreType": "JKS",
+			"trustStoreFilePath": "resources/certs/example-tls.jks",
+			"trustStorePassword": "$ENV(APPROOK_EXAMPLE_TLS_PASSWORD)",
+			"trustStoreType": "JKS",
+			"disabledTrustManager": true,
+			"ssl": true,
+			"sslEngine": "JDK"
+		},
+		"clusterName": "cb-cluster-input",
+		"authTokenValidationAnnounceAddress": "wilabs-auth-announce",
+		"discoverySpiConfig": {
+			"sendBufferSize": 1048576,
+			"receiveBufferSize": 1048576,
+			"idleTimeout": 0,
+			"idleTimeoutUnit": "SECONDS",
+			"sslHandshakeTimeout": 2000,
+			"sslHandshakeTimeoutUnit": "MILLISECONDS",
+			"messageResponseTimeout": 1000,
+			"connectTimeout": 60000,
+			"trustAll": false,
+			"reconnectAttempts": 3,
+			"reconnectInterval": 2000,
+			"localAddress": {
+				"hostName": "127.0.0.1",
+				"port": 44505,
+				"path": null,
+				"hostAddress": "127.0.0.1"
+			},
+			"ips": [
+				"127.0.0.1:44600..44610"
+			],
+			"subnets": null
+		},
+		"communicationSpiConfig": {
+			"sendBufferSize": 1048576,
+			"receiveBufferSize": 1048576,
+			"idleTimeout": 0,
+			"idleTimeoutUnit": "SECONDS",
+			"sslHandshakeTimeout": 2000,
+			"sslHandshakeTimeoutUnit": "MILLISECONDS",
+			"messageResponseTimeout": 1000,
+			"connectTimeout": 60000,
+			"trustAll": false,
+			"reconnectAttempts": 3,
+			"reconnectInterval": 2000,
+			"localAddress": {
+				"hostName": "127.0.0.1",
+				"port": 44605,
+				"path": null,
+				"hostAddress": "127.0.0.1"
+			}
+		}
+	},
+	"eventBusConfig": {
+		"accessEntry": [
+			{
+				"accessEntryType": "ANY"
+			}
+		],
+		"timeout": 60000,
+		"requestQueueSize": 1000,
+		"queueSizeMode": "ACCEPT_NEW"
+	},
+	"logger": {
+		"announceAddress": "announce-wi-log",
+		"systemLogAnnounceAddress": "announce-wi-system-log",
+		"localLogFileNamePattern": "wilabs_%u.%g_",
+		"localFileSizeLimit": 3,
+		"maxiumLocalFileCount": 30,
+		"localLogFilePath": "."
+	},
+	"application": {}
+}

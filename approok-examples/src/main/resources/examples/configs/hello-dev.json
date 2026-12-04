@@ -1,0 +1,16 @@
+{
+  "type": "EventBusApp",
+  "name": "hello-dev",
+  "appRookConfig": {
+    "contextThreadCount": 1,
+    "workerThreadCount": 1
+  },
+  "eventBusConfig": {},
+  "logger": {
+    "providers": [{ "type": "CONSOLE" }]
+  },
+  "application": {
+    "greeting": "Hello",
+    "audience": "$ENV(APPROOK_EXAMPLE_AUDIENCE)"
+  }
+}
