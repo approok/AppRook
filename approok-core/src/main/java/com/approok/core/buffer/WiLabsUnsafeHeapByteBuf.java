@@ -7,8 +7,7 @@ import io.netty.buffer.UnpooledUnsafeHeapByteBuf;
 import java.io.Serializable;
 
 /**
- * WiLabs un-safe, un-pooled, un-releasable, un-pooled, un-instrumented, heap
- * ByteBuf implementation
+ * Unpooled unsafe heap {@link ByteBuf} with reference counting disabled.
  * 
  * @author muharrem ugurelli
  *

@@ -168,7 +168,7 @@ Look for `Cache client queried pencils=3 and holds 0 local entries` and `Distrib
 java -cp $exampleCp com.approok.examples.cache.PersistentCacheRecoveryExample
 ```
 
-Each node is the sole member of a local cluster and binds to OS-assigned loopback ports. Before deployment, the node enables persistence with `WiLabsConfig.setCachePersistenceDirectory(...)`. The example uses a `PARTITIONED` cache with a store group matching the node name. In-memory `LOCAL` caches have no journal.
+Each node is the sole member of a local cluster and binds to OS-assigned loopback ports. Before deploying its node, each JVM calls `runtime.setCachePersistenceDirectory(storage.toString())` with the same journal directory. The example uses a `PARTITIONED` cache with a store group matching the node name. In-memory `LOCAL` caches have no journal.
 
 1. The first JVM opens `stock`, writes `pencils=3` and `notebooks=12`, and waits for the application stop callback to release the journal. The launcher then waits for the process to exit and checks that its `.wal` file is non-empty.
 2. The second JVM receives the same cluster name, store name, cache name and storage root. It registers the same cache with `createOrGetCache`, which restores the journal when opening the cache. The restart phase only queries the cache with `CacheQuery.all()`. The launcher sends the inventory values to the writer alone.
