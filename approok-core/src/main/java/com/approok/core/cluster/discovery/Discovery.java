@@ -22,7 +22,7 @@ public interface Discovery {
 
 	/**
 	 * Constructs a discovery implementation with the supplied context and settings.
-	 * The former WiLabs class names for built-in TCP and HTTP discovery remain
+	 * The legacy class names for built-in TCP and HTTP discovery remain
 	 * valid configuration values.
 	 *
 	 * @param className the binary name of the discovery implementation

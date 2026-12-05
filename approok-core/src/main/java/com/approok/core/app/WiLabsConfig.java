@@ -157,7 +157,7 @@ public class WiLabsConfig implements Serializable {
 	 * Creates a labs configuration from the supplied input.
 	 *
 	 * @param config JSON object containing the configuration
-	 * @return the resulting wi labs configuration
+	 * @return the resulting runtime configuration
 	 */
 	public static WiLabsConfig of(JsonObject config) {
 		WiLabsConfig wiLabsConfig = Json.decodeValue(config.encode(), WiLabsConfig.class);

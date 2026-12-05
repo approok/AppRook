@@ -26,6 +26,7 @@ import io.netty.bootstrap.ServerBootstrap;
 public class StreamServer extends AbstractServer<ChainLinkSocket> {
 
 	private Map<String, Chain> chains = new ConcurrentHashMap<>();
+	private volatile int maxFrameBytes = StreamFrameDecoder.DEFAULT_MAX_FRAME_BYTES;
 
 	private List<ChainLinkReceivedHandler> chainLinkReceivedListeners;
 
@@ -57,6 +58,24 @@ public class StreamServer extends AbstractServer<ChainLinkSocket> {
 	 */
 	public StreamServer(Context context, TCPServerConfig tcpServerConfig) {
 		super(context, tcpServerConfig);
+	}
+
+	/** {@return the inbound frame limit used for new connections, in bytes} */
+	public int getMaxFrameBytes() {
+		return maxFrameBytes;
+	}
+
+	/**
+	 * Sets the inbound serialized frame limit, excluding the TCP delimiter.
+	 * Set this before accepting the connection. Each accepted connection
+	 * captures the current limit. The default is 4 MiB.
+	 *
+	 * @param maxFrameBytes positive maximum serialized frame size
+	 * @return this server
+	 */
+	public StreamServer setMaxFrameBytes(int maxFrameBytes) {
+		this.maxFrameBytes = StreamFrameDecoder.requirePositive(maxFrameBytes);
+		return this;
 	}
 
 	@Override

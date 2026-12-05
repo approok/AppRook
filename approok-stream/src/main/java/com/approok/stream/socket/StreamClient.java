@@ -12,7 +12,6 @@ import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelPipeline;
-import io.netty.handler.codec.bytes.ByteArrayDecoder;
 import io.netty.handler.codec.bytes.ByteArrayEncoder;
 
 /**
@@ -20,6 +19,8 @@ import io.netty.handler.codec.bytes.ByteArrayEncoder;
  * before using the socket and close the client after transfer.
  */
 public final class StreamClient extends AbstractNetworkClient<ChainLinkSocket, AbstractInteractMessage> {
+
+	private volatile int maxFrameBytes = StreamFrameDecoder.DEFAULT_MAX_FRAME_BYTES;
 
 	/**
 	 * Creates a stream client with the supplied hosting AppRook context and configuration.
@@ -31,8 +32,27 @@ public final class StreamClient extends AbstractNetworkClient<ChainLinkSocket, A
 		super(context, config);
 	}
 
+	/** {@return the inbound frame limit for the next connection, in bytes} */
+	public int getMaxFrameBytes() {
+		return maxFrameBytes;
+	}
+
+	/**
+	 * Sets the inbound serialized frame limit, excluding the TCP delimiter.
+	 * Set this before connecting. Each connection captures the limit for its pipeline.
+	 * The default is 4 MiB.
+	 *
+	 * @param maxFrameBytes positive maximum serialized frame size
+	 * @return this client
+	 */
+	public StreamClient setMaxFrameBytes(int maxFrameBytes) {
+		this.maxFrameBytes = StreamFrameDecoder.requirePositive(maxFrameBytes);
+		return this;
+	}
+
 	@Override
 	public ChannelHandler getChannelInitializer(Promise<ChainLinkSocket> connectHandler) {
+		int frameLimit = maxFrameBytes;
 		return new ChannelInitializer<ChainLinkSocket>() {
 			@Override
 			public void initChannel(ChainLinkSocket ch) throws Exception {
@@ -53,8 +73,9 @@ public final class StreamClient extends AbstractNetworkClient<ChainLinkSocket, A
 					initSslHandler(ch, p);
 				}
 
-				p.addLast(new ByteArrayEncoder(), new ByteArrayDecoder(),
-						StreamClientHandlerAdapter.create(connectHandler, ch));
+				p.addLast(new ByteArrayEncoder());
+				ch.installInboundFrames(frameLimit);
+				p.addLast(StreamClientHandlerAdapter.create(connectHandler, ch));
 			}
 		};
 	}

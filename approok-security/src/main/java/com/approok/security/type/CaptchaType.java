@@ -2,7 +2,7 @@ package com.approok.security.type;
 
 /** Names for challenge types accepted in security configuration. */
 public enum CaptchaType {
-	/** Wilabs image. */
+	/** Image CAPTCHA type. */
 	WILABS_IMAGE("WILABS_IMAGE"), /** Google recaptcha. */ GOOGLE_RECAPTCHA("GOOGLE_RECAPTCHA");
 
 	/** Cached array of declared constants in declaration order. */

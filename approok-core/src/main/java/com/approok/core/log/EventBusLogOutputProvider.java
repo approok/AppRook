@@ -7,8 +7,7 @@ import com.approok.core.eventbus.Consumer;
 import com.approok.core.json.JsonObject;
 
 /**
- * This class is WiLabs Event Bus implementation of {@link LogOutputProvider}
- * for the Wilabs Event bus {@link Consumer}
+ * Sends log entries to an EventBus {@link Consumer}.
  * 
  * @author muharrem ugurelli
  *

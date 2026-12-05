@@ -18,7 +18,11 @@ import com.approok.stream.provider.OutputTarget;
 import com.approok.stream.provider.SocketOutputTarget;
 import com.approok.stream.type.StreamTCPMessageCode;
 
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufUtil;
 import io.netty.channel.ChannelFuture;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.SimpleChannelInboundHandler;
 
 /**
  * Netty channel carrying stream data and acknowledgement envelopes. It dispatches
@@ -66,32 +70,41 @@ public class ChainLinkSocket extends AbstractMessageSocket {
 	public ChainLinkSocket() {
 	}
 
+	void installInboundFrames(int maxFrameBytes) {
+		pipeline().addLast(new StreamFrameDecoder(maxFrameBytes));
+		pipeline().addLast(new SimpleChannelInboundHandler<ByteBuf>() {
+			@Override
+			protected void channelRead0(ChannelHandlerContext ctx, ByteBuf frame) {
+				try {
+					dispatchFrame(ByteBufUtil.getBytes(frame));
+				} catch (Exception error) {
+					error.printStackTrace();
+				}
+			}
+		});
+	}
+
 	@Override
 	protected void processEof(Set<Buffer> transactions) {
 		try {
-			for (Buffer transactionItem : transactions) {
-				Object message = SerializationUtils.deserialize(transactionItem.getBytes());
-				transactionItem = null;
-				if (message instanceof ChainLink) {
-					ChainLink chainLink = (ChainLink) message;
-					currentChainLink = chainLink;
-					chainLink.setSocket(this);
-					if (handler() != null) {
-						handler().handle(chainLink);
-					}
-				} else if (message instanceof TCPMessage) {
-					TCPMessage tcpMessage = (TCPMessage) message;
-					tcpMessage.setSocket(this);
-                    boolean accepted = handleTransferMessage(tcpMessage);
-                    if (accepted && chain != null) {
-						chain.linkMessageReceived().handle(tcpMessage);
-					}
-				}
+			for (Buffer transaction : transactions) {
+				dispatchFrame(transaction.getBytes());
 			}
 			System.gc();
+		} catch (Exception error) {
+			error.printStackTrace();
+		}
+	}
 
-		} catch (Exception e) {
-			e.printStackTrace();
+	private void dispatchFrame(byte[] serialized) {
+		Object message = SerializationUtils.deserialize(serialized);
+		if (message instanceof ChainLink link) {
+			currentChainLink = link;
+			link.setSocket(this);
+			if (handler() != null) handler().handle(link);
+		} else if (message instanceof TCPMessage reply) {
+			reply.setSocket(this);
+			if (handleTransferMessage(reply) && chain != null) chain.linkMessageReceived().handle(reply);
 		}
 	}
 

@@ -168,7 +168,7 @@ Look for `Cache client queried pencils=3 and holds 0 local entries` and `Distrib
 java -cp $exampleCp com.approok.examples.cache.PersistentCacheRecoveryExample
 ```
 
-Each node is the sole member of a local cluster and binds to OS-assigned loopback ports. Before deployment, the node enables persistence with `WiLabsConfig.setCachePersistenceDirectory(...)`. The example uses a `PARTITIONED` cache with a store group matching the node name. In-memory `LOCAL` caches have no journal.
+Each node is the sole member of a local cluster and binds to OS-assigned loopback ports. Before deploying its node, each JVM calls `runtime.setCachePersistenceDirectory(storage.toString())` with the same journal directory. The example uses a `PARTITIONED` cache with a store group matching the node name. In-memory `LOCAL` caches have no journal.
 
 1. The first JVM opens `stock`, writes `pencils=3` and `notebooks=12`, and waits for the application stop callback to release the journal. The launcher then waits for the process to exit and checks that its `.wal` file is non-empty.
 2. The second JVM receives the same cluster name, store name, cache name and storage root. It registers the same cache with `createOrGetCache`, which restores the journal when opening the cache. The restart phase only queries the cache with `CacheQuery.all()`. The launcher sends the inventory values to the writer alone.
@@ -533,6 +533,8 @@ The launcher starts a fresh sender and receiver JVM for each scenario. The recei
 2. **Interrupted transfer.** The receiver closes the TCP connection after writing 8,192 bytes, before acknowledging the second link. The sender has received exactly one intermediate acknowledgement and exits with status `2`. The receiver removes its staging file. The launcher checks the sender's failure, the absence of a final acknowledgement, and the absence of both the destination and any staged file.
 
 The printed run directory retains the sample, the complete destination and per-process logs. The destination path is chosen locally by the receiver. The example uses plain TCP on loopback.
+
+Each Stream connection accepts inbound serialized frames of up to 4 MiB (4,194,304 bytes) by default. The limit includes the payload, metadata, and message envelope. It excludes the TCP delimiter and TLS records. Set `setMaxFrameBytes(int)` on the `StreamServer` before listening, or on a `SocketOutputTarget` before initialization. Applications that use `StreamClient` directly can set it before connecting. A receiver closes the connection when a frame exceeds its limit. Choose a chunk size that leaves room for metadata and any Base64 expansion.
 
 The launcher also transfers an empty file and checks its final acknowledgement at byte zero. To check compatibility with a previous build, supply its examples classpath. The launcher sends an empty file with the current sender to the previous receiver, then a non-empty file with the previous sender to the current receiver.
 

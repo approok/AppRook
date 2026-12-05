@@ -1021,12 +1021,12 @@ public abstract class SQLProvider implements DataSourceProvider {
         });
     }
 
-    /** Returns the optional WiLabs Context used for EventBus progress notifications. */
+    /** Returns the optional AppRook context used for EventBus progress notifications. */
 	public Context getContext() {
 		return context;
 	}
 
-    /** Attaches a WiLabs Context; JDBC execution uses the separate JDBC executor. */
+    /** Attaches an AppRook context. JDBC execution uses the separate JDBC executor. */
 	public void setContext(Context context) {
 		this.context = context;
 
