@@ -2,19 +2,13 @@
 
 Build an application that sends a local EventBus request and prints its reply. You own the POM, the launcher and the greeting. The only AppRook dependency is `approok-core`.
 
-## Prepare Core for the local preview
+## Before you start
 
-The preview uses `com.approok:approok-core:0.1.0`. Maven Central availability is pending. If your Maven repository already contains the rehearsed package, proceed to the application. Otherwise use the 0.1.0 candidate checkout.
-
-Use JDK 25 and Maven. From the root of the [AppRook source checkout](first-application.md), run the following command. It installs the 0.1.0 Core artifact in your local Maven repository so a separate project can resolve it.
-
-```sh
-mvn -pl approok-core -am -DskipTests install
-```
+Run `mvn -version` and check that Maven is using JDK 25. The POM below declares `com.approok:approok-core:0.1.0`. Maven downloads Core and its dependencies from Maven Central on the first build.
 
 ## Create the application
 
-Create a directory named `hello-app` alongside the AppRook checkout. Put these two files inside it.
+Create a directory named `hello-app` wherever you keep your projects. Put these two files inside it.
 
 ```text
 hello-app/

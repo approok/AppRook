@@ -96,6 +96,91 @@ class OutputCompletionTest {
         two.close.complete(); assertSame(failure, result.cause());
     }
 
+    @Test void managedCloseDoesNotRepeatTargetCloseAfterProviderFailure() {
+        var failure = new IllegalStateException("provider cleanup failed");
+        var provider = new OutputProviderImpl(null, false) {
+            @Override public Future<Void> close(ChainLink link) {
+                Future<Void> targetClosed = super.close(link);
+                return Future.future(done -> targetClosed.onComplete(closed -> {
+                    if (closed.succeeded()) done.tryFail(failure);
+                    else done.tryFail(closed.cause());
+                }));
+            }
+        };
+        var closes = new AtomicInteger();
+        var target = new Target("target") {
+            @Override public Future<Void> close() {
+                if (closes.incrementAndGet() > 1)
+                    return Future.failedFuture(new IllegalStateException("target closed twice"));
+                return Future.succeededFuture();
+            }
+        };
+        provider.addOutputTarget(target);
+
+        var outcome = Futures.join(AbstractOutputProvider.closeTransfer(provider, target, link()));
+
+        assertSame(failure, outcome.cause());
+        assertEquals(0, failure.getSuppressed().length);
+        assertEquals(1, closes.get());
+    }
+
+    @Test void managedCloseIsSharedThroughAnOutputProviderDelegate() {
+        var delegate = new OutputProviderImpl(null, false);
+        var closes = new AtomicInteger();
+        var target = new Target("wrapped-target") {
+            @Override public Future<Void> close() {
+                if (closes.incrementAndGet() > 1)
+                    return Future.failedFuture(new IllegalStateException("target closed twice"));
+                return Future.succeededFuture();
+            }
+        };
+        delegate.addOutputTarget(target);
+        var wrapper = (OutputProvider) java.lang.reflect.Proxy.newProxyInstance(
+                OutputProvider.class.getClassLoader(), new Class<?>[]{OutputProvider.class}, (proxy, method, args) -> {
+                    try {
+                        return method.invoke(delegate, args);
+                    } catch (java.lang.reflect.InvocationTargetException failure) {
+                        throw failure.getCause();
+                    }
+                });
+        ChainLink link = link();
+
+        var result = Futures.join(AbstractOutputProvider.closeTransfer(wrapper, target, link));
+
+        assertTrue(result.succeeded());
+        assertEquals(1, closes.get());
+        assertNull(link.targetCleanup());
+    }
+
+    @Test void customProviderOwnsClosingAnOpaqueTarget() {
+        var closes = new AtomicInteger();
+        var target = new Target("custom-target") {
+            @Override public Future<Void> close() {
+                if (closes.incrementAndGet() > 1)
+                    return Future.failedFuture(new IllegalStateException("target closed twice"));
+                return Future.succeededFuture();
+            }
+        };
+        var delegate = new OutputProviderImpl(null, false);
+        delegate.addOutputTarget(target);
+        var wrapper = (OutputProvider) java.lang.reflect.Proxy.newProxyInstance(
+                OutputProvider.class.getClassLoader(), new Class<?>[]{OutputProvider.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("close")) return target.close();
+                    try {
+                        return method.invoke(delegate, args);
+                    } catch (java.lang.reflect.InvocationTargetException failure) {
+                        throw failure.getCause();
+                    }
+                });
+        ChainLink link = link();
+
+        var result = Futures.join(AbstractOutputProvider.closeTransfer(wrapper, target, link));
+
+        assertTrue(result.succeeded());
+        assertEquals(1, closes.get());
+        assertNull(link.targetCleanup());
+    }
+
     @Test void fileObserverExceptionDoesNotTurnSuccessfulWriteIntoFailure() throws Exception {
         Path path = directory.resolve("output.bin");
         FileOutputTarget target = new FileOutputTarget(path, "chain", false);

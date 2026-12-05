@@ -2,7 +2,6 @@ package com.approok.stream.provider;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.channels.ClosedChannelException;
 
 import com.approok.core.async.Promise;
 import com.approok.core.buffer.Buffer;
@@ -37,6 +36,7 @@ public class BufferInputSource extends AbstractInputSource<BufferChannel> {
 	 */
 	@Override
 	public boolean readNextBuffer() {
+		readFailure = null;
 		try {
 			long tempSize = getInputBufferSize() > channel.size() ? channel.size() : getInputBufferSize();
 			tempSize = Math.min(channel.size() - channel.position(), tempSize);
@@ -62,10 +62,8 @@ public class BufferInputSource extends AbstractInputSource<BufferChannel> {
 			} else {
 				return false;
 			}
-		} catch (ClosedChannelException e) {
-			return false;
 		} catch (Exception e) {
-			e.printStackTrace(); 
+			readFailure = e;
 			return false;
 		}
 	}

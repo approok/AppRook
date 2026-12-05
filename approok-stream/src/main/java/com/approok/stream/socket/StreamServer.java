@@ -1,9 +1,9 @@
 package com.approok.stream.socket;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.approok.core.Context;
 import com.approok.core.async.AsyncResult;
@@ -25,7 +25,7 @@ import io.netty.bootstrap.ServerBootstrap;
  */
 public class StreamServer extends AbstractServer<ChainLinkSocket> {
 
-	private Map<String, Chain> chains = new HashMap<String, Chain>();
+	private Map<String, Chain> chains = new ConcurrentHashMap<>();
 
 	private List<ChainLinkReceivedHandler> chainLinkReceivedListeners;
 

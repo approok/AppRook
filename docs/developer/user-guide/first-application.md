@@ -1,13 +1,13 @@
 # Run your first local application
 
-Choose how you want to start. Both paths use JDK 25 and Maven. The bundled examples run from the AppRook 0.1.0 source tree. The standalone application resolves Core from a Maven repository containing the candidate.
+Both paths use JDK 25 and Maven. The bundled examples run from the AppRook 0.1.0 source tree. If you start with your own Maven project, Maven downloads Core from Maven Central.
 
 - **[Run the bundled example](#build-and-run)** to see one JVM deploy an application, print its name and exit. Its `ExampleSupport` helper belongs to the examples project.
 - **[Start your own Maven project](start-a-maven-project.md)** to build an application with your own POM and Java entry point, then [serve your first HTTP route](../how-to/serve-a-greeting.md).
 
-Clone the repository that contains these guides or extract its source archive. Open a terminal in the resulting AppRook directory, where the root `pom.xml` is located. You can use an existing checkout that contains these guides. [Repository quickstart](../../../README.md#quickstart)
-
 ## Build and run
+
+To run the bundled example, clone the repository that contains these guides or extract its source archive. Open a terminal in the resulting AppRook directory, where the root `pom.xml` is located. You can use an existing checkout that contains these guides. [Repository quickstart](../../../README.md#quickstart)
 
 From the AppRook repository root, build the example and the modules it uses. Maven copies the runtime JARs into the example's `target/dependency` directory.
 

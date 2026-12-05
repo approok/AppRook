@@ -88,12 +88,17 @@ public class FileChain extends AbstractChain {
 			if (fileInputSource.readNextBuffer()) {
 				setComplated(fileInputSource.inputReadComplated());
 				setPosition(fileInputSource.inputPosition());
-				ChainLink message = createLink(Buffer.buffer(fileInputSource.buffer().getBytes()));
-				return message;
+				Buffer payload = fileInputSource.buffer();
+				try {
+					return createLink(payload);
+				} finally {
+					payload.release();
+				}
 			}
+			rememberReadFailure(fileInputSource.lastReadFailure());
 			return null;
 		} catch (Exception e) {
-			e.printStackTrace();
+			rememberReadFailure(e);
 			return null;
 		}
 
@@ -125,6 +130,7 @@ public class FileChain extends AbstractChain {
 	@JsonIgnore
 	public void setFileInputStreamProvider(FileInputSource fileInputSource) {
 		this.fileInputSource = fileInputSource;
+		resetSourceClosure();
 	}
 
 	/** {@return the file input source} */
@@ -182,7 +188,7 @@ public class FileChain extends AbstractChain {
 
 	@Override
 	public void close() {
-		fileInputSource.close();
+		if (fileInputSource != null) closeSource(fileInputSource::close);
 	}
 
 }
