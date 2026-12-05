@@ -4,6 +4,7 @@ import com.approok.core.Context;
 import com.approok.core.Node;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Future;
+import com.approok.core.async.Futures;
 import com.approok.core.async.Handler;
 import com.approok.core.async.Promise;
 import com.approok.core.cluster.ClusterNode;
@@ -14,6 +15,7 @@ import com.approok.core.message.AbstractInteractMessage;
 import com.approok.core.message.TCPMessage;
 import com.approok.core.socket.SocketAddress;
 import com.approok.core.socket.spi.TCPConnectionException;
+import com.approok.core.socket.tcp.NetworkClientConfig;
 import com.approok.core.socket.tcp.TCPClient;
 import com.approok.core.socket.tcp.TCPMessageSocket;
 import com.approok.core.socket.tcp.TCPServer;
@@ -32,12 +34,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** Discovers peers and manages cluster membership over TCP. */
 public class TCPDiscovery extends AbstractDiscovery {
 
 	private TCPServer mTcpServer;
+	private volatile boolean stopped;
+	private ScheduledFuture<?> leaveCheck;
+	private Future<Void> shutdown;
 	/** Discovery requests. */
 	protected final ConcurrentHashMap<SocketAddress, Promise<TCPClient>> mDiscoveryRequests = new ConcurrentHashMap<>();
 
@@ -57,7 +64,8 @@ public class TCPDiscovery extends AbstractDiscovery {
 	}
 
 	@Override
-	public void start(Handler<AsyncResult<Void>> handler) {
+	public synchronized void start(Handler<AsyncResult<Void>> handler) {
+		if (stopped) { handler.handle(Future.failedFuture("Discovery stopped")); return; }
 		getContext().logger().info("TcpDiscoverySpi started -> " + getConfig().getLocalAddress());
 		startTCPServer(handlerStart -> {
 			if (handlerStart.succeeded()) {
@@ -91,13 +99,15 @@ public class TCPDiscovery extends AbstractDiscovery {
 		});
 
 		mTcpServer.onClientClosed(handlerClientClosed -> {
-			startNodeLeaveCycle(handlerClientClosed);
+			scheduleClosedNodeCheck();
 		});
 
 		mTcpServer.listen(handlerStart -> {
 			if (handlerStart.succeeded()) {
 				detectRemoteNodes(handlerDetectremoteNodes -> {
-					if (handlerDetectremoteNodes.succeeded()) {
+					if (stopped) {
+						handler.handle(Future.failedFuture("Discovery stopped"));
+					} else if (handlerDetectremoteNodes.succeeded()) {
 						handler.handle(Future.succeededFuture());
 					} else {
 						handler.handle(Future.failedFuture(handlerDetectremoteNodes.cause()));
@@ -144,18 +154,22 @@ public class TCPDiscovery extends AbstractDiscovery {
 					@Override
 					public void handle(QueueWorkerExecution<QueueEntryImpl> event) {
 						SocketAddress address = (SocketAddress) event.getQueueEntry().getVal();
-						if (!mTcpServer.getAddress().equals(event.getQueueEntry().getVal())) {
-							TCPClient client = new TCPClient(getContext(), getConfig().getClientConfig())
-									.setRemoteAddress(address);
-							client.getConfig().setReconnectAttempts(0);
-							discoveryRemoteServer(client).onComplete(c -> {
-                                event.release();
-                                addressDone.run();
+						if (stopped || mTcpServer.getAddress().equals(address)) {
+							event.release();
+							addressDone.run();
+							return;
+						}
+						try {
+							var settings = new NetworkClientConfig(getConfig().getClientConfig());
+							settings.setReconnectAttempts(0);
+							discoveryRemoteServer(discoveryTcpClient(address, settings)).onComplete(result -> {
+								event.release();
+								addressDone.run();
 							});
-
-						} else {
-                            event.release();
-                            addressDone.run();
+						} catch (RuntimeException failure) {
+							getContext().logger().error(failure);
+							event.release();
+							addressDone.run();
 						}
 
 					}
@@ -187,6 +201,10 @@ public class TCPDiscovery extends AbstractDiscovery {
 	Future<TCPClient> discoveryRemoteServer(TCPClient client) {
 
         Promise<TCPClient> promise = Promise.promise();
+        if (stopped) {
+            promise.tryFail(new IllegalStateException("Discovery stopped"));
+            return promise;
+        }
         SocketAddress address = client.getRemoteAddress();
         if (mDiscoveryRequests.putIfAbsent(address, promise) != null) {
             promise.tryFail(new IllegalStateException("Discovery already pending: " + address));
@@ -223,7 +241,7 @@ public class TCPDiscovery extends AbstractDiscovery {
 
 			socket.onConnectionClosed(handlerCloseConnection -> {
                 promise.tryFail(new java.io.IOException("Discovery connection closed before join completed"));
-				startNodeLeaveCycle(socket);
+				scheduleClosedNodeCheck();
 			});
 
 			// Send Cluster Discovery Request
@@ -248,7 +266,7 @@ public class TCPDiscovery extends AbstractDiscovery {
 										&& p.getDiscoveryAddress().port() == socket.remoteAddress().getPort())
 								.findFirst();
 						if (opNode.isPresent()) {
-							opNode.get().setDiscoverySocket((TCPMessageSocket) socket);
+							opNode.get().setDiscoverySocket(socket);
 							reInitComSocket(opNode.get(), opNode.get().getComAddress(), hndlr -> {
 								if (hndlr.succeeded()) {
 									cluster().getTopologyChangeHandler()
@@ -265,7 +283,8 @@ public class TCPDiscovery extends AbstractDiscovery {
 		});
 
         try {
-            client.connect().onFailure(promise::tryFail);
+            if (stopped) promise.tryFail(new IllegalStateException("Discovery stopped"));
+            else client.connect().onFailure(promise::tryFail);
         } catch (Exception error) { promise.tryFail(error); }
 
 		return promise;
@@ -284,8 +303,22 @@ public class TCPDiscovery extends AbstractDiscovery {
 					TCPMessage message = new TCPMessage().setCode(TcpMessageCode.TCP_COM_RECONNECT_INFO)
 							.setPayload(request.toBuffer());
 
-					hndlrCreate.result().writeAndFlush(message.serialize().toComBuff());
-					handler.handle(Future.succeededFuture());
+					TCPMessageSocket replacement = hndlrCreate.result();
+					if (stopped || cluster().getNodes().get(clusterNode.id()) != clusterNode) {
+						replacement.close();
+						handler.handle(Future.failedFuture("Discovery member left during reconnect"));
+						return;
+					}
+					TCPMessageSocket previous = clusterNode.getComSocket();
+					clusterNode.setComSocket(replacement);
+					if (previous != null && previous != replacement) previous.close();
+					replacement.writeAndFlush(message.serialize().toComBuff()).addListener(written -> {
+						if (written.isSuccess()) handler.handle(Future.succeededFuture());
+						else {
+							replacement.close();
+							handler.handle(Future.failedFuture(written.cause()));
+						}
+					});
 				} else {
 					handler.handle(Future.failedFuture(hndlrCreate.cause()));
 				}
@@ -319,7 +352,10 @@ public class TCPDiscovery extends AbstractDiscovery {
 				JsonObject remoteNodeDef = new JsonObject(
 						(Map<String, Object>) message.getPayload().toJsonArray().get(0));
 
-                joinCluster(ClusterNode.fromJson(remoteNodeDef), true, handlerJoin -> {
+                var peer = ClusterNode.fromJson(remoteNodeDef);
+                peer.setDiscoverySocket((TCPMessageSocket) message.getSocket());
+                peer.setDiscoveryAddress(SocketAddress.inetSocketAddress(message.getSocket().remoteAddress()));
+                joinCluster(peer, true, handlerJoin -> {
                     if (handlerJoin.failed()) { promise.tryFail(handlerJoin.cause()); return; }
 					getContext().logger().info("The Join request has accepted from remote node ["
 							+ message.getSocket().remoteAddress() + "] " + message.getSocket().remoteAddress());
@@ -334,14 +370,41 @@ public class TCPDiscovery extends AbstractDiscovery {
         return promise;
 	}
 
-	private void startNodeLeaveCycle(TCPMessageSocket socket) {
-		getContext().timer(runLeave -> {
+	/** Schedules cleanup after TCP peers have had a chance to reconnect. */
+	public synchronized void scheduleClosedNodeCheck() {
+		if (stopped || leaveCheck != null || cluster() == null) return;
+		leaveCheck = discoveryClientGroup().schedule(() -> {
+			synchronized (TCPDiscovery.this) { leaveCheck = null; }
 			for (ClusterNode node : Nodes.getRemoteNodes(getContext())) {
-				if (node.getComSocket() == null || node.getComSocket().isShutdown()) {
-					leaveNode(node);
-				}
+				leaveNode(node);
 			}
-		}, Math.max(10, cluster().getClusterConfig().getConnectionLostDelay()));
+		}, Math.max(10, cluster().getClusterConfig().getConnectionLostDelay()), TimeUnit.MILLISECONDS);
+	}
+
+	@Override
+	public synchronized void stop(Handler<AsyncResult<Void>> handler) {
+		if (shutdown == null) {
+			var stoppedDiscovery = Promise.<Void>promise();
+			shutdown = stoppedDiscovery.future();
+			stopped = true;
+			if (leaveCheck != null) leaveCheck.cancel(false);
+			var clients = stopDiscoveryClients();
+			mDiscoveryRequests.values().forEach(request -> request.tryFail(new IllegalStateException("Discovery stopped")));
+			var listener = Promise.<Void>promise();
+			if (mTcpServer == null) listener.tryComplete();
+			else {
+				mTcpServer.stop();
+				mTcpServer.getEventLoopGroup().terminationFuture().addListener(done -> {
+					if (done.isSuccess()) listener.tryComplete();
+					else listener.tryFail(done.cause());
+				});
+			}
+			Futures.join(clients, listener.future()).onComplete(result -> {
+				if (result.succeeded()) stoppedDiscovery.tryComplete();
+				else stoppedDiscovery.tryFail(result.cause());
+			});
+		}
+		shutdown.onComplete(handler);
 	}
 
 	Handler<AbstractInteractMessage> clientMessageReceived = new Handler<AbstractInteractMessage>() {
@@ -366,7 +429,9 @@ public class TCPDiscovery extends AbstractDiscovery {
 
 					JsonObject remoteNodeDef = new JsonObject(
 							(Map<String, Object>) message.getPayload().toJsonArray().get(0));
-					joinCluster(ClusterNode.fromJson(remoteNodeDef), true, handlerJoin -> {
+					var peer = ClusterNode.fromJson(remoteNodeDef);
+					peer.setDiscoverySocket((TCPMessageSocket) message.getSocket());
+					joinCluster(peer, true, handlerJoin -> {
 						if (handlerJoin.succeeded()) {
 							try {
 								message.setCode(TcpMessageCode.TCP_JOIN_CLUSTER_DONE)
@@ -442,15 +507,32 @@ public class TCPDiscovery extends AbstractDiscovery {
 
 	@Override
 	public void leaveNode(Node node) {
-		cluster().getTopologyChangeHandler().topologyChanged(TopologyChangeEventType.NODE_LEFT, (ClusterNode) node);
+		if (stopped || !(node instanceof ClusterNode peer)) return;
+		var connection = peer.getComSocket();
+		if (connection != null && connection.isActive()) return;
+		if (cluster().getNodes().remove(peer.id(), peer)) {
+			var discoverySocket = peer.getDiscoverySocket();
+			if (discoverySocket != null) discoverySocket.close();
+			if (connection != null) cluster().getCommunicationSpi().getCommClients().remove(peer.id(), connection);
+			cluster().getTopologyChangeHandler().topologyChanged(TopologyChangeEventType.NODE_LEFT, peer);
+		}
 	}
 
 	@Override
 	public void joinCluster(ClusterNode node, boolean createCommSocket, Handler<AsyncResult<ClusterNode>> handler) {
 		createComSocket(node.getComAddress(), handlerCreateComSocket -> {
 			if (handlerCreateComSocket.succeeded()) {
-				node.setComSocket(handlerCreateComSocket.result());
-				cluster().getNodes().put(node.id(), node);
+				TCPMessageSocket connection = handlerCreateComSocket.result();
+				TCPMessageSocket discoveryConnection = node.getDiscoverySocket();
+				if (stopped || !connection.isActive() || discoveryConnection != null && !discoveryConnection.isActive()) {
+					connection.close();
+					handler.handle(Future.failedFuture("Discovery connection closed during join"));
+					return;
+				}
+				node.setComSocket(connection);
+				ClusterNode old = cluster().getNodes().put(node.id(), node);
+				if (old != null && old.getComSocket() != null && old.getComSocket() != connection)
+					old.getComSocket().close();
 				cluster().getTopologyChangeHandler().topologyChanged(TopologyChangeEventType.NODE_JOINED, node);
 				getContext().logger().info("Node [" + node + "] successfully joined to the cluster. ");
 				handler.handle(Future.succeededFuture(node));

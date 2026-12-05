@@ -87,9 +87,11 @@ public final class TCPClient extends AbstractNetworkClient<TCPMessageSocket, Abs
 			setConnectionState(SocketConnectionState.RECONNECTING);
 			getContext().logger().warn("TCP Client reconnect cycle started. Remaining Connect Attempts -> "
 					+ remainingConnectAttempts + "/" + getConfig().getReconnectAttempts());
-			getContext().timer(reConnect -> {
-				doConnect(remainingConnectAttempts - 1);
-			}, getConfig().getReconnectInterval());
+			EventLoopGroup group = getEventLoopGroup();
+			if (group == null || group.isShuttingDown()) return;
+			group.schedule(() -> {
+				if (mBootstrap != null && !group.isShuttingDown()) doConnect(remainingConnectAttempts - 1);
+			}, getConfig().getReconnectInterval(), java.util.concurrent.TimeUnit.MILLISECONDS);
 		} else {
 			close();
 			if (onConnectionClosed() != null) {
