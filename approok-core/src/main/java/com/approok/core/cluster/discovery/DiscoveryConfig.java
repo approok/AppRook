@@ -47,6 +47,7 @@ public class DiscoveryConfig extends CommunicationSpiConfig {
 
 	/** Discovery type. */
 	private DiscoveryType discoveryType = DEFAULT_DISCOVERY_TYPE;
+	private boolean reconnectAttemptsConfigured;
 
 	/**
 	 * Controls which channel documentation the discovery endpoint serves.
@@ -301,7 +302,17 @@ public class DiscoveryConfig extends CommunicationSpiConfig {
 	 */
 	@Override
 	public DiscoveryConfig setReconnectAttempts(int reconnectAttempts) {
+		reconnectAttemptsConfigured = true;
 		return (DiscoveryConfig) super.setReconnectAttempts(reconnectAttempts);
+	}
+
+	/**
+	 * Returns the recovery retry limit for an already joined HTTP node.
+	 * An omitted limit keeps recovering until shutdown. Explicit limits also apply to recovery.
+	 * @return number of additional attempts, or -1 to retry until stopped
+	 */
+	public int httpRecoveryAttempts() {
+		return reconnectAttemptsConfigured ? getReconnectAttempts() : -1;
 	}
 
 	/**

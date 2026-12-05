@@ -50,18 +50,12 @@ public abstract class AbstractEvetBusRegistryService implements EventBusRegistry
 	}
 
 	@Override
-	public String registerConsumer(String topic, String nodeId) {
-		// Guard: ensure (topic,nodeId) is unique to prevent unbounded growth on repeated announce/reconnect.
-		try {
-			if (topic != null && nodeId != null) {
-				boolean exists = consumers.entrySet().stream()
-						.anyMatch(e -> nodeId.equals(e.getValue().nodeId()) && topic.equals(e.getValue().topic()));
-				if (exists) {
-					return null;
-				}
-			}
-		} catch (Exception ignore) {
-			// best-effort uniqueness
+	public synchronized String registerConsumer(String topic, String nodeId) {
+		if (topic == null || nodeId == null) return null;
+		var cluster = context.cluster();
+		if (cluster != null && !nodeId.equals(context.id()) && cluster.getNodeById(nodeId) == null) return null;
+		if (consumers.values().stream().anyMatch(record -> nodeId.equals(record.nodeId()) && topic.equals(record.topic()))) {
+			return null;
 		}
 		String id = WiUUID.timeBasedUUID().toString();
 		consumers.put(id, new ConsumerRecord(topic, nodeId));
@@ -69,14 +63,14 @@ public abstract class AbstractEvetBusRegistryService implements EventBusRegistry
 	}
 
 	@Override
-	public boolean unregisterConsumer(String topic, String nodeId) {
+	public synchronized boolean unregisterConsumer(String topic, String nodeId) {
 		return consumers.entrySet()
 				.removeIf(p -> p.getValue().nodeId().equals(nodeId) && p.getValue().topic().equals(topic));
 
 	}
 
 	@Override
-	public void unregisterConsumer(String nodeId) {
+	public synchronized void unregisterConsumer(String nodeId) {
 		consumers.entrySet().removeIf(p -> p.getValue().nodeId().equals(nodeId));
 	}
 

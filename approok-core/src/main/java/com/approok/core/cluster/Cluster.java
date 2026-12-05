@@ -7,8 +7,6 @@ import com.approok.core.async.Handler;
 import com.approok.core.async.Promise;
 import com.approok.core.cluster.discovery.Discovery;
 import com.approok.core.cluster.discovery.TCPDiscovery;
-import com.approok.core.message.AbstractInteractMessage;
-import com.approok.core.socket.AbstractNetworkSocket;
 import com.approok.core.socket.spi.CommunicationSpi;
 import com.approok.core.socket.spi.TopologyChangeHandler;
 import com.approok.core.socket.tcp.TCPMessageSocket;
@@ -165,10 +163,6 @@ public class Cluster {
 						}
 					});
 
-					getCommunicationSpi().onClientClosed(clientClosed -> {
-						leaveClosedNodes(clientClosed);
-					});
-
 					context.runOnContext(runDs -> {
 						getDiscoverySpi().start(handleStartDiscoverySpi -> {
 							if (handleStartDiscoverySpi.succeeded()) {
@@ -197,23 +191,17 @@ public class Cluster {
 	 */
 	public void leaveClosedNodes(TCPMessageSocket clientClosed) {
 		try {
-			if (getDiscoverySpi().getConfig().getDiscoveryType() == DiscoveryType.HTTP) {
-
-				Optional<Entry<String, AbstractNetworkSocket<AbstractInteractMessage>>> opClientSocket = getCommunicationSpi()
-						.getCommClients().entrySet().stream().filter(p -> p.getValue().id().equals(clientClosed.id()))
-						.findFirst();
-
-				if (opClientSocket.isPresent()) {
-					Optional<ClusterNode> opNode = Nodes.getAllNodes(getContext()).stream()
-							.filter(p -> p.id().equals(opClientSocket.get().getKey())).findFirst();
-					if (opNode.isPresent()) {
-						getDiscoverySpi().leaveNode(opNode.get());
-					}
-				}
-
+			getCommunicationSpi().getCommClients().entrySet().removeIf(entry -> entry.getValue() == clientClosed);
+			var discovery = getDiscoverySpi();
+			if (discovery instanceof TCPDiscovery tcp) {
+				tcp.scheduleClosedNodeCheck();
+				return;
 			}
-		} catch (Exception e) {
-			context.logger().error(e);
+			getNodes().values().stream()
+					.filter(node -> node.getComSocket() == clientClosed)
+					.findFirst().ifPresent(discovery::leaveNode);
+		} catch (Exception failure) {
+			context.logger().error(failure);
 		}
 	}
 
@@ -227,14 +215,9 @@ public class Cluster {
 			getContext().logger().info("Cluster stopping -> " + this);
 			closing = getContext().caching().closeReplicationAsync();
 		} catch (Exception error) {
-			handler.handle(Future.failedFuture(error));
-			return;
+			closing = Future.failedFuture(error);
 		}
 		closing.onComplete(closed -> {
-			if (closed.failed()) {
-				handler.handle(Future.failedFuture(closed.cause()));
-				return;
-			}
 			var discoveryStopped = Promise.<Void>promise();
 			try {
 				var discovery = getDiscoverySpi();
@@ -246,16 +229,10 @@ public class Cluster {
 			} catch (Exception error) {
 				discoveryStopped.tryFail(error);
 			}
-			discoveryStopped.future().onComplete(result -> {
-				try {
-					getCommunicationSpi().stop();
-					getContext().logger().info("Cluster stopped -> " + this);
-				} catch (Exception error) {
-					handler.handle(Future.failedFuture(error));
-					return;
-				}
-				handler.handle(result);
-			});
+			discoveryStopped.future().onComplete(result -> getCommunicationSpi().stopAsync().onComplete(communication -> {
+				getContext().logger().info("Cluster stopped -> " + this);
+				handler.handle(closed.failed() ? closed : result.failed() ? result : communication);
+			}));
 		});
 	}
 
