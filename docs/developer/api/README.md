@@ -4,7 +4,7 @@ Use these pages to look up a Java contract or an HTTP response. Entries marked *
 
 ## Core Java APIs
 
-- [Application lifecycle](../../../approok-core/src/main/java/com/approok/core/app/WiApplication.java) — deployment and shutdown (*source Javadoc*).
+- Application base and deployment. [AppRookApplication migration](application-base.md) · [Lifecycle Javadoc](../../../approok-core/src/main/java/com/approok/core/app/WiApplication.java)
 - [Context](../../../approok-core/src/main/java/com/approok/core/Context.java) — context callbacks, workers and timers (*source Javadoc*).
 - [Future](../../../approok-core/src/main/java/com/approok/core/async/Future.java) and [Promise](../../../approok-core/src/main/java/com/approok/core/async/Promise.java) — asynchronous results and completion (*source Javadoc*).
 
