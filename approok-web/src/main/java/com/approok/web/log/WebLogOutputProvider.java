@@ -2,16 +2,20 @@ package com.approok.web.log;
 
 import java.net.URL;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.approok.core.Context;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Future;
+import com.approok.core.async.Futures;
 import com.approok.core.async.Handler;
 import com.approok.core.async.Promise;
 import com.approok.core.buffer.Buffer;
@@ -19,6 +23,7 @@ import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonObject;
 import com.approok.core.log.Log;
 import com.approok.core.log.LogOutputConfig;
+import com.approok.core.log.DrainableLogOutputProvider;
 import com.approok.core.log.LogOutputProvider;
 import com.approok.core.utils.WiUUID;
 import com.approok.core.worker.QueueWorker;
@@ -37,7 +42,13 @@ import io.netty.handler.codec.http.HttpScheme;
  * @author muharrem ugurelli
  *
  */
-public class WebLogOutputProvider implements LogOutputProvider {
+public class WebLogOutputProvider implements DrainableLogOutputProvider {
+    private static final long DRAIN_TIMEOUT_SECONDS = 5;
+    private final Object lifecycle = new Object();
+    private final Promise<Void> ready = Promise.promise();
+    private Promise<Void> closed;
+    private volatile boolean workerStopping;
+
 
 	private Context context;
 
@@ -70,31 +81,31 @@ public class WebLogOutputProvider implements LogOutputProvider {
 		this.setContext(context);
 		this.config(config);
 		setLogQueue(new ConcurrentHashMap<String, JsonObject>()); 
-		REQUEST_QUEUE_WORKER_NAME = "LOGGER-WEB-API-LOG-PROVIDER-RQ";
+		REQUEST_QUEUE_WORKER_NAME = "LOGGER-WEB-API-LOG-PROVIDER-RQ-" + WiUUID.randomUUID();
 		mHttpClientConfig = new HttpClientConfig();
 		mHandlers = new ConcurrentHashMap<>();
 
 		try {
-			URL oUrl = new URL(getConfig().getLogCollectorUrl());
-			HttpScheme httpScheme = HttpScheme.HTTPS.name().toString().equals(oUrl.getProtocol().toString())
-					? HttpScheme.HTTPS
-					: HttpScheme.HTTP;
-			mHttpClientConfig.setSsl(httpScheme == HttpScheme.HTTPS);
+			URL url = new URL(getConfig().getLogCollectorUrl());
+			mHttpClientConfig.setSsl(HttpScheme.HTTPS.name().toString().equals(url.getProtocol()));
 			mRequestQueue = QueueWorker.create(context, REQUEST_QUEUE_WORKER_NAME, 1, 1000, 5, false);
-			mRequestQueue.build(hndlrBld -> {
-				hndlrBld.setOnExecute(new Handler<QueueWorkerExecution<WebLogRequestQueueEntry>>() {
-					@Override
-					public void handle(QueueWorkerExecution<WebLogRequestQueueEntry> event) {
-
-						sendLogToCollector(event);
+			if (mRequestQueue == null) throw new IllegalStateException("Cannot create the WEB log worker");
+			mRequestQueue.build(worker -> {
+				synchronized (lifecycle) {
+					if (workerStopping) {
+						worker.dispose();
+						return;
 					}
-				});
-				hndlrBld.exucute();
+					worker.setOnExecute(this::sendLogToCollector);
+					worker.exucute();
+				}
+				ready.tryComplete();
 			});
-		} catch (Exception e) {
-			e.printStackTrace();
+		} catch (Exception failure) {
+			if (mRequestQueue != null) mRequestQueue.shutdownGracefully(0, 1, TimeUnit.SECONDS);
+			ready.tryFail(failure);
 		}
-
+		if (handler != null) ready.onComplete(handler);
 	}
 
     static Handler<Throwable> completionFor(Map<String, Promise<Void>> handlers,
@@ -133,7 +144,11 @@ public class WebLogOutputProvider implements LogOutputProvider {
             if (activeClient.get() != null) activeClient.get().close();
         });
         try {
-            HttpClient client = new HttpClient(getContext(), mHttpClientConfig);
+            if (workerStopping) {
+                complete.handle(new RejectedExecutionException("WEB log output has stopped"));
+                return;
+            }
+            HttpClient client = new HttpClient(getContext(), mHttpClientConfig, mRequestQueue.getWorkerEventLoopGroup());
             activeClient.set(client);
             timer.set(getContext().timer(ignored -> complete.handle(new java.util.concurrent.TimeoutException(
                     "Log collector response did not complete")), Math.max(1L,
@@ -167,36 +182,112 @@ public class WebLogOutputProvider implements LogOutputProvider {
 
     @Override
     public Future<Void> writeLog(Log log) {
-        Promise<Void> result = Promise.promise();
         try {
-            if (!canBeWritten(log)) { result.tryComplete(); return result; }
+            if (!canBeWritten(log)) return Future.succeededFuture();
             JsonObject logObject = log.toJson();
             String sourceHost = context.cluster() == null ? null
                     : context.getDiscoveryAddress() != null ? context.getDiscoveryAddress().host()
                     : context.getComAddress() != null ? context.getComAddress().host() : null;
             logObject.put("sourceHost", sourceHost).put("sourceName", context.name()).put("logLevel", log.getLogLevel());
-            WebLogRequestQueueEntry entry;
-            synchronized (logQueue) {
+            synchronized (lifecycle) {
+                if (closed != null) return Future.failedFuture(new RejectedExecutionException("WEB log output is closing"));
                 logQueue.put(WiUUID.randomUUID().toString(), logObject);
-                if (logQueue.size() < getConfig().getBatchLogSize()) {
-                    result.tryComplete(); // Accepted into the local batch buffer.
-                    return result;
-                }
-                entry = new WebLogRequestQueueEntry();
-                entry.setLogs(new ArrayList<>(logQueue.values()));
-                logQueue.clear();
+                if (logQueue.size() < getConfig().getBatchLogSize()) return Future.succeededFuture();
+                return submitBuffered().future();
             }
-            mHandlers.put(entry.getId(), result);
+        } catch (RuntimeException failure) {
+            return Future.failedFuture(failure);
+        }
+    }
+
+    // Submission and close share the same monitor, so the drain sees every accepted batch.
+    private Promise<Void> submitBuffered() {
+        var result = Promise.<Void>promise();
+        var entry = new WebLogRequestQueueEntry();
+        entry.setLogs(new ArrayList<>(logQueue.values()));
+        logQueue.clear();
+        mHandlers.put(entry.getId(), result);
+        ready.onComplete(initialized -> {
+            if (initialized.failed()) {
+                failSubmission(entry, result, initialized.cause());
+                return;
+            }
+            if (workerStopping) {
+                failSubmission(entry, result, new RejectedExecutionException("WEB log output has stopped"));
+                return;
+            }
             try {
-                getContext().queueManager().addQueueEntries(REQUEST_QUEUE_WORKER_NAME, entry).onFailure(error -> {
-                    if (mHandlers.remove(entry.getId(), result)) result.tryFail(error);
-                });
-            } catch (Exception error) {
-                mHandlers.remove(entry.getId(), result);
-                result.tryFail(error);
+                context.queueManager().addQueueEntries(REQUEST_QUEUE_WORKER_NAME, entry)
+                        .onFailure(failure -> failSubmission(entry, result, failure));
+            } catch (RuntimeException failure) {
+                failSubmission(entry, result, failure);
             }
-        } catch (Exception error) { result.tryFail(error); }
+        });
         return result;
+    }
+
+    private void failSubmission(WebLogRequestQueueEntry entry, Promise<Void> result, Throwable failure) {
+        if (mHandlers.remove(entry.getId(), result)) result.tryFail(failure);
+    }
+
+    @Override
+    public Future<Void> closeAsync() {
+        List<Future<?>> pending = new ArrayList<>();
+        synchronized (lifecycle) {
+            if (closed != null) return closed.future();
+            closed = Promise.promise();
+            pending.addAll(mHandlers.values());
+            if (!logQueue.isEmpty()) pending.add(submitBuffered());
+        }
+        Thread.startVirtualThread(() -> drainAndStop(pending));
+        return closed.future();
+    }
+
+    private void drainAndStop(List<Future<?>> pending) {
+        Throwable failure = null;
+        try {
+            var delivered = new CompletableFuture<AsyncResult<Object>>();
+            Futures.join(pending.toArray(Future<?>[]::new)).onComplete(delivered::complete);
+            failure = delivered.get(DRAIN_TIMEOUT_SECONDS, TimeUnit.SECONDS).cause();
+        } catch (TimeoutException timeout) {
+            failure = new TimeoutException("Timed out draining WEB logs");
+        } catch (Exception interruptedOrFailed) {
+            failure = interruptedOrFailed;
+        }
+
+        synchronized (lifecycle) {
+            workerStopping = true;
+        }
+        if (mRequestQueue != null) {
+            var group = mRequestQueue.getWorkerEventLoopGroup();
+            var disposal = new AtomicReference<RuntimeException>();
+            try {
+                group.execute(() -> {
+                    mRequestQueue.shutdownGracefully(0, 1, TimeUnit.SECONDS);
+                    try {
+                        if (mRequestQueue.getQueueCache().getCache() != null) mRequestQueue.dispose();
+                    } catch (RuntimeException cleanupFailure) {
+                        disposal.set(cleanupFailure);
+                    }
+                });
+            } catch (RejectedExecutionException stopping) {
+                mRequestQueue.shutdownGracefully(0, 1, TimeUnit.SECONDS);
+            }
+            try {
+                group.terminationFuture().get(2, TimeUnit.SECONDS);
+                if (failure == null) failure = disposal.get();
+            } catch (Exception terminationFailure) {
+                if (failure == null) failure = terminationFailure;
+            }
+        }
+        if (failure == null) closed.tryComplete();
+        else {
+            Throwable outcome = failure;
+            mHandlers.forEach((id, result) -> {
+                if (mHandlers.remove(id, result)) result.tryFail(outcome);
+            });
+            closed.tryFail(outcome);
+        }
     }
 
 	@Override
