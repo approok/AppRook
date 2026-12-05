@@ -1,0 +1,44 @@
+{
+  "change": "Add compatible Cipher, general JWT and OTP hardening",
+  "owner": "AppRook maintainers",
+  "next": "Review the Java 21 and 25 checks and include the compatibility guidance in the 0.2.0 release.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "0.2.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "AuthApp and the cipher CLI opt in to explicit RSA transformations. The general JWT provider can require issuer and audience. AuthApp login and OTP enrollment use the same code comparison.",
+      "files": [
+        "approok-security/src/main/java/com/approok/security/Cipher.java",
+        "approok-security/src/main/java/com/approok/security/AbstractJWTAuthProvider.java",
+        "approok-security/src/main/java/com/approok/security/utils/UtilOTP.java",
+        "approok-auth/src/main/java/com/approok/auth/AuthApplication.java",
+        "approok-auth/src/main/java/com/approok/auth/ControllerAuthOTP.java",
+        "approok-auth/src/main/java/com/approok/auth/lib/UtilAuth.java",
+        "approok-cipher-app/src/main/java/com/approok/cipher/app/CipherInitializer.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "JUnit covers legacy and explicit cipher read/write, concurrent explicit operations, rejected cipher startup and reload, JWT issuance and verification, managed updates, OTP formatting, and an AuthApp login using JSON options.",
+      "files": [
+        "approok-cipher-app/src/test/java/com/approok/cipher/app/CipherInitializerTest.java",
+        "approok-security/src/test/java/com/approok/security/UpdateTokenClaimTest.java",
+        "approok-security/src/test/java/com/approok/security/utils/OtpTruncationTest.java",
+        "approok-examples/src/test/java/com/approok/examples/auth/AuthConfigurationIntegrationTest.java"
+      ]
+    },
+    "catalog": {"state": "not-needed", "note": "The existing authentication, security and cipher artifacts ship the change."},
+    "guide": {"state": "ready", "note": "The services guide documents the default and opt-in behavior.", "files": ["docs/developer/configs/services.md"]},
+    "how-to": {"state": "ready", "note": "The services guide explains how to migrate a dataset with the current key pair and how to roll back.", "files": ["docs/developer/configs/services.md"]},
+    "api": {"state": "ready", "note": "The Java option setters and cipher initializer document the new optional behavior.", "files": ["approok-security/src/main/java/com/approok/security/AuthOptions.java", "approok-security/src/main/java/com/approok/security/CipherOptions.java", "approok-security/src/main/java/com/approok/security/Cipher.java"]},
+    "configs": {"state": "ready", "note": "The services guide describes issuer, audience and cipher transformation options.", "files": ["docs/developer/configs/services.md"]},
+    "example": {"state": "not-needed", "note": "The existing authentication and cipher examples continue to run with the default settings. The integration test exercises explicit JSON settings."},
+    "json": {"state": "not-needed", "note": "Existing profiles continue to use the legacy defaults. The integration test exercises the added JSON fields."},
+    "site": {"state": "not-needed", "note": "The repository configuration guide and release notes describe the compatibility behavior."},
+    "demo": {"state": "not-needed", "note": "The AuthApp login and cipher migration are exercised as automated tests."},
+    "notes": {"state": "ready", "note": "The release notes summarize the optional checks and legacy defaults.", "files": ["docs/developer/release-notes.md"]},
+    "migration": {"state": "ready", "note": "Existing users can keep legacy cipher output. Switching to a new transformation requires offline re-encryption and verification. JWT clients sign in again if their existing tokens lack the required claims.", "files": ["docs/developer/configs/services.md"]}
+  }
+}

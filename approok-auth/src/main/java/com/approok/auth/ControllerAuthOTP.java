@@ -108,7 +108,7 @@ public class ControllerAuthOTP extends AbstractController {
 				return;
 			}
 
-			if (UtilOTP.getOTPCode(systemKey.get(0).getValue().toString()).equals(otpCode.replace("-", ""))) {
+			if (UtilOTP.matchesCode(UtilOTP.getOTPCode(systemKey.get(0).getValue().toString()), otpCode)) {
 
 				application().getUserRepository().updateUserOtpKey(userId, systemKey.get(0).getValue().toString(), hndlrUpdtUsrOtp -> {
 					if (hndlrUpdtUsrOtp.succeeded()) {

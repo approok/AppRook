@@ -36,15 +36,20 @@ public class CipherInitializer {
 
 	/**
 	 * Creates and installs a fresh cipher with the configured algorithm and transformation.
-	 * Initialization exceptions are printed to standard error. A cipher can remain assigned even
-	 * if initialization failed.
+	 * Legacy initialization exceptions are printed to standard error. A cipher can remain assigned
+	 * after a legacy initialization failure.
 	 *
 	 * @param cipherOptions settings supplying the algorithm and transformation
+	 * @throws IllegalArgumentException if an explicit transformation cannot be initialized
 	 */
 	public void initCipher(CipherOptions cipherOptions) {
+		if (cipherOptions != null && cipherOptions.isUseConfiguredTransformation()) {
+			setCipher(new Cipher().init(cipherOptions, false));
+			return;
+		}
 		try {
 			setCipher(new Cipher());
-			getCipher().init(cipherOptions.getAlgorithm(), cipherOptions.getTransformation(), false);
+			getCipher().init(cipherOptions, false);
 		} catch (Exception e) {
 			e.printStackTrace();
 		}

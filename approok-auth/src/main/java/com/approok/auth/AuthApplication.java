@@ -112,7 +112,9 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 
 	@Override
 	public void runConfiguration(JsonObject config, Handler<AsyncResult<Boolean>> handler) {
-
+		if (reloadExplicitCipher(config, handler)) {
+			return;
+		}
 		super.runConfiguration(config, handlerRunConfig -> {
 			try {
 				boolean authOptionsChanged = false;
@@ -134,29 +136,84 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 
 	}
 
-	private void initAuthService() throws Exception {
-		if (getAuthOptions() != null) {
-			try {
-
-				addRestController(new ControllerAuth());
-				addRestController(new ControllerAuthAdmin());
-				addRestController(new ControllerAuthOTP());
-				logger().info(getName() + " Auth Provider initializing..");
-				setAuthProvider(AbstractJWTAuthProvider.create(this, getAuthOptions()));
-				getAuthProvider().setUserRepository(getUserRepository());
-
-				eventBus().consumer(getAuthOptions().getTokenValidationAddress(), request -> {
-					validateToken(request);
-				});
-				initCipher();
-				initCaches();
-				logger().info(getName() + " Auth Provider initialized");
-			} catch (Exception e) {
-				throw e;
+	private boolean reloadExplicitCipher(JsonObject config, Handler<AsyncResult<Boolean>> handler) {
+		CipherOptions settings = getCipherOptions();
+		if (!usesExplicitTransformation(settings) || !config.containsKey("auth")) {
+			return false;
+		}
+		try {
+			JsonObject auth = config.getJsonObject("auth");
+			if (auth == null || !auth.containsKey("authOptions")) {
+				return false;
 			}
-		} else {
+			if (config.containsKey("endPointConfiguration")) {
+				JsonObject requested = config.getJsonObject("endPointConfiguration");
+				var current = new JsonObject(Json.encode(getEndPointConfig())).toMap();
+				if (requested == null || !current.equals(new JsonObject(requested.encode()).toMap())) {
+					throw new UnsupportedOperationException("Changing the HTTP endpoint together with auth settings is unsupported");
+				}
+			}
+			AuthOptions options = AuthOptions.of(auth.getJsonObject("authOptions"));
+			var provider = AbstractJWTAuthProvider.create(this, options, getUserRepository());
+			Cipher candidate = prepareCipher(options, settings);
+			activateAuthService(provider, candidate);
+		} catch (Exception failure) {
+			handler.handle(Future.failedFuture(failure));
+			return true;
+		}
+		handler.handle(Future.succeededFuture(true));
+		return true;
+	}
+
+	@Override
+	protected void prepareRoutes(Handler<AsyncResult<RouteConfiguration>> handler) {
+		CipherOptions options = getCipherOptions();
+		if (usesExplicitTransformation(options)) {
+			try {
+				setCipher(prepareCipher(requireAuthOptions(getAuthOptions()), options));
+			} catch (Exception failure) {
+				handler.handle(Future.failedFuture(failure));
+				return;
+			}
+		}
+		super.prepareRoutes(handler);
+	}
+
+	private void initAuthService() throws Exception {
+		AuthOptions options = requireAuthOptions(getAuthOptions());
+		var provider = AbstractJWTAuthProvider.create(this, options, getUserRepository());
+		installAuthControllers();
+		activateAuthService(provider, null);
+	}
+
+	private void installAuthControllers() {
+		addRestController(new ControllerAuth());
+		addRestController(new ControllerAuthAdmin());
+		addRestController(new ControllerAuthOTP());
+	}
+
+	private void activateAuthService(AbstractJWTAuthProvider provider, Cipher candidate) {
+		AuthOptions options = provider.getAuthOptions();
+		logger().info(getName() + " Auth Provider initializing..");
+		if (candidate == null || !Objects.equals(options.getTokenValidationAddress(), getAuthOptions().getTokenValidationAddress())) {
+			eventBus().consumer(options.getTokenValidationAddress(), this::validateToken);
+		}
+		setAuthOptions(options);
+		setAuthProvider(provider);
+		if (candidate != null) {
+			setCipher(candidate);
+		} else if (!usesExplicitTransformation(getCipherOptions())) {
+			initLegacyCipher(options);
+		}
+		initCaches();
+		logger().info(getName() + " Auth Provider initialized");
+	}
+
+	private static AuthOptions requireAuthOptions(AuthOptions options) throws Exception {
+		if (options == null) {
 			throw new Exception("Auth Options must be set for Auth Appliaction");
 		}
+		return options;
 	}
 
 	private void initCaches() {
@@ -198,34 +255,33 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 		});
 	}
 
-	private void initCipher() {
+	private static boolean usesExplicitTransformation(CipherOptions options) {
+		return options != null && options.isUseConfiguredTransformation();
+	}
+
+	private static Cipher prepareCipher(AuthOptions signing, CipherOptions options) throws Exception {
+		return loadCipher(signing, true).init(options, false);
+	}
+
+	private void initLegacyCipher(AuthOptions signing) {
 		try {
-
-			Objects.requireNonNull(getAuthProvider().getAuthOptions().getAlgoritmName(),
-					"AuthOptions algorithm can not be null!");
-			Objects.requireNonNull(getAuthProvider().getAuthOptions().getSslConfig(),
-					"AuthOptions SslConfig cannot be null for keystore provider type!");
-
-			KeyStore keyStore = Util.getKeyStore(getAuthProvider().getAuthOptions().getSslConfig().getKeyStoreType(),
-					getAuthProvider().getAuthOptions().getSslConfig().getKeyStoreFilePath(),
-					getAuthProvider().getAuthOptions().getSslConfig().getKeyStorePassword());
-
-			PrivateKeyEntry privateKeyEntry = (PrivateKeyEntry) keyStore.getEntry(
-					getAuthProvider().getAuthOptions().getSslConfig().getKeyStoreAlias(),
-					new KeyStore.PasswordProtection(
-							getAuthProvider().getAuthOptions().getSslConfig().getKeyStorePassword().toCharArray()));
-
-			Certificate cert = keyStore
-					.getCertificate(getAuthProvider().getAuthOptions().getSslConfig().getKeyStoreAlias());
-
-			setCipher(new Cipher(new KeyPair(cert.getPublicKey(), privateKeyEntry.getPrivateKey())));
-
-			getCipher().init(getCipherOptions().getAlgorithm(), getCipherOptions().getTransformation(), false);
-
-		} catch (Exception e) {
-			e.printStackTrace();
+			Cipher legacy = loadCipher(signing, false);
+			setCipher(legacy);
+			legacy.init(getCipherOptions(), false);
+		} catch (Exception failure) {
+			failure.printStackTrace();
 		}
+	}
 
+	private static Cipher loadCipher(AuthOptions signing, boolean includeCertificate) throws Exception {
+		Objects.requireNonNull(signing.getAlgoritmName(), "AuthOptions algorithm can not be null!");
+		var ssl = Objects.requireNonNull(signing.getSslConfig(), "AuthOptions SslConfig cannot be null for keystore provider type!");
+		KeyStore keyStore = Util.getKeyStore(ssl.getKeyStoreType(), ssl.getKeyStoreFilePath(), ssl.getKeyStorePassword());
+		PrivateKeyEntry privateKeyEntry = (PrivateKeyEntry) keyStore.getEntry(ssl.getKeyStoreAlias(),
+				new KeyStore.PasswordProtection(ssl.getKeyStorePassword().toCharArray()));
+		Certificate cert = keyStore.getCertificate(ssl.getKeyStoreAlias());
+		Cipher candidate = new Cipher(new KeyPair(cert.getPublicKey(), privateKeyEntry.getPrivateKey()));
+		return includeCertificate ? candidate.setCertificate(cert) : candidate;
 	}
 
 	/**
