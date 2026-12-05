@@ -3,7 +3,7 @@ package examples;
 import java.nio.file.Path;
 
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.Future;
 import com.approok.core.socket.SocketAddress;
@@ -29,13 +29,13 @@ public class StreamServerProg2 {
 	public static void main(String[] args) {
 		EventBusApplication streamServerApp = new EventBusApplication("StreamServer2", AppRookConfig.defaultConfig());
 
-		streamServerApp.deploy(hndlrDeploy -> {
+		streamServerApp.<AppRookApplication>deploy(hndlrDeploy -> {
 			initStreamClient(hndlrDeploy.result());
 		});
 
 	}
 
-	private static void initStreamClient(WiApplication result) {
+	private static void initStreamClient(AppRookApplication result) {
 
 		try {
 			Path outputDirectory = StreamExampleFiles.outputDirectory(7806);

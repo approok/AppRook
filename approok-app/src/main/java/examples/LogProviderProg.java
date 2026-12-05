@@ -5,7 +5,7 @@ import java.util.Arrays;
 import com.approok.app.ApplicationBuilder;
 import com.approok.core.SslConfig;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
 import com.approok.core.eventbus.EventBusConfig;
@@ -61,7 +61,7 @@ public class LogProviderProg {
 		ApplicationBuilder.standart().setCluster(true).name("event-bus-1").setEventBusConfig(eventBusConfig)
 				.setClusterConfig(clusterConfig).build(EventBusApplication.class, handler -> {
 					if (handler.succeeded()) {
-						handler.result().deploy(handlerDeploy -> {
+						handler.result().<AppRookApplication>deploy(handlerDeploy -> {
 							if (handlerDeploy.succeeded()) {
 								testEventBus(handlerDeploy.result());
 							} else {
@@ -74,7 +74,7 @@ public class LogProviderProg {
 
 	static int l = 0;
 
-	private static void testEventBus(WiApplication result) {
+	private static void testEventBus(AppRookApplication result) {
 
 		EventBusLogOutputConfig eventBusLogOutputConfig = new EventBusLogOutputConfig("test-log");
 		

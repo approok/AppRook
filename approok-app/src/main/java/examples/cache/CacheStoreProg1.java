@@ -9,7 +9,7 @@ import com.approok.cache.CacheConfig;
 import com.approok.cache.CacheGroup;
 import com.approok.core.SslConfig;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.async.Handler;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
@@ -71,7 +71,7 @@ public class CacheStoreProg1 {
 		ApplicationBuilder.standart().setCluster(true).name("cache-node-1").setEventBusConfig(eventBusConfig)
 				.setClusterConfig(clusterConfig).build(EventBusApplication.class, handler -> {
 					if (handler.succeeded()) {
-						handler.result().deploy(handlerDeploy -> {
+						handler.result().<AppRookApplication>deploy(handlerDeploy -> {
 							if (handlerDeploy.succeeded()) {
 
 								// test1(handlerDeploy.result());
@@ -85,7 +85,7 @@ public class CacheStoreProg1 {
 
 	}
 
-	private static void createCache(WiApplication app) {
+	private static void createCache(AppRookApplication app) {
 
 		app.caching().createOrGetCache(new CacheConfig<JsonObject>("cache-1")
 				.setCacheMode(CacheMode.PARTITIONED)
@@ -98,7 +98,7 @@ public class CacheStoreProg1 {
 
 	static AtomicLong atomicLong = new AtomicLong(0);
 
-	private static void genData1(WiApplication app, String cacheName) {
+	private static void genData1(AppRookApplication app, String cacheName) {
 
 		app.runOnContext(ac -> {
 			AtomicLong a = new AtomicLong(0);
@@ -115,7 +115,7 @@ public class CacheStoreProg1 {
 
 	}
 
-	private static void genData4(WiApplication app, String cacheName) {
+	private static void genData4(AppRookApplication app, String cacheName) {
 
 		app.runOnContext(ac -> {
 
@@ -131,7 +131,7 @@ public class CacheStoreProg1 {
 		});
 	}
 
-	private static void genData3(WiApplication app, String cacheName) {
+	private static void genData3(AppRookApplication app, String cacheName) {
 
 		app.runOnContext(ac -> {
 
@@ -150,13 +150,13 @@ public class CacheStoreProg1 {
 
 	}
 
-	private static void showCacheData(WiApplication app, String cacheName) {
+	private static void showCacheData(AppRookApplication app, String cacheName) {
 		app.periodic(ac -> {
 			// System.out.println(app.caching().getCache(cacheName).getAll());
 		}, 1000, 1000);
 	}
 
-	private static void crateQW(WiApplication app) {
+	private static void crateQW(AppRookApplication app) {
 		QueueWorker<TestQueueEntry> queueWorker;
 		queueWorker = QueueWorker.create(app, "TEST", 3, 1000, 1000, true);
 

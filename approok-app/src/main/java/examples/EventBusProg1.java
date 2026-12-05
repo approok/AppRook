@@ -5,7 +5,7 @@ import java.util.Arrays;
 import com.approok.app.ApplicationBuilder;
 import com.approok.core.SslConfig;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.ClusterNode;
@@ -62,7 +62,7 @@ public class EventBusProg1 {
 		ApplicationBuilder.standart().setCluster(true).name("event-bus-1").setEventBusConfig(eventBusConfig)
 				.setClusterConfig(clusterConfig).build(EventBusApplication.class, handler -> {
 					if (handler.succeeded()) {
-						handler.result().deploy(handlerDeploy -> {
+						handler.result().<AppRookApplication>deploy(handlerDeploy -> {
 							if (handlerDeploy.succeeded()) {
 							    
 								testLooper(handlerDeploy.result());
@@ -76,7 +76,7 @@ public class EventBusProg1 {
 				});
 	}
 
-	private static void testLooper(WiApplication result) {
+	private static void testLooper(AppRookApplication result) {
 	
 	
 
@@ -84,7 +84,7 @@ public class EventBusProg1 {
 
 	static int l = 0;
 
-	private static void testEventBus(WiApplication result) {
+	private static void testEventBus(AppRookApplication result) {
 
 		for (ClusterNode node : result.cluster().getRemoteNodes()) {
 			result.messaging().send(node, Buffer.buffer("test message")).onSuccess(s -> {

@@ -5,7 +5,7 @@ import java.util.Arrays;
 import com.approok.app.ApplicationBuilder;
 import com.approok.core.SslConfig;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
 import com.approok.core.eventbus.EventBusConfig;
@@ -60,7 +60,7 @@ public class EventBusProg3 {
 		ApplicationBuilder.standart().setCluster(true).name("event-bus-3").setEventBusConfig(eventBusConfig)
 				.setClusterConfig(clusterConfig).build(EventBusApplication.class, handler -> {
 					if (handler.succeeded()) {
-						handler.result().deploy(handlerDeploy -> {
+						handler.result().<AppRookApplication>deploy(handlerDeploy -> {
 							if (handlerDeploy.succeeded()) {
 								testEventBus(handlerDeploy.result());
 							} else {
@@ -71,7 +71,7 @@ public class EventBusProg3 {
 				});
 	}
 
-	private static void testEventBus(WiApplication result) {
+	private static void testEventBus(AppRookApplication result) {
 		JsonObject object = new JsonObject().put("col1", "val1").put("col2", 2);
 		result.eventBus().request("test-consumer", object, h -> {
 			if (h.succeeded()) {

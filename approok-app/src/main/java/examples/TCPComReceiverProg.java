@@ -5,7 +5,7 @@ import java.util.Arrays;
 import com.approok.app.ApplicationBuilder;
 import com.approok.core.SslConfig;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
@@ -58,7 +58,7 @@ public class TCPComReceiverProg {
 		ApplicationBuilder.standart().setCluster(true).name("t1").setEventBusConfig(eventBusConfig)
 				.setClusterConfig(clusterConfig).build(EventBusApplication.class, handler -> {
 					if (handler.succeeded()) {
-						handler.result().deploy(handlerDeploy -> {
+						handler.result().<AppRookApplication>deploy(handlerDeploy -> {
 							if (handlerDeploy.succeeded()) {
 								testCom(handlerDeploy.result());
 							} else {
@@ -80,7 +80,7 @@ public class TCPComReceiverProg {
 		}
 	}
 
-	private static void testCom(WiApplication result) {
+	private static void testCom(AppRookApplication result) {
 		System.out.println("Message Receiver initialized");
 		result.messaging().setClusterMessageReceiver(new ClusterMessageReceiver() {
 

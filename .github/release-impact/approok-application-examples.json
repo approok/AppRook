@@ -1,0 +1,77 @@
+{
+  "change": "Use AppRookApplication in the standalone examples",
+  "owner": "AppRook maintainers",
+  "next": "Verify the examples against the current main branch in the Java checks.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Standalone launchers use AppRookApplication for the deployment result and private helpers.",
+      "files": [
+        "approok-app/src/main/java/examples/EventBusProg1.java",
+        "approok-stream/src/main/java/examples/StreamClientProg.java",
+        "approok-test/src/com/approok/test/TestProxyApp.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "The reactor compiles the launchers and exercises EventBus, cache and stream behavior.",
+      "files": [
+        "approok-core/src/test/java/com/approok/core/eventbus/EventBusMessageStateTest.java",
+        "approok-core/src/test/java/com/approok/cache/CacheQueryEvaluatorTest.java",
+        "approok-stream/src/test/java/com/approok/stream/chain/SingleTargetTransferTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The existing Maven modules contain the examples."
+    },
+    "guide": {
+      "state": "not-needed",
+      "note": "The developer guide already covers AppRookApplication."
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The example launch commands stay the same."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The changes affect private helpers and deployment call sites."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The examples use their existing runtime profiles."
+    },
+    "example": {
+      "state": "ready",
+      "note": "EventBus, stream and HTTP examples use the new application type.",
+      "files": [
+        "approok-app/src/main/java/examples/EventBusProg1.java",
+        "approok-stream/src/main/java/examples/StreamServerProg.java",
+        "approok-test/src/com/approok/test/TestHttpClientURLENC.java"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The examples use the same profile schema."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The example source lives in the Java repository."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The launchers retain their existing entry points."
+    },
+    "notes": {
+      "state": "not-needed",
+      "note": "The release notes concern the public application type introduced earlier."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "The public launcher and callback signatures retain compatibility."
+    }
+  }
+}
