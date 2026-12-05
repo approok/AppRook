@@ -15,8 +15,7 @@
     <properties>
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <google.bigquery.jdbc.version>1.10.0</google.bigquery.jdbc.version>
-    </properties>
+        </properties>
     <build>
         <resources>
             <resource>
@@ -30,27 +29,14 @@
         </resources>
         <plugins>
             <plugin>
-                <artifactId>maven-dependency-plugin</artifactId>
-                <version>3.11.0</version>
-                <executions>
-                    <execution>
-                        <id>bundle-bigquery-driver</id>
-                        <phase>process-resources</phase>
-                        <goals><goal>copy</goal></goals>
-                        <configuration>
-                            <artifactItems>
-                                <artifactItem>
-                                    <groupId>com.google.cloud</groupId>
-                                    <artifactId>google-cloud-bigquery-jdbc</artifactId>
-                                    <version>${google.bigquery.jdbc.version}</version>
-                                    <classifier>all</classifier>
-                                    <outputDirectory>${project.build.outputDirectory}/META-INF/approok</outputDirectory>
-                                    <destFileName>bigquery-jdbc.jar</destFileName>
-                                </artifactItem>
-                            </artifactItems>
-                        </configuration>
-                    </execution>
-                </executions>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.5.1</version>
+                <configuration>
+                    <forceCreation>true</forceCreation>
+                    <excludes>
+                        <exclude>META-INF/approok/bigquery-jdbc.jar</exclude>
+                    </excludes>
+                </configuration>
             </plugin>
             <plugin>
                 <artifactId>maven-compiler-plugin</artifactId>

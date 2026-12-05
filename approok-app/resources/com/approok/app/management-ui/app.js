@@ -12,6 +12,7 @@ import { TrafficView } from './traffic-view.js';
 import { TelemetryHealthView } from './telemetry-health-view.js';
 import { OverviewView } from './overview-view.js';
 import { MqttView } from './mqtt-view.js';
+import { StreamView } from './stream-view.js';
 
 const mqttSections = [
   { id: 'mqtt', title: 'MQTT overview', label: 'Overview', description: 'Live sessions, message rates and delivery queues' },
@@ -34,6 +35,7 @@ const groups = [
     sections: [
       { id: 'http-servers', title: 'HTTP servers', description: 'HTTP endpoints and requests' },
       { id: 'tcp-servers', title: 'TCP servers', description: 'TCP listeners and connections' },
+      { id: 'stream', title: 'Stream', description: 'Socket link acknowledgements from senders running in this Management JVM.' },
       { id: 'consumers', title: 'Consumers', description: 'Event bus consumers' },
       { id: 'traffic', title: 'Traffic', description: 'Cluster traffic and gateway ingress' },
       { id: 'telemetry-health', title: 'Telemetry Health', description: 'Collection, storage and effective settings' },
@@ -237,6 +239,8 @@ const ConsoleView = {
           return ui(HttpServersView, { serverId: route.value.resourceId, onUnauthorized: unauthorized });
         case 'tcp-servers':
           return ui(TcpServersView, { serverId: route.value.resourceId, onUnauthorized: unauthorized });
+        case 'stream':
+          return ui(StreamView, { page: route.value.resourceId, onUnauthorized: unauthorized });
         case 'consumers':
           return ui(ConsumersView, { selected: route.value.topic, onUnauthorized: unauthorized });
         case 'traffic':

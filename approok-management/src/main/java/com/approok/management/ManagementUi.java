@@ -72,6 +72,7 @@ final class ManagementUi {
 				require("nodes-inventory.js", "text/javascript; charset=utf-8"),
 				require("overview-view.js", "text/javascript; charset=utf-8"),
 				require("queue-consumer-views.js", "text/javascript; charset=utf-8"),
+				require("stream-view.js", "text/javascript; charset=utf-8"),
 				require("styles.css", "text/css; charset=utf-8"),
 				require(THEME_ROOT, "theme.css", "text/css; charset=utf-8"),
 				require(THEME_ROOT, "inter-variable.woff2", "font/woff2"),
