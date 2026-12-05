@@ -133,7 +133,7 @@ final class DemoProbe implements AutoCloseable {
         for (String asset : List.of("cache-views.js", "cluster-node-views.js", "detail-timeline-view.js", "http-server-views.js", "management-api.js",
                 "management-dom.js", "management-view.js", "infrastructure-history-view.js", "node-timeline-view.js", "node-resource-history-view.js",
                 "nodes-inventory.js",
-                "overview-view.js", "performance-history-view.js", "queue-consumer-views.js", "tcp-server-views.js",
+                "overview-view.js", "performance-history-view.js", "queue-consumer-views.js", "stream-view.js", "tcp-server-views.js",
                 "telemetry-health-view.js", "traffic-history-view.js", "traffic-view.js")) {
             managementAsset(asset, "text/javascript");
         }

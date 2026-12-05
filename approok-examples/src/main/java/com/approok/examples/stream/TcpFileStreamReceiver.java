@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -40,13 +41,16 @@ public final class TcpFileStreamReceiver {
      * In interruption mode it closes the connection after
      * writing the second non-final link and discards the staged file.
      *
-     * @param args port (zero to select a free port), destination, and optional {@code --interrupt}
+     * @param args port (zero to select a free port), destination, and optional {@code --interrupt} and {@code --paced}
      * @throws Exception if the listener, transfer or cleanup fails
      */
     public static void main(String[] args) throws Exception {
-        if (args.length < 2 || args.length > 3 || (args.length == 3 && !"--interrupt".equals(args[2]))) {
-            throw new IllegalArgumentException("Use TcpFileStreamReceiver <port-or-0> <destination> [--interrupt]");
+        if (args.length < 2 || args.length > 4) {
+            throw new IllegalArgumentException("Use TcpFileStreamReceiver <port-or-0> <destination> [--interrupt] [--paced]");
         }
+        var options = Arrays.asList(args).subList(2, args.length);
+        if (options.stream().anyMatch(option -> !option.equals("--interrupt") && !option.equals("--paced"))
+                || options.stream().distinct().count() != options.size()) throw new IllegalArgumentException("Invalid receiver options");
         int port = Integer.parseInt(args[0]);
         if (port < 0 || port > 65_535) {
             throw new IllegalArgumentException("Supply a port between 0 and 65535");
@@ -55,11 +59,11 @@ public final class TcpFileStreamReceiver {
         if (Files.exists(destination)) {
             throw new IOException("Destination already exists: " + destination);
         }
-        boolean interrupt = args.length == 3;
+        boolean interrupt = options.contains("--interrupt");
         var app = new EventBusApplication("tcp-file-stream-receiver", ExampleSupport.runtimeConfig());
         long bytes;
         try (AutoCloseable stopApp = () -> ExampleSupport.shutdown(app);
-                var transfer = new IncomingFile(destination, interrupt)) {
+                var transfer = new IncomingFile(destination, interrupt, options.contains("--paced"))) {
             ExampleSupport.deploy(app);
             var server = new ListeningServer(app, port);
             try (server) {
@@ -83,15 +87,17 @@ public final class TcpFileStreamReceiver {
         private final Path destination;
         private final Path staging;
         private final boolean interrupt;
+        private final boolean paced;
         private final CompletableFuture<Long> finished = new CompletableFuture<>();
         // The listener uses one worker, so these fields are updated by one event loop.
         private FileOutputTarget file;
         private int links;
         private boolean closing;
 
-        private IncomingFile(Path destination, boolean interrupt) throws IOException {
+        private IncomingFile(Path destination, boolean interrupt, boolean paced) throws IOException {
             this.destination = destination;
             this.interrupt = interrupt;
+            this.paced = paced;
             staging = Files.createTempFile(destination.getParent(), "approok-stream-", ".part");
         }
 
@@ -129,7 +135,12 @@ public final class TcpFileStreamReceiver {
                 finished.completeExceptionally(new IOException("Invalid Base64 stream payload", failure));
                 return;
             }
-            output.write(link).onSuccess(this::acknowledge).onFailure(finished::completeExceptionally);
+            output.write(link).onSuccess(written -> {
+                if (paced) {
+                    var socket = written.getSocket();
+                    socket.getContext().timer(ignored -> acknowledge(written), socket.eventLoop(), 900);
+                } else acknowledge(written);
+            }).onFailure(finished::completeExceptionally);
         }
 
         private void acknowledge(ChainLink link) {

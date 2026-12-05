@@ -3,10 +3,14 @@ package com.approok.stream.provider;
 import com.approok.core.Context;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.*;
+import com.approok.core.message.TCPMessage;
 import com.approok.core.socket.SocketAddress;
 import com.approok.core.socket.tcp.NetworkClientConfig;
+import com.approok.core.telemetry.StreamTransferDiagnostics;
+import com.approok.core.telemetry.StreamTransferDiagnostics.Outcome;
 import com.approok.stream.socket.ChainLinkSocket;
 import com.approok.stream.type.OutputTargetStatus;
+import com.approok.stream.type.StreamTCPMessageCode;
 import io.netty.channel.*;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.util.ReferenceCountUtil;
@@ -174,5 +178,43 @@ class SocketOutputCompletionTest {
         socket.receive((com.approok.core.message.TCPMessage) ack);
         assertEquals(1, chainReplies.get()); assertFalse(cancelled.contains(2L));
         assertFalse(secondResult.isComplated());
+    }
+
+    @Test void managementRecordsBoundedMatchedAcksAndFailuresSeparatelyFromFlush() {
+        var before = StreamTransferDiagnostics.snapshot();
+        for (int i = 1; i <= 17; i++) {
+            var link = OutputCompletionTest.link();
+            link.getChainInfo().put("position", 100L * i);
+            write = new DefaultChannelPromise(socket, ImmediateEventExecutor.INSTANCE);
+            Futures.join(target.write(link));
+            write.setSuccess();
+            assertEquals(before.pendingLinks() + 1, StreamTransferDiagnostics.snapshot().pendingLinks());
+            var body = link.getChainInfo().toBuffer();
+            try {
+                var ack = new TCPMessage(body).setCode(i == 17 ? StreamTCPMessageCode.STREAM_CHAIN_TRANSFER_COMPLATE
+                        : StreamTCPMessageCode.STREAM_CHAIN_LINK_TRANSFER_COMPLATE);
+                assertTrue(target.acknowledgeTransfer(ack));
+                assertFalse(target.acknowledgeTransfer(ack));
+            } finally {
+                body.release();
+            }
+        }
+        write = new DefaultChannelPromise(socket, ImmediateEventExecutor.INSTANCE);
+        Futures.join(target.write(OutputCompletionTest.link()));
+        timeout.handle(null);
+        timeout.handle(null);
+        var after = StreamTransferDiagnostics.snapshot();
+        assertEquals(before.startedLinks() + 18, after.startedLinks());
+        assertEquals(before.pendingLinks(), after.pendingLinks());
+        assertEquals(before.acknowledgedLinks() + 17, after.acknowledgedLinks());
+        assertEquals(before.failedLinks() + 1, after.failedLinks());
+        assertEquals(before.finalAcknowledgements() + 1, after.finalAcknowledgements());
+        assertEquals(16, after.recent().size());
+        assertEquals(Outcome.FAILED, after.recent().getFirst().outcome());
+        assertNull(after.recent().getFirst().position());
+        assertEquals(Outcome.FINAL_ACK, after.recent().get(1).outcome());
+        assertEquals(1700L, after.recent().get(1).position());
+        assertEquals(Outcome.ACKNOWLEDGED, after.recent().getLast().outcome());
+        assertEquals(before.startedLinks() + 3, after.recent().getLast().sequence());
     }
 }

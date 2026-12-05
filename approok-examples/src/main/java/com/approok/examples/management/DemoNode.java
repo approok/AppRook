@@ -113,6 +113,9 @@ public final class DemoNode {
             }
             try (var tcp = role.tcpOffset > 0 ? DemoTcp.listen(app, role.tcpPort(basePort)) : null;
                     DemoQueues queues = role == Role.EVENTBUS ? DemoQueues.start(app) : null;
+                    DemoStreamTraffic stream = role == Role.MANAGEMENT
+                            && Boolean.parseBoolean(System.getenv("APPROOK_DEMO_STREAM_TRAFFIC"))
+                            ? DemoStreamTraffic.start(app, runDirectory) : null;
                     var input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
                 System.out.println("APPROOK_DEMO_READY " + role.nodeName());
                 System.out.flush();

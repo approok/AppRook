@@ -14,11 +14,14 @@ import com.approok.core.buffer.Buffer;
 import com.approok.core.socket.SocketAddress;
 import com.approok.core.socket.spi.CommTimeoutException;
 import com.approok.core.socket.tcp.NetworkClientConfig;
+import com.approok.core.telemetry.StreamTransferDiagnostics;
+import com.approok.core.telemetry.StreamTransferDiagnostics.Outcome;
 import com.approok.core.utils.WiUUID;
 import com.approok.stream.chain.AbstractChain;
 import com.approok.stream.chain.ChainLink;
 import com.approok.stream.socket.ChainLinkSocket;
 import com.approok.stream.socket.StreamClient;
+import com.approok.stream.type.ChainType;
 import com.approok.stream.type.OutputTargetStatus;
 import com.approok.stream.type.OutputType;
 import com.approok.stream.type.StreamTCPMessageCode;
@@ -128,12 +131,7 @@ public class SocketOutputTarget extends AbstractOutputTarget<SocketChannel> {
 			streamClient.connect().onSuccess(hndlrConn -> {
 				setChannel(hndlrConn);
 				channel.mSocketOutputTarget = this;
-				channel.closeFuture().addListener(ignored -> {
-					EOFException cause = new EOFException("Stream socket closed before the transfer completed");
-					Transfer pending = activeTransfer.get();
-					if (pending != null) pending.fail(cause);
-					else notifyTransferEnd(cause);
-				});
+				hndlrConn.closeFuture().addListener(ignored -> observeClosed(hndlrConn));
 				SocketOutputTarget.this.setStatus(OutputTargetStatus.READY);
 				promise.tryComplete(hndlrConn);
 			}).onFailure(hndlrFail -> {
@@ -145,6 +143,22 @@ public class SocketOutputTarget extends AbstractOutputTarget<SocketChannel> {
 	}
 
     private final AtomicReference<Transfer> activeTransfer = new AtomicReference<>();
+    private StreamTransferDiagnostics.Transfer observedTransfer;
+
+    private void observeClosed(ChainLinkSocket socket) {
+        Transfer pending;
+        synchronized (activeTransfer) {
+            if (channel != socket) return;
+            pending = activeTransfer.get();
+            if (pending == null && observedTransfer != null) {
+                observedTransfer.interrupt();
+                observedTransfer = null;
+            }
+        }
+        EOFException cause = new EOFException("Stream socket closed before the transfer completed");
+        if (pending != null) pending.fail(cause);
+        else notifyTransferEnd(cause);
+    }
 
     /** Tracks the one in-flight link, its write result and its acknowledgement deadline. */
     private final class Transfer {
@@ -152,6 +166,7 @@ public class SocketOutputTarget extends AbstractOutputTarget<SocketChannel> {
         final String chainId;
         final Long position;
         final Promise<Void> write;
+        StreamTransferDiagnostics.Attempt observation;
         volatile long timer = -1;
 
         Transfer(ChainLink link, Promise<Void> write) {
@@ -170,6 +185,8 @@ public class SocketOutputTarget extends AbstractOutputTarget<SocketChannel> {
             synchronized (activeTransfer) {
                 if (activeTransfer.get() != this) return;
                 setStatus(OutputTargetStatus.FAILED);
+                observation.finish(Outcome.FAILED);
+                observedTransfer = null;
                 activeTransfer.set(null);
             }
             cancelTimer();
@@ -207,6 +224,9 @@ public class SocketOutputTarget extends AbstractOutputTarget<SocketChannel> {
             if (activeTransfer.get() != transfer) return false;
             if (isChainManaged() && (position == null || !acceptManagedReply(reply, transfer.link, position)))
                 return false;
+            boolean finalAck = reply.getCode() == StreamTCPMessageCode.STREAM_CHAIN_TRANSFER_COMPLATE;
+            transfer.observation.finish(finalAck ? Outcome.FINAL_ACK : Outcome.ACKNOWLEDGED);
+            if (finalAck) observedTransfer = null;
             activeTransfer.set(null);
         }
         transfer.cancelTimer();
@@ -233,6 +253,19 @@ public class SocketOutputTarget extends AbstractOutputTarget<SocketChannel> {
                 if (isClosing()) rejection = "Transfer target is closed";
                 else if (getStatus() == OutputTargetStatus.FAILED) rejection = "Transfer target has failed";
                 else if (!activeTransfer.compareAndSet(null, transfer)) rejection = "Previous link is still awaiting its ACK";
+                else {
+                    var info = chainLink == null ? null : chainLink.getChainInfo();
+                    var position = info == null ? null : info.getValue("position");
+                    if (observedTransfer == null) {
+                        Object type = info == null ? null : info.getValue("type");
+                        Object size = info == null ? null : info.getValue("chainSize");
+                        observedTransfer = StreamTransferDiagnostics.begin(
+                                type == ChainType.FILE || ChainType.FILE.name().equals(type),
+                                size instanceof Number n && n.longValue() >= 0 ? n.longValue() : null);
+                    }
+                    transfer.observation = observedTransfer.startPart(chainLink == null ? null : chainLink.sourceStartPosition(),
+                            position instanceof Number n && n.longValue() >= 0 ? n.longValue() : null);
+                }
             }
             if (rejection != null) { promise.tryFail(new IllegalStateException(rejection)); return; }
             try {
@@ -245,8 +278,13 @@ public class SocketOutputTarget extends AbstractOutputTarget<SocketChannel> {
                 if (activeTransfer.get() != transfer) { transfer.cancelTimer(); return; }
                 // Flushing and the remote ACK have separate outcomes. Only the active
                 // transfer owns its ACK timer; serialization copies the payload bytes.
-                channel.writeAndFlush(chainLink.serialize().toComBuff()).addListener(write -> {
-                    if (write.isSuccess()) promise.tryComplete();
+                var frame = chainLink.serialize().toComBuff();
+                int frameBytes = frame.readableBytes();
+                channel.writeAndFlush(frame).addListener(write -> {
+                    if (write.isSuccess()) {
+                        transfer.observation.written(frameBytes);
+                        promise.tryComplete();
+                    }
                     else transfer.fail(write.cause());
                 });
             } catch (Exception error) { transfer.fail(error); }
