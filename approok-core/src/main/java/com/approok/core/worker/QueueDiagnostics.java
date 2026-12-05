@@ -90,16 +90,8 @@ public final class QueueDiagnostics {
 	private static CompletableFuture<Load> load(Context context, Cache<?> cache) {
 		var registry = context.caching();
 		if (registry.getCluster() == null || registry.isStoreNode(cache)) {
-			long waiting = 0;
-			long running = 0;
-			for (Object value : cache.store().values()) {
-				if (value instanceof AbstractQueueEntry entry) {
-					QueueEntryStatus status = entry.getStatus();
-					if (status == QueueEntryStatus.NEW) waiting++;
-					if (status == QueueEntryStatus.IN_PROCESS) running++;
-				}
-			}
-			return CompletableFuture.completedFuture(new Load(context.id(), waiting, running));
+			var load = QueueWorkerCache.localLoad(cache);
+			return CompletableFuture.completedFuture(new Load(context.id(), load.waiting(), load.running()));
 		}
 		String primary = cache.getPrimaryNodeId();
 		String target = registry.getStoreNodes(cache, false).stream()
