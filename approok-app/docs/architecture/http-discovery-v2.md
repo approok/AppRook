@@ -93,7 +93,8 @@ If `members` is not returned immediately, the joiner polls `joinStatus` until a 
 The discovery server:
 
 - Creates a **token** and enqueues it.
-- Activates only one token at a time (`activeJoinToken`), so joiners are serialized.
+- Activates one queued join at a time. The active timeout starts when the node can begin its TCP mesh. The default is 60 seconds and the coordinator can set `joinTimeoutMillis` in `httpDiscoveryServerConfig`.
+- Removes the token and provisional membership when the deadline expires, closes coordinator sockets associated with the attempt or waiting for its first mesh status, clears the node's consumer registrations and activates the next queued join.
 
 ### Step 3 — Joiner builds the comm mesh
 
@@ -103,7 +104,7 @@ The discovery server:
 - For each target node:
   - `HttpDiscoveryV2.createComSocket(target.comAddress)` opens a TCP connection.
   - A handshake message `TCP_CLUSTER_NODE_COM_SOCKET_CREATED` is sent.
-  - On success, the socket is added into `CommunicationSpi.commClients`.
+  - Peer sockets are registered after the handshake. The coordinator registers its socket after the first mesh status with the current join token.
 
 On each link attempt the joiner sends progress to discovery via a TCP message:
 
@@ -116,7 +117,7 @@ When discovery receives `done=true` in `processMeshStatus(...)`:
 
 - It updates the given token status to `status=done`.
 - It attaches a join result list: `result = generateJoinRequest()`.
-- It calls `completeActiveJoin(...)` and activates the next queued token.
+- It cancels the active timeout and activates the next queued join.
 
 **Important:** On mesh completion, discovery also broadcasts the joining node to existing nodes (see next section).
 

@@ -1,0 +1,78 @@
+{
+  "change": "Bound active HTTP V2 Discovery joins and expire abandoned entries",
+  "owner": "AppRook maintainers",
+  "next": "Verify the Java 21 and 25, live SQL, and delivery checks on the pull request.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Time out unfinished mesh assembly, clear its coordinator records and promote the next queued join.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/socket/spi/CommunicationSpi.java",
+        "approok-web/src/main/java/com/approok/web/http/discoveryV2/HttpDiscoveryV2.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Loopback coverage stops an active joiner before its TCP handshake and checks queue progress, expiry, membership and EventBus registration cleanup. A second loopback test checks that expiry closes a channel waiting for its first mesh status and that a delayed handshake cannot replace the active retry socket.",
+      "files": [
+        "approok-app/src/test/java/com/approok/app/DiscoveryLifecycleIT.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The change ships in the existing Core and Web artifacts."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The HTTP V2 behavior description covers the expiry and queue progression.",
+      "files": [
+        "approok-app/docs/architecture/http-discovery-v2.md"
+      ]
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "Existing cluster startup steps apply."
+    },
+    "api": {
+      "state": "ready",
+      "note": "The optional JoinSocketTracker interface lets coordinators opt in to mesh-validated socket ownership.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/cluster/discovery/Discovery.java"
+      ]
+    },
+    "configs": {
+      "state": "ready",
+      "note": "The network settings reference documents the optional joinTimeoutMillis field and its default.",
+      "files": [
+        "docs/developer/configs/network.md"
+      ]
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "Existing examples use the default coordinator timeout."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "Existing startup profiles can omit the optional field."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The changes are delivered in the Java repository and its configuration reference."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The loopback test demonstrates queue recovery."
+    },
+    "notes": {
+      "state": "not-needed",
+      "note": "This record and the network configuration reference describe the patch behavior."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Existing profiles retain their configured Discovery endpoints and retry limits."
+    }
+  }
+}
