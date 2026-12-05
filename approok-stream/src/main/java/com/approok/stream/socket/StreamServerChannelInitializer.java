@@ -7,7 +7,6 @@ import com.approok.core.socket.AbstractServerChannelInitializer;
 import com.approok.core.socket.tcp.AbstractTCPServerConfig;
 import com.approok.stream.chain.ChainLink;
 
-import io.netty.handler.codec.bytes.ByteArrayDecoder;
 import io.netty.handler.codec.bytes.ByteArrayEncoder;
 import io.netty.handler.ssl.SslHandler;
 
@@ -70,7 +69,7 @@ public class StreamServerChannelInitializer
 		}
 
 		ch.pipeline().addLast("ByteArrayEncoder", new ByteArrayEncoder());
-		ch.pipeline().addLast("ByteArrayDecoder", new ByteArrayDecoder());
+		socket.installInboundFrames(getServer().getMaxFrameBytes());
 		ch.pipeline().addLast("StreamServerHandlerAdapter", new StreamServerHandlerAdapter(getServer(), ch));
 
 		if (!getServerConfig().isSsl() && getServer().getClientConnected() != null) {
