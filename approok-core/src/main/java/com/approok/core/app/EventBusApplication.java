@@ -12,7 +12,7 @@ import java.util.Map;
  * the desired runtime settings and wait for {@link #deploy} to complete before using
  * services from the context.
  */
-public class EventBusApplication extends WiApplication {
+public class EventBusApplication extends AppRookApplication {
 
 	private static final long serialVersionUID = 1L;
 

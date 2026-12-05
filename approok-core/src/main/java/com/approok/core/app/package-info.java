@@ -3,12 +3,13 @@
  * an application. Register consumers and start application work from the successful
  * deployment callback.
  * {@snippet :
+ * import com.approok.core.app.AppRookApplication;
  * import com.approok.core.app.EventBusApplication;
  * import com.approok.core.app.AppRookConfig;
  *
  * static void deploy(String name, AppRookConfig settings) {
- *     var application = new EventBusApplication(name, settings);
- *     application.<EventBusApplication>deploy(result -> {
+ *     AppRookApplication application = new EventBusApplication(name, settings);
+ *     application.<AppRookApplication>deploy(result -> {
  *         if (result.succeeded()) {
  *             result.result().logger().info("Application ready");
  *         } else {

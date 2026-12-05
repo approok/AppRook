@@ -1,0 +1,82 @@
+{
+  "change": "Introduce AppRookApplication as the base type for EventBus applications",
+  "owner": "AppRook maintainers",
+  "next": "Verify the new base type with an external consumer and confirm compatibility with the published 0.1.0 Core artifact.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Introduce AppRookApplication and make it the base type of EventBusApplication.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/app/AppRookApplication.java",
+        "approok-core/src/main/java/com/approok/core/app/EventBusApplication.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "The standalone lifecycle test deploys and shuts down an application through the new type.",
+      "files": [
+        "approok-core/src/test/java/com/approok/core/app/StandaloneApplicationShutdownTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "Core publishes the new type in its existing Maven artifact."
+    },
+    "guide": {
+      "state": "not-needed",
+      "note": "The 0.1.0 installation guide covers the published Central artifact."
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "Application startup keeps its existing configuration and deployment steps."
+    },
+    "api": {
+      "state": "ready",
+      "note": "The API guide shows common typing and how to migrate a custom subclass.",
+      "files": [
+        "docs/developer/api/application-base.md",
+        "approok-core/src/main/java/com/approok/core/app/AppRookApplication.java"
+      ]
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "Both existing configuration constructors remain supported on EventBusApplication."
+    },
+    "example": {
+      "state": "ready",
+      "note": "The Core application package shows how to deploy using the new base type.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/app/package-info.java"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The new application type accepts the existing runtime settings."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The change first ships from the Java repository."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "Demo entry points continue to use their concrete application types."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "The application base guide records the new type and its availability in source builds.",
+      "files": [
+        "docs/developer/api/application-base.md"
+      ]
+    },
+    "migration": {
+      "state": "ready",
+      "note": "The guide covers new variable types, custom subclasses and existing deployment overrides.",
+      "files": [
+        "docs/developer/api/application-base.md"
+      ]
+    }
+  }
+}

@@ -39,6 +39,7 @@ import java.util.concurrent.CompletableFuture;
  * starts the configured services and reports the result through its callback.
  * Application subclasses supply node metadata for use during discovery.
  * @author Muharrem Ugurelli
+ * @see AppRookApplication
  */
 public abstract class WiApplication extends Context {
 
