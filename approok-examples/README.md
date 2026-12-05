@@ -25,6 +25,7 @@ Use JDK 21 or 25 and Maven. Each row links to an English guide with its run comm
 | [RabbitMQ](#send-an-invoice-job-through-rabbitmq) | `rabbitmq.RabbitMqInvoiceExample` | EventBus submission returns a publisher confirm and a later processing notice. Requires a broker. |
 | [RabbitMQ redelivery and DLQ](#recover-an-unacknowledged-rabbitmq-invoice-and-inspect-the-dlq) | `rabbitmq.RabbitMqRedeliveryExample` | A connection closes before ACK, the same invoice is redelivered without a second write, and an invalid invoice is dead-lettered. |
 | [MQTT](#publish-a-sensor-reading-through-the-embedded-mqtt-broker) | `mqtt.MqttBrokerExample` | Separate clients publish and receive a JSON reading through a local MQTT 3.1.1 broker. |
+| [MQTT 5 persistent session](#receive-an-offline-qos-1-message-with-mqtt-5) | `mqtt.MqttPersistentSessionExample` | An external broker queues a QoS 1 message while the subscriber is offline and delivers it after reconnect. |
 | [SMTP delivery](#send-and-verify-a-message-over-local-smtp) | `mail.SmtpDeliveryExample` | AppRook sends a UTF-8 email to a local SMTP receiver and verifies its subject, body and message ID. |
 | [Local filesystem](#write-and-read-a-file-through-the-local-filesystem-provider) | `provider.LocalFileSystemExample` | A provider write and read preserve the original UTF-8 bytes. |
 | [Redis and Valkey](#claim-an-expiring-key-in-redis-or-valkey) | `provider.RedisValkeyExample` | The first conditional write preserves its value until the original TTL expires. Requires a local server. |
@@ -809,3 +810,25 @@ The [bundled settings](src/main/resources/examples/mqtt/loopback-sensor.json) bi
 The local broker uses MQTT 3.1.1, a clean session, exact-topic subscriptions and QoS 0. The QoS 0 receipt records the client send outcome. The separate subscriber is the evidence of delivery. Look for `MQTT subscriber verified plant/sensor-07/temperature` followed by the JSON reading.
 
 Copy the settings and pass `-c --f <path>` to try another matching publisher topic and subscriber filter. See the [MQTT client guide](../approok-mqtt/README.md) for MQTT 5, TLS and QoS 1 with an external broker.
+
+## Receive an offline QoS 1 message with MQTT 5
+
+Start an MQTT 5 broker on loopback with anonymous access for this local example. With [Mosquitto](https://mosquitto.org/download/), run this in a separate terminal.
+
+```powershell
+mosquitto -p 1883
+```
+
+From the repository root, build with JDK 21 or 25 and set `$exampleCp` as shown in [Run from the command line](#run-from-the-command-line).
+
+```powershell
+java -cp $exampleCp com.approok.examples.mqtt.MqttPersistentSessionExample
+```
+
+1. The subscriber connects with `cleanStart=true` and `sessionExpirySeconds=60`. It waits for SUBACK on a unique QoS 1 topic, then calls `closeAsync()` to disconnect while preserving the broker subscription.
+2. A separate connected publisher sends one QoS 1 message with `retain=false` while the subscriber is offline. The launcher waits for the broker's MQTT 5 PUBACK before it starts the replacement subscriber.
+3. The replacement registers its handler before connecting with the original client ID, `cleanStart=false` and the same expiry. The launcher checks that the queued delivery has QoS 1, the same topic, and the original payload bytes. It unsubscribes after verification and closes the client.
+
+Look for `MQTT 5 persistent session verified: the offline QoS 1 message arrived after reconnect.` The broker stays running throughout the exercise. The [bundled settings](src/main/resources/examples/mqtt/persistent-session.json) use `127.0.0.1:1883`. To use a different port, copy the JSON, set `port`, and pass `-c --f <path>`.
+
+The shaded HiveMQ transport may print a `sun.misc.Unsafe` deprecation warning on JDK 25. A successful run prints the verification message and exits with status 0.
