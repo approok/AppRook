@@ -1,0 +1,48 @@
+{
+  "change": "Honor the response timeout for local EventBus requests",
+  "owner": "AppRook maintainers",
+  "next": "Verify the Java and delivery checks on the pull request head and assign the fix to a release.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Both local request routes complete once with a timeout if the first reply misses the deadline. Application shutdown cancels pending local reply timers.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/eventbus/EventBus.java",
+        "approok-core/src/main/java/com/approok/core/app/WiApplication.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Tests cover both local routes, late replies, a busy context event loop, timely success and rejection, trace context, non-terminal replies and shutdown.",
+      "files": [
+        "approok-core/src/test/java/com/approok/core/eventbus/EventBusLocalRequestTest.java",
+        "approok-core/src/test/java/com/approok/core/eventbus/EventBusMessageStateTest.java"
+      ]
+    },
+    "catalog": {"state": "not-needed", "note": "The fix ships in the existing Core artifact."},
+    "guide": {"state": "not-needed", "note": "The EventBus API documents when the local response timeout applies."},
+    "how-to": {"state": "not-needed", "note": "Applications set the existing EventBus response timeout."},
+    "api": {
+      "state": "ready",
+      "note": "Javadoc describes local timeout delivery and late reply handling.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/eventbus/EventBus.java",
+        "approok-core/src/main/java/com/approok/core/eventbus/EventBusConfig.java"
+      ]
+    },
+    "configs": {"state": "not-needed", "note": "The existing timeout setting applies to the first local reply."},
+    "example": {"state": "not-needed", "note": "The regression exercises requests through the ordinary EventBus API."},
+    "json": {"state": "not-needed", "note": "The existing timeout field and its millisecond units apply."},
+    "site": {"state": "not-needed", "note": "The updated API documentation ships with Core."},
+    "demo": {"state": "not-needed", "note": "The regression demonstrates a consumer replying after the caller times out."},
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Include the local request timeout fix in the notes when a release is assigned."
+    },
+    "migration": {"state": "not-needed", "note": "Existing request calls, configuration, and cluster wire formats remain valid."}
+  }
+}

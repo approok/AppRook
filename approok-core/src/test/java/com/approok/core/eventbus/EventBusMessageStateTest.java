@@ -1,11 +1,13 @@
 package com.approok.core.eventbus;
 
 import com.approok.core.Context;
+import com.approok.core.app.AppRookConfig;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.message.InteracMessageException;
 import com.approok.core.type.AsyncMessageStatus;
 import com.approok.core.type.TcpMessageCode;
 import org.junit.jupiter.api.Test;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -19,29 +21,39 @@ class EventBusMessageStateTest {
     }
 
     @Test void localRequestRemainsPendingUntilConsumerRepliesSuccessfully() {
-        EventBus bus = new EventBus((Context) null, new EventBusConfig()) {{ initialized = true; }};
-        AtomicReference<EventBusMessage> received = new AtomicReference<>();
-        bus.getLocalConsumers().put(com.approok.core.eventbus.Consumer.create("consumer", "test", "local"), received::set);
-        EventBusMessage request = new EventBusMessage("request").setTopic("test");
-        AtomicInteger replies = new AtomicInteger();
-        bus.request(request, false, true, response -> {
-            assertTrue(response.succeeded());
-            assertFalse(response.failed());
-            assertFalse(response.isFailed());
-            assertNull(response.cause());
-            assertEquals("response", response.getPayload().toString());
-            assertEquals(request.getId(), response.getId());
-            replies.incrementAndGet();
-        });
-        assertSame(request, received.get());
-        assertFalse(request.succeeded());
-        assertFalse(request.failed());
-        assertNull(request.cause());
-        assertEquals(0, replies.get());
-        received.get().replySuccess(Buffer.buffer("response"));
-        assertEquals(1, replies.get());
-        assertTrue(request.isTerminated());
-        assertThrows(InteracMessageException.class, () -> request.replyFail("late"));
+        var config = AppRookConfig.defaultConfig();
+        config.setContextThreadCount(1);
+        config.setWorkerThreadCount(1);
+        var context = new Context(config) {};
+        EventBus bus = new EventBus(context, new EventBusConfig()) {{ initialized = true; }};
+        try {
+            AtomicReference<EventBusMessage> received = new AtomicReference<>();
+            bus.getLocalConsumers().put(com.approok.core.eventbus.Consumer.create("consumer", "test", "local"), received::set);
+            EventBusMessage request = new EventBusMessage("request").setTopic("test");
+            AtomicInteger replies = new AtomicInteger();
+            bus.request(request, false, true, response -> {
+                assertTrue(response.succeeded());
+                assertFalse(response.failed());
+                assertFalse(response.isFailed());
+                assertNull(response.cause());
+                assertEquals("response", response.getPayload().toString());
+                assertEquals(request.getId(), response.getId());
+                replies.incrementAndGet();
+            });
+            assertSame(request, received.get());
+            assertFalse(request.succeeded());
+            assertFalse(request.failed());
+            assertNull(request.cause());
+            assertEquals(0, replies.get());
+            received.get().replySuccess(Buffer.buffer("response"));
+            assertEquals(1, replies.get());
+            assertTrue(request.isTerminated());
+            assertThrows(InteracMessageException.class, () -> request.replyFail("late"));
+        } finally {
+            bus.close();
+            context.getContextEventLoopGroup().shutdownGracefully(0, 1, TimeUnit.SECONDS).syncUninterruptibly();
+            context.getWorkerEventLoopGroup().shutdownGracefully(0, 1, TimeUnit.SECONDS).syncUninterruptibly();
+        }
     }
 
     @Test void everyLocalFailureReplyOverloadPublishesFailureBeforeCallback() {

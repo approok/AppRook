@@ -9,7 +9,9 @@ import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.approok.cache.CacheDiagnostics;
 import com.approok.cache.InfrastructureHistorySampler;
@@ -35,6 +37,7 @@ import com.approok.core.message.AbstractInteractMessage;
 import com.approok.core.message.TCPMessage;
 import com.approok.core.socket.http.HttpServerDiagnostics;
 import com.approok.core.socket.spi.CommunicationSpi;
+import com.approok.core.socket.spi.CommTimeoutException;
 import com.approok.core.socket.tcp.TCPServerDiagnostics;
 import com.approok.core.socket.tcp.TCPMessageSocket;
 import com.approok.core.telemetry.InfrastructureHistoryConfig;
@@ -53,6 +56,7 @@ import com.approok.core.type.QueueCapacityMode;
 import com.approok.core.type.TcpMessageCode;
 import com.approok.core.utils.Nodes;
 import com.approok.core.worker.QueueDiagnostics;
+import io.netty.util.concurrent.ScheduledFuture;
 
 /**
  * Dispatches topic messages within one runtime and, for a clustered bus, between nodes.
@@ -98,6 +102,8 @@ public class EventBus extends ClusterMessaging {
 	protected Context context;
 
 	private final Map<String, QueueList<EventBusMessage>> queue;
+	private final Object localReplyLock = new Object();
+	private Map<LocalReply, ScheduledFuture<?>> pendingLocalReplies = new HashMap<>();
 
 	/**
 	 * Creates a cluster-backed bus using the cluster's context. Initialize it before dispatch.
@@ -142,7 +148,7 @@ public class EventBus extends ClusterMessaging {
 			registerSystemConsumers();
 			initialized = true;
 		} catch (RuntimeException | Error failure) {
-			closeResourceHistory();
+			close();
 			throw failure;
 		}
 	}
@@ -161,6 +167,22 @@ public class EventBus extends ClusterMessaging {
 		if (resourceSampler != null) resourceSampler.close();
 		if (gcHistory != null) gcHistory.close();
 		if (infrastructureHistory != null) infrastructureHistory.close();
+	}
+
+	/** Releases this bus's pending local reply timers and history sources during application shutdown. */
+	public synchronized void close() {
+		Map<LocalReply, ScheduledFuture<?>> pending;
+		synchronized (localReplyLock) {
+			pending = pendingLocalReplies;
+			pendingLocalReplies = null;
+		}
+		if (pending != null) {
+			pending.forEach((reply, timer) -> {
+				reply.discard();
+				timer.cancel(false);
+			});
+		}
+		closeResourceHistory();
 	}
 
 	/** Transport adapter for inbound bus messages and remote consumer registration events. */
@@ -843,8 +865,11 @@ public class EventBus extends ClusterMessaging {
 	}
 
 	/**
-	 * Sends to one consumer. A local dispatch and reply may run inline. If remote transport
-	 * fails, the callback receives a failed message. Invoke the request after initialization.
+	 * Sends to one consumer. A local dispatch and reply may run inline. While the bus is
+	 * running, the first local reply is subject to the configured timeout. Expiry reports
+	 * a failed message on the owning context's event loop. The requester ignores replies
+	 * attempted after expiry. If remote transport fails, the callback receives a failed message.
+	 * Invoke the request after initialization.
 	 * Supply a response handler for lookup failures and queued results.
 	 *
 	 * @param eventBusMessage request with destination topic set
@@ -869,9 +894,7 @@ public class EventBus extends ClusterMessaging {
 		var localConsumer = localConsumers.findByTopic(eventBusMessage.getTopic());
 
 		if (preferLocalConsumer && localConsumer != null) {
-			eventBusMessage.setLocal(true);
-			eventBusMessage.localHandler = responseHandler;
-			dispatch(localConsumer, eventBusMessage);
+			dispatchLocalRequest(localConsumer, eventBusMessage, responseHandler);
 		} else {
 			findTargetNode(eventBusMessage.getTopic(), hndlrFind -> {
 				ClusterNode targetNode = hndlrFind;
@@ -880,9 +903,7 @@ public class EventBus extends ClusterMessaging {
 					if (targetNode.id().equals(getContext().getId())) {
 						var registration = localConsumers.findByTopic(eventBusMessage.getTopic());
 						if (registration != null) {
-							eventBusMessage.setLocal(true);
-							eventBusMessage.localHandler = responseHandler;
-							dispatch(registration, eventBusMessage);
+							dispatchLocalRequest(registration, eventBusMessage, responseHandler);
 						} else if (responseHandler != null) {
 							responseHandler.handle(new EventBusMessage(new IllegalStateException("No local consumer"))
 									.setTopic(eventBusMessage.getTopic()));
@@ -940,6 +961,86 @@ public class EventBus extends ClusterMessaging {
 					}
 				}
 			});
+		}
+	}
+
+	private void dispatchLocalRequest(Map.Entry<Consumer, Handler<EventBusMessage>> registration,
+			EventBusMessage message, Handler<EventBusMessage> responseHandler) {
+		LocalReply reply = responseHandler == null ? null : startLocalReply(message.getTopic(), responseHandler);
+		message.setLocal(true);
+		// Local inspection can still reply after application stop, without creating new timers.
+		message.localHandler = reply == null ? responseHandler : reply;
+		try {
+			dispatch(registration, message);
+		} catch (RuntimeException | Error failure) {
+			if (reply != null && cancelLocalReply(reply)) reply.discard();
+			throw failure;
+		}
+	}
+
+	private LocalReply startLocalReply(String topic, Handler<EventBusMessage> responseHandler) {
+		synchronized (localReplyLock) {
+			if (pendingLocalReplies == null) return null;
+			int timeout = getConfig().getTimeout();
+			var reply = new LocalReply(this, responseHandler, timeout);
+			var timer = getContext().getContextEventLoopGroup().schedule(
+					() -> reply.expire(topic, timeout), timeout, TimeUnit.MILLISECONDS);
+			pendingLocalReplies.put(reply, timer);
+			return reply;
+		}
+	}
+
+	private boolean cancelLocalReply(LocalReply reply) {
+		ScheduledFuture<?> timer;
+		synchronized (localReplyLock) {
+			timer = pendingLocalReplies == null ? null : pendingLocalReplies.remove(reply);
+		}
+		if (timer == null) return false;
+		timer.cancel(false);
+		return true;
+	}
+
+	private record LocalReplyState(EventBus timerOwner, Handler<EventBusMessage> handler) {}
+
+	private static final class LocalReply implements Handler<EventBusMessage> {
+		private final AtomicReference<LocalReplyState> state;
+		private final long deadlineNanos;
+
+		LocalReply(EventBus owner, Handler<EventBusMessage> handler, int timeout) {
+			state = new AtomicReference<>(new LocalReplyState(owner, handler));
+			deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(0, timeout));
+		}
+
+		@Override
+		public void handle(EventBusMessage reply) {
+			boolean terminal = reply.isTerminated();
+			boolean afterDeadline = System.nanoTime() - deadlineNanos >= 0;
+			var previous = state.getAndUpdate(current -> {
+				if (!canAccept(current, afterDeadline)) return current;
+				if (terminal) return null;
+				// An explicit non-terminal reply leaves the existing inline reply stream open.
+				return current.timerOwner() == null ? current : new LocalReplyState(null, current.handler());
+			});
+			if (!canAccept(previous, afterDeadline)) return;
+			if (previous.timerOwner() != null && !previous.timerOwner().cancelLocalReply(this)) return;
+			previous.handler().handle(reply);
+		}
+
+		private static boolean canAccept(LocalReplyState current, boolean afterDeadline) {
+			// The owning event loop may not yet have been able to run the scheduled expiry.
+			return current != null && (current.timerOwner() == null || !afterDeadline);
+		}
+
+		void expire(String topic, int timeout) {
+			var waiting = state.get();
+			if (waiting == null || waiting.timerOwner() == null || !state.compareAndSet(waiting, null)) return;
+			if (waiting.timerOwner().cancelLocalReply(this)) {
+				waiting.handler().handle(new EventBusMessage(new CommTimeoutException(timeout)).setTopic(topic));
+			}
+		}
+
+		void discard() {
+			state.set(null);
 		}
 	}
 
