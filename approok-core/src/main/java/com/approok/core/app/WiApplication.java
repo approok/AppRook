@@ -165,7 +165,7 @@ public abstract class WiApplication extends Context {
 	private <T> void startApplication(boolean clustered, WiTelemetryConfig telemetry, Handler<AsyncResult<T>> handler) {
 		try {
 
-			drawConsoleWiLabs();
+			printStartupBanner();
 
 			if (clustered) {
 				SslConfig sslConfiguration = clusterConfig.getSslConfiguration();
@@ -247,7 +247,7 @@ public abstract class WiApplication extends Context {
 
 	}
 
-	private void drawConsoleWiLabs() {
+	private void printStartupBanner() {
 
 		String clusterName = getClusterConfig() == null ? null : getClusterConfig().getClusterName();
 		StartupBanner.print(StartupBanner.Info.of(clusterName, name(),id(), Context.APPROOK_VERSION));
