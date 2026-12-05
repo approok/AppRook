@@ -1,7 +1,9 @@
 package com.approok.web.http.discoveryV2;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.approok.core.cluster.discovery.Discovery;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
@@ -10,10 +12,13 @@ import org.junit.jupiter.api.Test;
 class HttpDiscoveryPackageMigrationTest {
     @Test
     void retainsTheLegacyHttpDiscoveryNameInConfiguration() throws Exception {
-        var config = new DiscoveryConfig().setDiscoveryServerAddress("http://127.0.0.1:8080/");
+        String address = "https://127.0.0.1:8080/discovery";
+        var config = new DiscoveryConfig().setDiscoveryServerAddress(address);
         var discovery = Discovery.create("com.wilabs.web.http.discoveryV2.HttpDiscoveryV2", null, config);
 
-        assertInstanceOf(HttpDiscoveryV2.class, discovery);
-        assertSame(config, discovery.getConfig());
+        var http = assertInstanceOf(HttpDiscoveryV2.class, discovery);
+        assertSame(config, http.getConfig());
+        assertEquals(address, http.getHttpDiscoveryClient().getDiscoveryURL().toExternalForm());
+        assertTrue(http.getHttpDiscoveryClient().getHttpClientConfig().isSsl());
     }
 }

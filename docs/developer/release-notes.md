@@ -15,3 +15,8 @@ Version 0.1.0 removes the legacy demo user repositories and the launchers that d
 Add `com.approok.provider:provider-bigquery:0.1.0` alongside `com.approok.provider:provider:0.1.0`, or use `com.approok:approok-all:0.1.0`. The bundled Google JDBC driver loads in isolation from application libraries. [BigQuery setup and query](../../providers/provider-bigquery/README.md)
 
 Nine local provider tests passed. They cover queries against a loopback Jobs API fixture, configuration errors and driver loading. Live Google Cloud queries and Storage Read still need verification. Separate consumer checks resolved Core, the DuckDB adapter and `approok-all` from Maven Central using an initially empty Maven cache.
+
+
+## Source builds after 0.1.0
+
+AppRook source builds now target Java 21 and run on Java 21 and 25. The existing Maven Central 0.1.0 artifacts require Java 25. [Build from source](../../README.md#quickstart)

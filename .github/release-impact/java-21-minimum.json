@@ -1,0 +1,98 @@
+{
+  "change": "Support Java 21 in AppRook source builds and runtime packages",
+  "owner": "AppRook maintainers",
+  "next": "Verify the packaged runtime and live PostgreSQL and MySQL jobs on Java 21 and 25.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Compile for Java 21, preserve HTTP response limits, and initialize discovery and the admin terminal check on both JDKs.",
+      "files": [
+        "approok-core/pom.xml",
+        "approok-core/src/main/java/com/approok/core/utils/HttpResponseBodyLimits.java",
+        "approok-web/src/main/java/com/approok/web/http/discoveryV2/HttpDiscoveryV2.java",
+        "approok-management/src/main/java/com/approok/management/ManagementAdminSetup.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Run the reactor and both live SQL providers on Java 21 and 25. Cover bounded loopback responses, discovery startup, terminal redirection, and shutdown contention. Drain child broker output through a pipe so crash recovery can finish fixture cleanup on Windows.",
+      "files": [
+        ".github/workflows/java-ci.yml",
+        ".github/workflows/live-sql-providers.yml",
+        "approok-core/src/test/java/com/approok/core/utils/HttpResponseBodyLimitsTest.java",
+        "approok-core/src/test/java/com/approok/core/app/StandaloneApplicationShutdownTest.java",
+        "approok-web/src/test/java/com/approok/web/http/discoveryV2/HttpDiscoveryPackageMigrationTest.java",
+        "approok-management/src/test/java/com/approok/management/ManagementAdminSetupTerminalTest.java",
+        "approok-mqtt-broker/src/test/java/com/approok/mqtt/broker/MqttBrokerCrashRecoveryTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The existing Maven coordinates identify the same modules."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "Document the source build minimum and the JDK requirement for the already published Maven Central packages.",
+      "files": [
+        "README.md",
+        "CONTRIBUTING.md",
+        "docs/developer/user-guide/first-application.md",
+        "docs/developer/user-guide/start-a-maven-project.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "Align the build instructions used in the developer tutorials.",
+      "files": [
+        "docs/developer/how-to/configure-an-application.md",
+        "docs/developer/how-to/request-a-quote.md"
+      ]
+    },
+    "api": {
+      "state": "ready",
+      "note": "Document the bounded body handler and the discovery constructor for subclasses that initialize their own delegates.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/utils/HttpResponseBodyLimits.java",
+        "approok-core/src/main/java/com/approok/core/cluster/discovery/AbstractDiscovery.java"
+      ]
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "Both JDKs use the existing configuration schema."
+    },
+    "example": {
+      "state": "ready",
+      "note": "Use the normal Hello World launcher as a runtime smoke test on each JDK.",
+      "files": [
+        ".github/workflows/java-ci.yml",
+        "approok-examples/README.md"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The Java baseline adds no configuration or wire fields."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The change documents the source build in this repository. A site release can accompany a published artifact."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The existing Hello World and discovery examples exercise the runtime entry points."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "Record Java 21 support for source builds and the JDK requirement for published 0.1.0 artifacts.",
+      "files": [
+        "docs/developer/release-notes.md"
+      ]
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Java 25 continues to build and run AppRook. The source build adds Java 21 support."
+    }
+  }
+}

@@ -30,6 +30,6 @@ The project README lists the build requirements and shows how to try the current
 
 ## Run the example
 
-Use JDK 25 and Maven to build the examples from the AppRook 0.1.0 source tree. [Build the examples and set the classpath](../user-guide/first-application.md#build-and-run)
+Use JDK 21 or 25 and Maven to build the examples from this source tree. [Build the examples and set the classpath](../user-guide/first-application.md#build-and-run)
 
 Start with the local stock query. It prints `Items with fewer than five in stock = [pencils=3]`. Then try the distributed version, which starts three nodes in one JVM. Look for `Cache client queried pencils=3 and holds 0 local entries`. The reader got its answer from the node that owns the stock. [Run the local example](../../../approok-examples/README.md#query-and-update-a-local-cache) · [Run the distributed example](../../../approok-examples/README.md#query-a-distributed-cache) · [DistributedCacheExample.java](../../../approok-examples/src/main/java/com/approok/examples/cache/DistributedCacheExample.java)

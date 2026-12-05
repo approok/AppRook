@@ -2,7 +2,7 @@
 
 Add `com.approok.provider:provider-elasticsearch` alongside
 `com.approok.provider:provider` at the same version. The opt-in adapter uses
-AppRook's existing Jackson dependency and the Java 25 HTTP client.
+AppRook's existing Jackson dependency and the Java HTTP client.
 
 ```java
 var settings = new LogSearchConnectionOptions(

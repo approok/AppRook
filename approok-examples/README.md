@@ -1,6 +1,6 @@
 # AppRook Examples
 
-Use JDK 25 and Maven. Each row links to an English guide with its run command, prerequisites and expected result. Launchers under `com.approok.examples` use the classpath in [Run from the command line](#run-from-the-command-line). The guides identify launchers that stay open or use an external service.
+Use JDK 21 or 25 and Maven. Each row links to an English guide with its run command, prerequisites and expected result. Launchers under `com.approok.examples` use the classpath in [Run from the command line](#run-from-the-command-line). The guides identify launchers that stay open or use an external service.
 
 | Lesson | Main class suffix | What to observe |
 | --- | --- | --- |
@@ -293,7 +293,7 @@ Copy the [bundled settings](src/main/resources/examples/log/logging.json), edit 
 
 ## Send AppRook and Netty logs to one SLF4J backend
 
-Use JDK 25 from the repository root. Copy runtime dependencies to a fresh directory so the classpath contains the selected SLF4J 2 API and Log4j 2 binding together.
+Use JDK 21 or 25 from the repository root. Copy runtime dependencies to a fresh directory so the classpath contains the selected SLF4J 2 API and Log4j 2 binding together.
 
 ```powershell
 $slf4jDeps = Join-Path (Get-Location) 'approok-examples/target/slf4j-dependency'
@@ -427,7 +427,7 @@ The [invoice observability profile](src/main/resources/examples/observability/in
 
 ### Run the regression test in one command
 
-Use PowerShell 7.2+, JDK 25, Maven, a local Collector binary with the Zipkin exporter, Loki, Prometheus, and a Zipkin server JAR. Put `otelcol`, `loki`, and `prometheus` on PATH or pass `-CollectorPath`, `-LokiPath`, and `-PrometheusPath` with the executable paths.
+Use PowerShell 7.2+, JDK 21 or 25, Maven, a local Collector binary with the Zipkin exporter, Loki, Prometheus, and a Zipkin server JAR. Put `otelcol`, `loki`, and `prometheus` on PATH or pass `-CollectorPath`, `-LokiPath`, and `-PrometheusPath` with the executable paths.
 
 ```powershell
 pwsh -NoProfile -File ./approok-examples/scripts/test-invoice-observability.ps1 -ZipkinJar 'C:/tools/zipkin.jar'

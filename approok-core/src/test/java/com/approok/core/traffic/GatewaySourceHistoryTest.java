@@ -23,6 +23,8 @@ import com.approok.core.telemetry.TelemetryConfig;
 import com.approok.core.traffic.GatewaySourceHistory.Grain;
 import com.approok.core.traffic.GatewaySourceHistory.Period;
 
+import io.netty.util.NetUtil;
+
 class GatewaySourceHistoryTest {
 	@Test
 	void mergesTheSamePeerAcrossDaysAndGatewaysInOneKeyEpoch() throws Exception {
@@ -95,7 +97,7 @@ class GatewaySourceHistoryTest {
 	@Test
 	void connectionFingerprintIsRecomputedWhenTheCalendarKeyChanges() {
 		var settings = config("{\"monthlyEnabled\":true}").gatewayUniqueIp();
-		var address = InetAddress.ofLiteral("192.0.2.19");
+		var address = NetUtil.createInetAddressFromIpAddressString("192.0.2.19");
 		var reused = new GatewaySourceHistory.Peer(address);
 		var march = new GatewaySourceHistory(settings, Clock.fixed(Instant.parse("2026-03-31T23:59:59Z"), ZoneOffset.UTC),
 				"test", "a", new byte[32]);
