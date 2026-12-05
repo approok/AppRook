@@ -1,0 +1,88 @@
+{
+  "change": "Authenticate Core cluster TCP peers and restrict inbound envelopes",
+  "owner": "AppRook maintainers",
+  "next": "Verify the cluster transport checks and stage mutual TLS on all cluster members before enabling the new policy.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "0.2.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Mutual TLS validates cluster peers before message processing. Cluster TCP checks the envelope type, and authenticated connections allow only approved serialized field types.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/socket/spi/CommunicationSpi.java",
+        "approok-core/src/main/java/com/approok/core/socket/tcp/ClusterMessageDecoder.java",
+        "approok-web/src/main/java/com/approok/web/http/discoveryV2/HttpDiscoveryV2.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Tests cover verified peer certificates, connections without client certificates, built-in envelopes, and application type configuration.",
+      "files": [
+        "approok-core/src/test/java/com/approok/core/socket/tcp/ClusterTcpPeerAuthenticationTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "Cluster TCP belongs to the existing Core artifact."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The security policy documents the deployment prerequisites, covered listener, and compatibility behavior.",
+      "files": [
+        "SECURITY.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "The existing security policy includes a Java configuration example and rollout steps.",
+      "files": [
+        "SECURITY.md"
+      ]
+    },
+    "api": {
+      "state": "ready",
+      "note": "The communication configuration exposes peer authentication and additional serialized types.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/socket/spi/CommunicationSpiConfig.java"
+      ]
+    },
+    "configs": {
+      "state": "ready",
+      "note": "Each cluster can opt in to peer authentication with explicit key and trust stores.",
+      "files": [
+        "SECURITY.md"
+      ]
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "The security policy includes the settings required to configure the existing cluster examples."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The documented configuration uses Java setters and existing key-store objects."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The existing Core artifact and module listing cover the change."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The loopback integration test exercises the mutual TLS setup using temporary certificate material."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "Cluster operators can require mutual TLS and restrict the accepted serialized types.",
+      "files": [
+        "SECURITY.md"
+      ]
+    },
+    "migration": {
+      "state": "ready",
+      "note": "Upgrade members using their existing settings, then configure matching authenticated settings in a coordinated restart.",
+      "files": [
+        "SECURITY.md"
+      ]
+    }
+  }
+}

@@ -37,7 +37,6 @@ import com.approok.core.utils.UtilNetwork;
 import com.approok.core.utils.WiUUID;
 import com.approok.core.socket.SocketAddress;
 import com.approok.core.socket.tcp.NetworkClientConfig;
-import com.approok.core.socket.tcp.TCPClient;
 import com.approok.core.socket.tcp.TCPMessageSocket;
 import com.approok.web.config.HttpClientConfig;
 import com.approok.web.config.HttpDiscoveryServerConfig;
@@ -661,10 +660,8 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 		var completion = Promise.<TCPMessageSocket>promise();
 		completion.onComplete(handler);
 		try {
-			var settings = new NetworkClientConfig(getConfig().getClientConfig());
-			settings.setReconnectAttempts(0);
-			TCPClient client = discoveryTcpClient(comAddress, settings);
-			client.connect().onComplete(connected -> {
+			var settings = communicationClientSettings();
+			discoveryTcpClient(comAddress, settings).connect().onComplete(connected -> {
 				if (connected.failed()) {
 					completion.tryFail(connected.cause());
 					return;

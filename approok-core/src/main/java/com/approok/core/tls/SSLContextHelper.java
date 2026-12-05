@@ -54,9 +54,20 @@ public class SSLContextHelper {
 	 * @return a Netty server TLS context, or null after logging a construction failure
 	 */
 	public SslContext forServer() {
+		return forServer(false);
+	}
+
+	/**
+	 * Builds a server TLS context. Cluster peer authentication uses the explicit trust store.
+	 *
+	 * @param requirePeerAuthentication whether to use the explicit store and fail on setup errors
+	 * @return the server TLS context
+	 */
+	public SslContext forServer(boolean requirePeerAuthentication) {
 		try {
+			KeyStoreConfig trust = requirePeerAuthentication ? mSslNetworkConfig.getTrustStoreConfig() : mKeyStoreConfig;
 			SslContextBuilder builder = SslContextBuilder.forServer(mKeyStoreConfig.helper().getKeyManagerFactory())
-					.trustManager(mKeyStoreConfig.helper().getTrustManagerFactory())
+					.trustManager(trust.helper().getTrustManagerFactory())
 					.protocols(mSslNetworkConfig.getEnabledSecureTransportProtocols())
 					.keyStoreType(mKeyStoreConfig.getType())
 					.clientAuth(((AbstractTCPServerConfig) mSslNetworkConfig).getClientAuth())
@@ -64,6 +75,7 @@ public class SSLContextHelper {
 			initBuilder(builder,null,-1);
 			return builder.build();
 		} catch (Exception e) {
+			if (requirePeerAuthentication) throw new IllegalStateException("Cannot initialize cluster server TLS context", e);
 			e.printStackTrace();
 			return null;
 		}
