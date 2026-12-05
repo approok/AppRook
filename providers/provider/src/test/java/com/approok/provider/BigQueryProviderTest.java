@@ -215,12 +215,15 @@ class BigQueryProviderTest {
     }
 
     @Test
-    void driverLoadCanRetryAfterTheTemporaryDirectoryIsRestored(@TempDir Path files) throws Exception {
-        Path driverTemp = files.resolve("driver-temp");
+    void driverLoadCanRetryAfterTheConfiguredJarPathIsRestored(@TempDir Path files) throws Exception {
         Path output = files.resolve("driver-recovery.log");
+        String configuredJar = System.getProperty("approok.bigquery.jdbc.jar");
         Path java = Path.of(System.getProperty("java.home"), "bin", "java");
-        Process probe = new ProcessBuilder(java.toString(), "-Djava.io.tmpdir=" + driverTemp,
-                "-cp", System.getProperty("java.class.path"), DriverLoadRecoveryProbe.class.getName())
+        Path args = files.resolve("java.args");
+        Files.writeString(args, "-cp\n" + quotedJavaArg(System.getProperty("java.class.path")) + "\n"
+                + quotedJavaArg("-Dapprook.bigquery.jdbc.jar=" + files.resolve("missing.jar")) + "\n"
+                + DriverLoadRecoveryProbe.class.getName() + "\n" + quotedJavaArg(configuredJar) + "\n");
+        Process probe = new ProcessBuilder(java.toString(), "@" + args)
                 .redirectErrorStream(true).redirectOutput(output.toFile()).start();
         try {
             assertTrue(probe.waitFor(25, TimeUnit.SECONDS), "Driver recovery probe timed out");
@@ -228,12 +231,13 @@ class BigQueryProviderTest {
         } finally {
             if (probe.isAlive()) probe.destroyForcibly().waitFor();
         }
-        try (var temporaryFiles = Files.list(driverTemp)) {
-            assertFalse(temporaryFiles.anyMatch(path -> path.getFileName().toString().startsWith("approok-bigquery-jdbc-")));
-        }
+        assertTrue(Files.isRegularFile(Path.of(configuredJar)));
     }
 
-    /** Runs in a fresh JVM so the initial driver load sees the unavailable temporary directory. */
+    private static String quotedJavaArg(String argument) {
+        return Character.toString(34) + argument.replace((char) 92, '/') + Character.toString(34);
+    }
+
     public static final class DriverLoadRecoveryProbe {
         public static void main(String[] args) throws Exception {
             var options = BigQueryConnectionOptions.fromJson(new JsonObject().put("url", URL)
@@ -246,13 +250,13 @@ class BigQueryProviderTest {
                 assertTrue(EmbeddedDataSourceTest.<SQLProvider>await(builder::build).failed());
                 assertTrue(pool.getAvailableConnections().isEmpty());
             }
-            Files.createDirectory(Path.of(System.getProperty("java.io.tmpdir")));
+            System.setProperty("approok.bigquery.jdbc.jar", args[0]);
             try (var pool = new BigQueryConnectionPool(null, options, 1, true)) {
                 var builder = DataSourceProviderBuilder.sqlProvider().setConnectionType(ConnectionType.BigQuery)
                         .setSqlConnectionPool(pool);
                 var recovered = EmbeddedDataSourceTest.<SQLProvider>await(builder::build);
                 if (recovered.failed()) {
-                    throw new AssertionError("Driver failed after the temporary directory was restored", recovered.cause());
+                    throw new AssertionError("Driver failed after the configured JAR path was restored", recovered.cause());
                 }
                 try (Connection connection = success(recovered.result()::getConnection)) {
                     assertTrue(connection.getMetaData().getDatabaseProductName().contains("BigQuery"));

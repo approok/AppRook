@@ -85,12 +85,16 @@ public class FileChain extends AbstractChain {
 	@Override
 	public ChainLink nextChainLink() {
 		try {
+			long start = fileInputSource.inputPosition();
+			if (start == 0) start = Math.max(0, fileInputSource.getReadOffset());
 			if (fileInputSource.readNextBuffer()) {
 				setComplated(fileInputSource.inputReadComplated());
 				setPosition(fileInputSource.inputPosition());
 				Buffer payload = fileInputSource.buffer();
 				try {
-					return createLink(payload);
+					ChainLink link = createLink(payload);
+					link.recordSourceStart(start);
+					return link;
 				} finally {
 					payload.release();
 				}

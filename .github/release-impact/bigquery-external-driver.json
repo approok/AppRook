@@ -1,0 +1,94 @@
+{
+  "change": "Load the BigQuery JDBC driver from a separate Maven artifact",
+  "owner": "Release and Delivery Coordination",
+  "next": "Review the compatibility change and migration instructions. Verify the published guide and artifacts when the release is authorized.",
+  "impact": "feature",
+  "semver": "major",
+  "target": "0.2.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Load the Google JDBC all JAR from a configured filesystem path with a separate class loader.",
+      "files": [
+        "providers/provider-bigquery/src/main/java/com/approok/provider/bigquery/BigQueryConnectionPool.java",
+        "providers/provider-bigquery/pom.xml",
+        "providers/provider-bigquery/src/main/resources/META-INF/NOTICE"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Resolve the JDBC driver as a separate test resource and verify initialization recovery in a fresh JVM.",
+      "files": [
+        "providers/provider/src/test/java/com/approok/provider/BigQueryProviderTest.java",
+        "providers/provider/pom.xml"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The BigQuery adapter keeps its existing Maven coordinates."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "Document the BigQuery deployment requirements.",
+      "files": [
+        "providers/provider-bigquery/README.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "Show the Maven copy command and JVM argument.",
+      "files": [
+        "providers/provider-bigquery/README.md"
+      ]
+    },
+    "api": {
+      "state": "ready",
+      "note": "Document the driver path on the connection pool.",
+      "files": [
+        "providers/provider-bigquery/src/main/java/com/approok/provider/bigquery/BigQueryConnectionPool.java"
+      ]
+    },
+    "configs": {
+      "state": "ready",
+      "note": "Document the new JVM property.",
+      "files": [
+        "docs/developer/configs/services.md",
+        "providers/provider-bigquery/README.md"
+      ]
+    },
+    "example": {
+      "state": "ready",
+      "note": "Provide a runnable Maven copy command alongside the existing BigQuery query example.",
+      "files": [
+        "providers/provider-bigquery/README.md"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The deployment driver path is a JVM property. Existing BigQuery JSON is still valid."
+    },
+    "site": {
+      "state": "pending",
+      "owner": "Site and documentation maintainers",
+      "note": "Prepare the versioned 0.2.0 guide and API links after the release source is pinned."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The existing loopback query and installation example cover the proposed setup."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "Describe the external JDBC driver in the upcoming release notes.",
+      "files": [
+        "docs/developer/release-notes.md"
+      ]
+    },
+    "migration": {
+      "state": "ready",
+      "note": "Add pre-upgrade, verification and rollback steps for 0.1.0 BigQuery deployments.",
+      "files": [
+        "providers/provider-bigquery/README.md"
+      ]
+    }
+  }
+}
