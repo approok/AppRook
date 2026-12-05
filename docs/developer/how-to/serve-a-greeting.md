@@ -4,13 +4,7 @@ Serve a JSON greeting on your computer. You'll start the service in one terminal
 
 ## Add Web to your Maven project
 
-Start with the [standalone Maven project](../user-guide/start-a-maven-project.md). If Web 0.1.0 is already available in your local Maven repository, proceed to the dependency change below. Otherwise, from the **AppRook source checkout** you used for that project, install the Web module and its dependencies.
-
-```sh
-mvn -pl approok-web -am -DskipTests install
-```
-
-Return to **your `hello-app` directory**. In `pom.xml`, change the AppRook dependency's artifact ID from `approok-core` to `approok-web`. Keep the version at `0.1.0`. Web brings in Core, so your original `HelloApp` still compiles.
+Open the `hello-app` directory from [Start your own Maven project](../user-guide/start-a-maven-project.md). In `pom.xml`, change the AppRook dependency's artifact ID from `approok-core` to `approok-web`. Keep the version at `0.1.0`. Maven downloads Web from Maven Central. Web brings in Core, so your original `HelloApp` still compiles.
 
 ## Write the handler
 
