@@ -17,8 +17,9 @@
     },
     "tests": {
       "state": "ready",
-      "note": "Exercise the console override and a blocked sink, and verify WEB acknowledgement, rejected delivery, and bounded shutdown against loopback HTTP.",
+      "note": "Exercise a blocked console and its override, the existing synchronous shutdown callback, and WEB acknowledgement, rejected delivery, and bounded shutdown against loopback HTTP.",
       "files": [
+        "approok-core/src/test/java/com/approok/core/app/StandaloneApplicationShutdownTest.java",
         "approok-core/src/test/java/com/approok/core/log/ConsoleLogOutputProviderTest.java",
         "approok-examples/src/test/java/com/approok/examples/log/WebLogShutdownExampleTest.java"
       ]

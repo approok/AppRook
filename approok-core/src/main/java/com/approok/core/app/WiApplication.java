@@ -410,6 +410,11 @@ public abstract class WiApplication extends Context {
 				}
 			}
 		}
+		if (pending.isEmpty()) {
+			// Preserve synchronous shutdown callbacks when this runtime has no transport to drain.
+			handler.handle(Future.succeededFuture());
+			return;
+		}
 		Futures.join(pending.toArray(Future<?>[]::new)).onComplete(result ->
 				handler.handle(result.succeeded() ? Future.succeededFuture() : Future.failedFuture(result.cause())));
 	}
