@@ -27,6 +27,8 @@ Use `logger` on a producing node to select its outputs. Use `loggerConfig` on a 
 
 [Output selection](../../../approok-app/src/main/java/com/approok/app/ApplicationInitializer.java) · [File output](../../../approok-core/src/main/java/com/approok/core/log/FileLogOutputConfig.java) · [Logger service configuration](../../../approok-log/src/main/java/com/approok/log/config/LoggerConfig.java) · [OTLP example JSON](../../../approok-examples/src/main/resources/examples/log/logging-otlp.json) · [SLF4J lesson](../../../approok-examples/README.md#send-approok-and-netty-logs-to-one-slf4j-backend)
 
+Console writes from Netty loops use a bounded background queue. A full queue rejects the write through the provider future. During application shutdown, a `WEB` output stops admitting new records and submits any partial batch. The drain has a five-second delivery budget. If delivery fails or exceeds that budget, the application still stops and reports the failure through the shutdown callback.
+
 ## MQTT and RabbitMQ
 
 | Consumer | Configuration choices |
