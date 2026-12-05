@@ -1,0 +1,91 @@
+{
+  "change": "Finalize single-target Stream transfers reliably",
+  "owner": "AppRook maintainers",
+  "next": "Verify the pull request checks and include the fix in the 0.1.0 candidate.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "0.1.0",
+  "pr": "https://github.com/approok/AppRook/pull/2",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Report one terminal outcome and preserve the receiver's final acknowledgement when local cleanup fails.",
+      "files": [
+        "approok-stream/src/main/java/com/approok/stream/chain/SingleTargetTransfer.java",
+        "approok-stream/src/main/java/com/approok/stream/socket/StreamReceiver.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Cover success, failure, cancellation, and cleanup. The two-JVM check verifies an empty file and final ACK at byte zero with the previous receiver.",
+      "files": [
+        "approok-stream/src/test/java/com/approok/stream/chain/SingleTargetTransferTest.java",
+        "approok-stream/src/test/java/com/approok/stream/provider/OutputCompletionTest.java",
+        "approok-examples/src/main/java/com/approok/examples/stream/TcpFileStreamExample.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The fix ships in the existing Stream module."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The example guide describes complete, interrupted, empty, and mixed-version transfers.",
+      "files": [
+        "approok-examples/README.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "The example guide includes the command for running the mixed-version check.",
+      "files": [
+        "approok-examples/README.md"
+      ]
+    },
+    "api": {
+      "state": "ready",
+      "note": "Javadoc describes the existing callbacks and target close operation for managed transfers.",
+      "files": [
+        "approok-stream/src/main/java/com/approok/stream/chain/Chain.java",
+        "approok-stream/src/main/java/com/approok/stream/provider/OutputTarget.java"
+      ]
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The lifecycle fix uses existing Stream settings."
+    },
+    "example": {
+      "state": "ready",
+      "note": "The TCP example exercises empty and interrupted transfers in separate JVMs.",
+      "files": [
+        "approok-examples/src/main/java/com/approok/examples/stream/TcpFileStreamExample.java"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "Existing Stream configuration files apply to the corrected transfer lifecycle."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The existing module listing covers this reliability fix."
+    },
+    "demo": {
+      "state": "ready",
+      "note": "The TCP example can run a current sender against a previous receiver.",
+      "files": [
+        "approok-examples/src/main/java/com/approok/examples/stream/TcpFileStreamExample.java"
+      ]
+    },
+    "notes": {
+      "state": "ready",
+      "note": "The delivery record and TCP example summarize empty transfer support and the final ACK contract.",
+      "files": [
+        "approok-examples/README.md"
+      ]
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Existing callback signatures and the TCP link format support the verified mixed-version transfer."
+    }
+  }
+}
