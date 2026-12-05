@@ -25,15 +25,15 @@ public class GatewayByConfigApp extends AbstractApplication {
 	}
 
 	@Override
-	public void deployed(WiApplication wiApplication) {
+	public void deployed(WiApplication arApplication) {
 
 		/*
-		 * CommandLineInput commandLineInput = new CommandLineInput(wiApplication);
+		 * CommandLineInput commandLineInput = new CommandLineInput(arApplication);
 		 * commandLineInput.readLine();
 		 */
 
 		System.out.println("Gateway example started.");
-		wiApplication.eventBus().consumer("GatewayByConfigApp", h -> {
+		arApplication.eventBus().consumer("GatewayByConfigApp", h -> {
 			try {
 				System.out.println("Gateway example received a message.");
 				h.replySuccess();
