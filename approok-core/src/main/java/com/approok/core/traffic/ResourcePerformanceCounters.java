@@ -206,6 +206,8 @@ public final class ResourcePerformanceCounters {
 		private int registrations;
 		private long activeFrom;
 		private long lastActivity;
+		private long activeStart;
+		private Tally activeTally;
 
 		Source(Key key, String historyKey) {
 			this.key = key;
@@ -234,9 +236,7 @@ public final class ResourcePerformanceCounters {
 
 		synchronized void record(boolean failed, long nanos, boolean abort) {
 			long now = time();
-			long start = bucketStart(now, width);
-			trim(start);
-			var tally = tallies.computeIfAbsent(start, ignored -> new Tally());
+			var tally = tallyAt(now);
 			if (abort ? tally.aborted >= MAX_OPERATIONS_PER_BUCKET : tally.observations >= MAX_OPERATIONS_PER_BUCKET) {
 				if (!tally.limited) { tally.limited = true; tally.revision++; }
 				return;
@@ -250,6 +250,15 @@ public final class ResourcePerformanceCounters {
 				if (nanos >= 0) tally.histogram[PerformanceTrendCounters.bin(nanos)]++;
 				tally.lastObservedAt = now;
 			}
+		}
+
+		private Tally tallyAt(long now) {
+			if (activeTally != null && now >= activeStart && now - activeStart < width) return activeTally;
+			long start = bucketStart(now, width);
+			trim(start);
+			activeStart = start;
+			activeTally = tallies.computeIfAbsent(start, ignored -> new Tally());
+			return activeTally;
 		}
 
 		synchronized boolean expired(long earliest) {
@@ -282,6 +291,7 @@ public final class ResourcePerformanceCounters {
 		private long trim(long start) {
 			long earliest = earliest(start);
 			tallies.headMap(earliest, false).clear();
+			if (activeStart < earliest) activeTally = null;
 			return earliest;
 		}
 	}
