@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.json.JsonObject;
 import com.approok.core.socket.SocketAddress;
@@ -37,19 +37,19 @@ public class StreamClientProg {
 
 		EventBusApplication streamServerApp = new EventBusApplication("StreamClient", AppRookConfig.defaultConfig());
 
-		streamServerApp.deploy(hndlrDeploy -> {
+		streamServerApp.<AppRookApplication>deploy(hndlrDeploy -> {
 			System.out.println("Deployed");
 			initStreamServer(hndlrDeploy.result());
 		});
 
 	}
 
-	private static void initStreamServer(WiApplication result) {
+	private static void initStreamServer(AppRookApplication result) {
 
 		sendBuffer(result, "127.0.0.1", 7502);
 	}
 
-	private static void sendFile(WiApplication context, String path, String host, int port) {
+	private static void sendFile(AppRookApplication context, String path, String host, int port) {
 		try {
 			OutputProvider outputProvider = OutputProvider
 					.create(null, true);
@@ -84,7 +84,7 @@ public class StreamClientProg {
 		}
 	}
 	
-	private static void sendBuffer(WiApplication context, String host, int port) {
+	private static void sendBuffer(AppRookApplication context, String host, int port) {
 		try {
 			Cipher cipher = new Cipher(StreamExampleFiles.PUBLIC_KEY, null, "RSA");
 			

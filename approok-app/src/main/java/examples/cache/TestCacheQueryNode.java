@@ -13,7 +13,7 @@ import com.approok.cache.query.expr.Q;
 import com.approok.cache.query.model.SortDir;
 import com.approok.core.SslConfig;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
 import com.approok.core.eventbus.EventBusConfig;
@@ -65,7 +65,7 @@ public class TestCacheQueryNode {
 						return;
 					}
 
-					handler.result().deploy(handlerDeploy -> {
+					handler.result().<AppRookApplication>deploy(handlerDeploy -> {
 						if (handlerDeploy.failed()) {
 							handlerDeploy.cause().printStackTrace();
 							return;
@@ -87,7 +87,7 @@ public class TestCacheQueryNode {
 		return sslConfiguration;
 	}
 
-	private static void startPeriodicQueries(WiApplication app) {
+	private static void startPeriodicQueries(AppRookApplication app) {
 		AtomicInteger idx = new AtomicInteger();
 		List<CacheQuery> queries = List.of(
 				val("customer.age").gte(18).end(),

@@ -15,7 +15,7 @@ import com.approok.cache.query.eval.EvalResult;
 import com.approok.cache.query.expr.CacheQuery;
 import com.approok.core.SslConfig;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
@@ -73,7 +73,7 @@ public class CacheInlineTest {
 		ApplicationBuilder.standart().setCluster(true).name("cache-node-store").setEventBusConfig(eventBusConfig)
 				.setClusterConfig(clusterConfig).build(EventBusApplication.class, handler -> {
 					if (handler.succeeded()) {
-						handler.result().deploy(handlerDeploy -> {
+						handler.result().<AppRookApplication>deploy(handlerDeploy -> {
 							if (handlerDeploy.succeeded()) {
 
 								createCache(handlerDeploy.result());
@@ -87,7 +87,7 @@ public class CacheInlineTest {
 
 	}
 
-	private static void createCache(WiApplication app) {
+	private static void createCache(AppRookApplication app) {
 
 		app.caching().createOrGetCache(new CacheConfig<JsonObject>(StressTestConfig.CACHE_NAME)
 				.setCacheMode(CacheMode.PARTITIONED)
@@ -99,7 +99,7 @@ public class CacheInlineTest {
 
 	}
 
-	private static void genData1(WiApplication app, String string) {
+	private static void genData1(AppRookApplication app, String string) {
 		try {
 
 			WiCache<Object> cache = app.caching().getCache(StressTestConfig.CACHE_NAME);

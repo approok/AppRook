@@ -2,7 +2,7 @@ package examples;
 
 import com.approok.app.ApplicationBuilder;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.eventbus.EventBusConfig;
 import com.approok.core.security.AccessEntry;
 
@@ -25,7 +25,7 @@ public class LocalLogProg {
 		ApplicationBuilder.standart().setCluster(false).name("local-log-1").setEventBusConfig(eventBusConfig)
 				.build(EventBusApplication.class, handler -> {
 					if (handler.succeeded()) {
-						handler.result().deploy(handlerDeploy -> {
+						handler.result().<AppRookApplication>deploy(handlerDeploy -> {
 							if (handlerDeploy.succeeded()) {
 								testLocalLog(handlerDeploy.result());
 
@@ -39,7 +39,7 @@ public class LocalLogProg {
 
 	static int l = 0;
 
-	private static void testLocalLog(WiApplication result) {
+	private static void testLocalLog(AppRookApplication result) {
 		try {
 			result.periodic(h -> {
 				result.logger().error(String.valueOf(l));

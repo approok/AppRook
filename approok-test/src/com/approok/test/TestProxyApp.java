@@ -4,7 +4,7 @@ import java.net.URI;
 
 import com.approok.app.ApplicationBuilder;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.eventbus.EventBusConfig;
 import com.approok.core.security.AccessEntry;
@@ -52,7 +52,7 @@ public class TestProxyApp {
 				});
 	}
 
-	private static void request(WiApplication application, HttpClientConfig config, URI endpoint) {
+	private static void request(AppRookApplication application, HttpClientConfig config, URI endpoint) {
 		HttpClient client = new HttpClient(application, config);
 		int port = endpoint.getPort() == -1 ? 443 : endpoint.getPort();
 		HttpClientRequest request = client.get(port, endpoint.getHost(), DemoEnvironment.requestTarget(endpoint));

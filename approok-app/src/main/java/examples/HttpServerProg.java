@@ -5,7 +5,7 @@ import java.util.Arrays;
 import com.approok.app.ApplicationBuilder;
 import com.approok.core.SslConfig;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
@@ -66,7 +66,7 @@ public class HttpServerProg {
 		ApplicationBuilder.standart().setCluster(false).name("t5").setEventBusConfig(eventBusConfig)
 				.setClusterConfig(null).build(EventBusApplication.class, handler -> {
 					if (handler.succeeded()) {
-						handler.result().deploy(handlerDeploy -> {
+						handler.result().<AppRookApplication>deploy(handlerDeploy -> {
 							if (handlerDeploy.succeeded()) {
 								testHttpServer(handlerDeploy.result());
 							} else {
@@ -77,7 +77,7 @@ public class HttpServerProg {
 				});
 	}
 
-	private static void testHttpServer(WiApplication result) {
+	private static void testHttpServer(AppRookApplication result) {
 		
 		HttpServerConfig endPointConfig =new HttpServerConfig().setHost("127.0.0.1").setPort(8080).setRootPath("app").withAccessEntry(AccessEntry.any());
 		

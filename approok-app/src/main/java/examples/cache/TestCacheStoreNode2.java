@@ -8,7 +8,7 @@ import com.approok.cache.CacheConfig;
 import com.approok.cache.CacheGroup;
 import com.approok.core.SslConfig;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
 import com.approok.core.eventbus.EventBusConfig;
@@ -61,7 +61,7 @@ public class TestCacheStoreNode2 {
 						return;
 					}
 
-					handler.result().deploy(handlerDeploy -> {
+					handler.result().<AppRookApplication>deploy(handlerDeploy -> {
 						if (handlerDeploy.failed()) {
 							handlerDeploy.cause().printStackTrace();
 							return;
@@ -85,7 +85,7 @@ public class TestCacheStoreNode2 {
 		return sslConfiguration;
 	}
 
-	private static void createCache(WiApplication app) {
+	private static void createCache(AppRookApplication app) {
 		app.caching().createOrGetCache(new CacheConfig<JsonObject>(CACHE_NAME)
 				.setCacheMode(CacheMode.PARTITIONED)
 				.setStoreGroup(CacheGroup.nodeName(NODE_NAME)), cache -> {

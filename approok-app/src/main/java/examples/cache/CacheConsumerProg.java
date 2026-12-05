@@ -9,7 +9,7 @@ import com.approok.app.ApplicationBuilder;
 import com.approok.cache.query.expr.CacheQuery;
 import com.approok.core.SslConfig;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
 import com.approok.core.eventbus.EventBusConfig;
@@ -63,7 +63,7 @@ public class CacheConsumerProg {
 		ApplicationBuilder.standart().setCluster(true).name("cache-node-2").setEventBusConfig(eventBusConfig)
 				.setClusterConfig(clusterConfig).build(EventBusApplication.class, handler -> {
 					if (handler.succeeded()) {
-						handler.result().deploy(handlerDeploy -> {
+						handler.result().<AppRookApplication>deploy(handlerDeploy -> {
 							if (handlerDeploy.succeeded()) {
 
 								createCache(handlerDeploy.result());
@@ -77,12 +77,12 @@ public class CacheConsumerProg {
 
 	}
 
-	private static void createCache(WiApplication app) {
+	private static void createCache(AppRookApplication app) {
 
 		showCacheData(app, "cache-1");
 
 	}
-	private static void showCacheData(WiApplication app, String cacheName) {
+	private static void showCacheData(AppRookApplication app, String cacheName) {
 		CacheQuery query = key().eq("test").end();
 		app.caching().getCache(cacheName).query(query, result -> {
 			if (result.failed()) {
@@ -93,7 +93,7 @@ public class CacheConsumerProg {
 		});
 	}
 
-	private static void addEntries(String queueName, WiApplication application) {
+	private static void addEntries(String queueName, AppRookApplication application) {
 
 		for (int i = 0; i < 5; i++) {
 

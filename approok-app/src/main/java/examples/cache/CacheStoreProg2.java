@@ -15,7 +15,7 @@ import com.approok.cache.query.expr.CacheQuery;
 import com.approok.cache.query.expr.Expr;
 import com.approok.core.SslConfig;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
 import com.approok.core.eventbus.EventBusConfig;
@@ -75,7 +75,7 @@ public class CacheStoreProg2 {
 		ApplicationBuilder.standart().setCluster(true).name("cache-node-1").setEventBusConfig(eventBusConfig)
 				.setClusterConfig(clusterConfig).build(EventBusApplication.class, handler -> {
 					if (handler.succeeded()) {
-						handler.result().deploy(handlerDeploy -> {
+						handler.result().<AppRookApplication>deploy(handlerDeploy -> {
 							if (handlerDeploy.succeeded()) {
 
 								// test1(handlerDeploy.result());
@@ -89,7 +89,7 @@ public class CacheStoreProg2 {
 
 	}
 
-	private static void test1(WiApplication result) {
+	private static void test1(AppRookApplication result) {
 		Expr where = and(
 				key().eq(1),
 				val("customer.id").eq("2"),
@@ -98,7 +98,7 @@ public class CacheStoreProg2 {
 
 	}
 
-	private static void createCache(WiApplication app) {
+	private static void createCache(AppRookApplication app) {
 
 		app.caching().createOrGetCache(new CacheConfig<JsonObject>("cache-1")
 				.setCacheMode(CacheMode.PARTITIONED)
@@ -112,7 +112,7 @@ public class CacheStoreProg2 {
 	static AtomicLong atomicLong = new AtomicLong(0);
 
 
-	private static void genData1(WiApplication app, String cacheName) {
+	private static void genData1(AppRookApplication app, String cacheName) {
 
 		app.runOnContext(ac -> {
 			AtomicLong a = new AtomicLong(0);

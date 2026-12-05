@@ -6,7 +6,7 @@ import java.util.Set;
 
 
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.Future;
 import com.approok.core.async.Handler;
@@ -38,7 +38,7 @@ public class StreamServerProg {
 
 		EventBusApplication streamServerApp = new EventBusApplication("StreamServer", AppRookConfig.defaultConfig());
 
-		streamServerApp.deploy(hndlrDeploy -> {
+		streamServerApp.<AppRookApplication>deploy(hndlrDeploy -> {
 			System.out.println("Deployed");
 			try {
 				initStreamClient(hndlrDeploy.result());
@@ -49,7 +49,7 @@ public class StreamServerProg {
 
 	}
 
-	private static void initStreamClient(WiApplication result) throws IOException {
+	private static void initStreamClient(AppRookApplication result) throws IOException {
 		Path outputDirectory = StreamExampleFiles.outputDirectory(7502);
 
 		TCPServerConfig tcpServerConfig = new TCPServerConfig();

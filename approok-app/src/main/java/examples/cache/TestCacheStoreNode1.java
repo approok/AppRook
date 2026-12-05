@@ -10,7 +10,7 @@ import com.approok.cache.CacheConfig;
 import com.approok.cache.CacheGroup;
 import com.approok.core.SslConfig;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
 import com.approok.core.eventbus.EventBusConfig;
@@ -64,7 +64,7 @@ public class TestCacheStoreNode1 {
 						return;
 					}
 
-					handler.result().deploy(handlerDeploy -> {
+					handler.result().<AppRookApplication>deploy(handlerDeploy -> {
 						if (handlerDeploy.failed()) {
 							handlerDeploy.cause().printStackTrace();
 							return;
@@ -90,7 +90,7 @@ public class TestCacheStoreNode1 {
 		sslConfiguration.setTrustStoreType("JKS");
 	}
 
-	private static void createCacheAndLoad(WiApplication app) {
+	private static void createCacheAndLoad(AppRookApplication app) {
 		app.caching().createOrGetCache(new CacheConfig<JsonObject>(CACHE_NAME)
 				.setCacheMode(CacheMode.PARTITIONED)
 				.setStoreGroup(CacheGroup.nodeName(NODE_NAME)), cache -> {
@@ -98,7 +98,7 @@ public class TestCacheStoreNode1 {
 				});
 	}
 
-	private static void insertDummyData(WiApplication app) {
+	private static void insertDummyData(AppRookApplication app) {
 		final int total = 10_000;
 		AtomicInteger done = new AtomicInteger();
 
