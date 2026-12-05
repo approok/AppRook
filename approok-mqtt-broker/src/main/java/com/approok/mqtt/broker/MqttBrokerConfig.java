@@ -17,7 +17,7 @@ import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.SslProvider;
 
 /**
- * Configuration for the single-node MQTT 3.1.1 broker, including its listeners, session store, and admission limits.
+ * Configuration for the single-node MQTT broker, including its listeners, session store, and admission limits.
  *
  * @param protocols the MQTT protocol versions accepted by the broker
  * @param listeners the configured listeners
@@ -30,7 +30,7 @@ public record MqttBrokerConfig(List<String> protocols, List<Listener> listeners,
             .build().readerFor(MqttBrokerConfig.class);
 
     /**
-     * Fills in omitted settings, copies the listener list, and checks the supported protocol.
+     * Fills in omitted settings, copies the listener list, and checks the supported protocol profile.
      *
      * @param protocols the MQTT protocol versions accepted by the broker
      * @param listeners the configured listeners
@@ -41,7 +41,10 @@ public record MqttBrokerConfig(List<String> protocols, List<Listener> listeners,
      */
     public MqttBrokerConfig {
         protocols = protocols == null ? List.of("3.1.1") : List.copyOf(protocols);
-        if (!protocols.equals(List.of("3.1.1"))) throw new IllegalArgumentException("Supported protocols: [3.1.1]");
+        if (!protocols.equals(List.of("3.1.1"))
+                && !(protocols.size() == 2 && protocols.containsAll(List.of("3.1.1", "5")))) {
+            throw new IllegalArgumentException("Supported protocol profiles: [3.1.1] or [3.1.1, 5]");
+        }
         listeners = listeners == null ? List.of(new Listener("127.0.0.1", 1883, false, null)) : List.copyOf(listeners);
         if (listeners.isEmpty()) throw new IllegalArgumentException("At least one MQTT listener is required");
         store = store == null ? new Store("memory") : store;

@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.json.JsonObject;
 import com.approok.core.telemetry.ResourceHistoryConfig;
 import com.approok.core.telemetry.TrendConfig;
@@ -28,7 +28,7 @@ final class TcpListenerWorkloadHistory implements AutoCloseable {
 	private static final int VALUE = 0, SAMPLES = 1, ELAPSED = 2, GAP = 3, FIELDS = 4;
 	private static final long MAX_INTERVAL_MS = 60_000;
 
-	private final WiApplication app;
+	private final AppRookApplication app;
 	private final TrafficTrendStore store;
 	private final int maxSeries;
 	private final int pollMs;
@@ -46,7 +46,7 @@ final class TcpListenerWorkloadHistory implements AutoCloseable {
 	private boolean missed;
 	private volatile String state = "waiting";
 
-	TcpListenerWorkloadHistory(WiApplication app, ResourceHistoryConfig config, TrendConfig workload,
+	TcpListenerWorkloadHistory(AppRookApplication app, ResourceHistoryConfig config, TrendConfig workload,
 			String clusterName, int maxListenersPerNode) throws IOException {
 		this.app = app;
 		var policy = config.tcpListenerDetails();

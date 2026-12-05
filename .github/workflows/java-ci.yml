@@ -15,9 +15,13 @@ concurrency:
 
 jobs:
   java-checks:
-    name: Java 25 build and smoke test
+    name: Java ${{ matrix.java }} build and smoke test
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['21', '25']
     defaults:
       run:
         shell: bash
@@ -25,13 +29,14 @@ jobs:
       - name: Check out sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
-      - name: Set up Java 25
+      - name: Set up Java ${{ matrix.java }}
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: ${{ matrix.java }}
           cache: maven
 
       - name: Install Maven 3.10.0
@@ -47,7 +52,9 @@ jobs:
           printf '%s\n' "$RUNNER_TEMP/apache-maven-3.10.0/bin" >> "$GITHUB_PATH"
 
       - name: Build and run the default tests
-        run: mvn -B -ntp package
+        run: |
+          git rev-parse HEAD
+          mvn -B -ntp clean verify
 
       - name: Run Hello World
         run: |

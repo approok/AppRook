@@ -1,7 +1,7 @@
 package com.approok.core.cluster;
 
 import com.approok.core.SslConfig;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonObject;
@@ -11,7 +11,7 @@ import com.approok.core.socket.spi.CommunicationSpiConfig;
 import java.io.Serializable;
 
 /**
- * Cluster Configuration for clustered {@link WiApplication}
+ * Cluster Configuration for clustered {@link AppRookApplication}
  * 
  * @author Muharrem ugurelli
  */

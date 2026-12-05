@@ -1,6 +1,6 @@
 # Request a quote and handle a rejection
 
-Use a local EventBus topic to calculate a price. A caller submits a quantity as JSON. The consumer returns a total in cents or rejects an out-of-range quantity. Run this lesson after building the examples with JDK 25 and Maven. [Build and classpath setup](../user-guide/first-application.md#build-and-run)
+Use a local EventBus topic to calculate a price. A caller submits a quantity as JSON. The consumer returns a total in cents or rejects an out-of-range quantity. Run this lesson after building the examples with JDK 21 or 25 and Maven. [Build and classpath setup](../user-guide/first-application.md#build-and-run)
 
 ## 1. Register the calculation
 

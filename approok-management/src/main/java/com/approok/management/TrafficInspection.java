@@ -9,7 +9,7 @@ import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.json.Json;
@@ -26,7 +26,7 @@ import com.approok.core.traffic.TrafficDiagnostics.Sample;
 final class TrafficInspection {
 	private final ClusterInspection cluster;
 
-	TrafficInspection(WiApplication app) {
+	TrafficInspection(AppRookApplication app) {
 		cluster = new ClusterInspection(app);
 	}
 

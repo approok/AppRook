@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.json.JsonObject;
 import com.approok.core.telemetry.ResourceHistoryConfig;
@@ -38,7 +38,7 @@ final class WorkloadHistoryService implements AutoCloseable {
 	private static final int RATE_SCALE = 1000;
 	private static final int SUM = 0, SAMPLES = 1, PARTIAL = 2;
 
-	private final WiApplication app;
+	private final AppRookApplication app;
 	private final ClusterInspection cluster;
 	private final TrendConfig config;
 	private final TrafficTrendStore store;
@@ -53,7 +53,7 @@ final class WorkloadHistoryService implements AutoCloseable {
 	private volatile boolean closed;
 	private volatile String state = "waiting";
 
-	WorkloadHistoryService(WiApplication app, ResourceHistoryConfig resources) throws IOException {
+	WorkloadHistoryService(AppRookApplication app, ResourceHistoryConfig resources) throws IOException {
 		this.app = app;
 		cluster = new ClusterInspection(app);
 		long disk = resources.maxDiskBytes();

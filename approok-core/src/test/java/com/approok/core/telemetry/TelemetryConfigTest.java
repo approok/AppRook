@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.json.Json;
@@ -157,7 +157,7 @@ class TelemetryConfigTest {
 		var app = new EventBusApplication("test", runtime);
 		WiTelemetryPool pool = null;
 		try {
-			var startup = new CompletableFuture<AsyncResult<WiApplication>>();
+			var startup = new CompletableFuture<AsyncResult<AppRookApplication>>();
 			app.deploy(startup::complete);
 			var result = startup.get(5, TimeUnit.SECONDS);
 			assertTrue(result.succeeded(), () -> String.valueOf(result.cause()));

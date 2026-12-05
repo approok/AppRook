@@ -1,4 +1,20 @@
-# MQTT broker depolaması
+# MQTT broker
+
+## MQTT 5 bağlantı önizlemesi
+
+Aynı dinleyicide MQTT 3.1.1 ile birlikte MQTT 5 bağlantılarını denemek için `mqttBrokerConfig` içinde şu protokol profilini seçin.
+
+```json
+{
+  "protocols": ["3.1.1", "5"]
+}
+```
+
+MQTT 5 önizlemesi, açık bir Client ID, `Clean Start=1` ve `Session Expiry=0` ile `CONNECT/CONNACK`, `PING` ve normal `DISCONNECT` akışını kapsar. `Session Expiry` alanı atlandığında 0 kullanılır. Aynı dinleyicide iki protokol sürümü arasında tam konu adıyla QoS 0 ve QoS 1 yayın ve abonelikleri kullanılabilir. MQTT 5 istemcisinin bildirdiği Receive Maximum ve Maximum Packet Size giden teslimatlarda uygulanır. Bu dilim MQTT 5 PUBLISH paketlerinde boş özellik kümesini ve standart tam konu aboneliklerini kabul eder. Varsayılan protokol profili 3.1.1’dir.
+
+QoS 1 fan-out sırasında kota dolarsa MQTT 5 yayıncı bağlantısı Quota Exceeded koduyla kapanır. Yayıncı bu paket için PUBACK almaz. Kota hatasından önce diğer alıcılara yapılan teslimatlar geçerlidir.
+
+## Depolama
 
 `MqttBrokerApp` varsayılan olarak oturumları bellekte tutar. Tek düğümde süreç yeniden başladığında MQTT 3.1.1 QoS 1 teslimatlarını sürdürmek için uygulamanın `mqttBrokerConfig` bölümünde journal profilini seçin.
 

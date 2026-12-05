@@ -1,6 +1,6 @@
 package com.approok.web.http.discoveryV2;
 
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 
 import com.approok.core.async.AsyncResult;
@@ -12,221 +12,98 @@ import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonObject;
 import com.approok.core.message.TCPMessage;
 import com.approok.core.type.TcpMessageCode;
-import com.approok.core.type.TopologyChangeEventType;
 
-/**
- * Client-side mesh builder for HTTP discovery (V2).
- *
- * Responsible for opening comm sockets to all nodes in the given membership list
- * and reporting progress to the discovery server via {@link TcpMessageCode#TCP_DISCOVERY_MESH_STATUS}.
- */
+/** Connects to announced members and reports progress to the current coordinator. */
 class HttpDiscoveryMesh {
-
 	private final HttpDiscoveryV2 discovery;
-	private volatile int lastTotal;
-	private volatile int lastSuccess;
-	private volatile int lastFail;
+	private int lastTotal;
+	private int lastSuccess;
+	private int lastFail;
 
 	HttpDiscoveryMesh(HttpDiscoveryV2 discovery) {
 		this.discovery = discovery;
 	}
 
-	int getLastTotal() {
-		return lastTotal;
-	}
+	int getLastTotal() { return lastTotal; }
+	int getLastSuccess() { return lastSuccess; }
+	int getLastFail() { return lastFail; }
 
-	int getLastSuccess() {
-		return lastSuccess;
-	}
-
-	int getLastFail() {
-		return lastFail;
-	}
-
-	public void build(String token, JsonArray nodesArr, Handler<AsyncResult<Void>> handler) {
+	void build(String token, JsonArray members, Handler<AsyncResult<Void>> handler) {
 		try {
-			List<ClusterNode> targets = parseTargets(nodesArr);
-
-
-			List<ClusterNode> ordered = orderTargets(targets);
-
-			int total = ordered.size();
-			this.lastTotal = total;
-			this.lastSuccess = 0;
-			this.lastFail = 0;
-			if (total == 0) {
-				sendStatus(token, discovery.getContext().id(), 0, 0, 0, null, "success", null, true);
-				handler.handle(Future.succeededFuture());
-				return;
+			var targets = new LinkedHashMap<String, ClusterNode>();
+			for (int i = 0; i < members.size(); i++) {
+				ClusterNode peer = ClusterNode.fromJson(members.getJsonObject(i));
+				if (peer != null && peer.id() != null && !peer.id().equals(discovery.getContext().id())) {
+					targets.putIfAbsent(peer.id(), peer);
+				}
 			}
-
-			
-			build0(token, ordered, 0, total, 0, 0, handler);
-		} catch (Exception e) {
-			handler.handle(Future.failedFuture(e));
+			ClusterNode coordinator = targets.values().stream()
+					.filter(node -> Boolean.TRUE.equals(node.attribute("isHttpDiscoveryServer")))
+					.findFirst().orElseThrow(() -> new IllegalStateException("Discovery membership is missing its coordinator"));
+			targets.remove(coordinator.id());
+			targets.putFirst(coordinator.id(), coordinator);
+			lastTotal = targets.size();
+			connectNext(token, List.copyOf(targets.values()), 0, handler);
+		} catch (Exception failure) {
+			handler.handle(Future.failedFuture(failure));
 		}
 	}
 
-	private List<ClusterNode> parseTargets(JsonArray nodesArr) {
-		List<ClusterNode> targets = new ArrayList<>();
-		for (int i = 0; i < nodesArr.size(); i++) {
-			JsonObject jo = nodesArr.getJsonObject(i);
-			if (jo == null) {
-				continue;
-			}
-			ClusterNode n = ClusterNode.fromJson(jo);
-			if (n == null || n.id() == null) {
-				continue;
-			}
-		
-			targets.add(n);
-		}
-		return targets;
-	}
-
-	private List<ClusterNode> orderTargets(List<ClusterNode> targets) {
-		List<ClusterNode> ordered = new ArrayList<>();
-
-		// Prefer discovery first if present (isHttpDiscoveryServer attribute)
-		for (ClusterNode t : targets) {
-			boolean isDisc = false;
-			try {
-				Object v = t.getAttributes() != null ? t.getAttributes().get("isHttpDiscoveryServer") : null;
-				isDisc = v instanceof Boolean b && b;
-			} catch (Exception ignore) {
-			}
-			if (isDisc) {
-				ordered.add(t);
-			}
-		}
-
-		for (ClusterNode t : targets) {
-			boolean alreadyAdded = ordered.stream().anyMatch(x -> x.id().equals(t.id()));
-			if (!alreadyAdded) {
-				ordered.add(t);
-			}
-		}
-
-		return ordered;
-	}
-
-	private void build0(String token, List<ClusterNode> ordered, int index, int total, int success, int fail,
-			Handler<AsyncResult<Void>> handler) {
-		if (index >= ordered.size()) {
-			sendStatus(token, discovery.getContext().id(), total, success, fail, null, "success", null, true);
-			handler.handle(Future.succeededFuture());
+	private void connectNext(String token, List<ClusterNode> targets, int index, Handler<AsyncResult<Void>> handler) {
+		if (index == targets.size()) {
+			report(token, targets.getFirst().id(), null, null, true, response -> {
+				if (response.succeeded()) handler.handle(Future.succeededFuture());
+				else handler.handle(Future.failedFuture(response.cause()));
+			});
 			return;
 		}
 
-		ClusterNode target = ordered.get(index);
-		String targetId = target.id();
-
-		// ensure membership map has all nodes from result
-		try {
-			discovery.cluster().getNodes().put(targetId, target);
-		} catch (Exception ignore) {
-		}
-
-		try {
-			discovery.createComSocket(target.getComAddress(), ar -> {
-				int nextSuccess = success;
-				int nextFail = fail;
-				String nextLastStatus;
-				String nextError;
-
-				if (ar.succeeded()) {
-					nextSuccess++;
-					nextLastStatus = "success";
-					nextError = null;
-					try {
-						target.setComSocket(ar.result());
-						// IMPORTANT: register outbound comm client so leaveClosedNodes can map socket->nodeId.
-						discovery.cluster().getCommunicationSpi().getCommClients().put(targetId, ar.result());
-						if (!target.id().equals(discovery.getContext().id()) ) {
-						
-			
-							discovery.cluster().getTopologyChangeHandler().topologyChanged(TopologyChangeEventType.NODE_JOINED, target);
-						}
-				
-						
-					} catch (Exception ignore) {
-						ignore.printStackTrace();
-					}
-
-				} else {
-					nextFail++;
-					nextLastStatus = "fail";
-					nextError = ar.cause() != null ? ar.cause().getMessage() : "unknown";
-				}
-
-				boolean done = (nextSuccess + nextFail) >= total;
-				// Keep last-known counters for MESH_DONE log on the node.
-				this.lastTotal = total;
-				this.lastSuccess = nextSuccess;
-				this.lastFail = nextFail;
-
-				sendStatus(token, discovery.getContext().id(), total, nextSuccess, nextFail, targetId, nextLastStatus, nextError, done);
-				
-		
-				build0(token, ordered, index + 1, total, nextSuccess, nextFail, handler);
-			});
-		} catch (Exception e) {
-			int nextFail = fail + 1;
-			String nextLastStatus = "fail";
-			String nextError = e.getMessage();
-			boolean done = (success + nextFail) >= total;
-			sendStatus(token, discovery.getContext().id(), total, success, nextFail, targetId, nextLastStatus, nextError, done);
-			build0(token, ordered, index + 1, total, success, nextFail, handler);
-		}
-	}
-
-	private void sendStatus(String token, String nodeId, int total, int success, int fail, String lastTargetNodeId,
-			String lastStatus, String error, boolean done) {
-		try {
-			JsonObject st = new JsonObject()
-					.put("token", token)
-					.put("nodeId", nodeId)
-					.put("total", total)
-					.put("success", success)
-					.put("fail", fail)
-					.put("lastTargetNodeId", lastTargetNodeId)
-					.put("lastStatus", lastStatus)
-					.put("error", error)
-					.put("done", done);
-
-			TCPMessage msg = new TCPMessage().setCode(TcpMessageCode.TCP_DISCOVERY_MESH_STATUS)
-					.setNodeId(nodeId)
-					.setPayload(Buffer.buffer(st));
-
-			ClusterNode discoveryNode = findDiscoveryNode();
-			if (discoveryNode == null || discoveryNode.getComSocket() == null) {
-				discovery.getContext().logger().warn(
-						"[HTTP-DISCOVERY-V2][MESH_STATUS] discovery socket not ready. token=" + token);
+		ClusterNode peer = targets.get(index);
+		Handler<AsyncResult<Void>> connected = result -> {
+			if (result.failed() && index == 0) {
+				handler.handle(result);
 				return;
 			}
-
-			discovery.cluster().getCommunicationSpi().send(discoveryNode, msg, h -> {
-				if (h.failed()) {
-					discovery.getContext().logger().warn(
-							"[HTTP-DISCOVERY-V2][MESH_STATUS] send failed -> " + h.cause());
-				}
+			if (result.succeeded()) lastSuccess++;
+			else lastFail++;
+			if (index + 1 < lastTotal) {
+				report(token, targets.getFirst().id(), peer.id(), result.cause(), false, null);
+			}
+			connectNext(token, targets, index + 1, handler);
+		};
+		if (discovery.hasMeshConnection(peer)) {
+			connected.handle(Future.succeededFuture());
+		} else {
+			discovery.createComSocket(peer.getComAddress(), result -> {
+				if (result.failed()) connected.handle(Future.failedFuture(result.cause()));
+				else connected.handle(discovery.attachMeshConnection(peer, result.result()));
 			});
-		} catch (Exception e) {
-			discovery.getContext().logger().warn(
-					"[HTTP-DISCOVERY-V2][MESH_STATUS] build/send failed -> " + e.getMessage());
 		}
 	}
 
-	private ClusterNode findDiscoveryNode() {
+	private void report(String token, String coordinatorId, String targetId, Throwable error, boolean done,
+			Handler<com.approok.core.message.AbstractInteractMessage> reply) {
 		try {
-			for (ClusterNode n : discovery.cluster().getNodes().values()) {
-				Object v = n.getAttributes() != null ? n.getAttributes().get("isHttpDiscoveryServer") : null;
-				if (v instanceof Boolean b && b) {
-					return n;
-				}
+			ClusterNode coordinator = discovery.cluster().getNodeById(coordinatorId);
+			if (coordinator == null || coordinator.getComSocket() == null || !coordinator.getComSocket().isActive()) {
+				if (reply != null) reply.handle(new TCPMessage(new IllegalStateException("Discovery coordinator disconnected")));
+				return;
 			}
-		} catch (Exception ignore) {
+			var status = new JsonObject().put("token", token).put("nodeId", discovery.getContext().id())
+					.put("total", lastTotal).put("success", lastSuccess).put("fail", lastFail)
+					.put("lastTargetNodeId", targetId).put("lastStatus", error == null ? "success" : "fail")
+					.put("error", error == null ? null : error.getMessage()).put("done", done);
+			var payload = Buffer.buffer(status);
+			TCPMessage message;
+			try {
+				message = new TCPMessage().setCode(TcpMessageCode.TCP_DISCOVERY_MESH_STATUS).setPayload(payload);
+			} finally {
+				payload.release();
+			}
+			discovery.cluster().getCommunicationSpi().send(coordinator, message, reply);
+		} catch (Exception failure) {
+			if (reply != null) reply.handle(new TCPMessage(failure));
+			else discovery.getContext().logger().error(failure);
 		}
-		return null;
 	}
 }

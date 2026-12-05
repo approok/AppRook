@@ -4,7 +4,7 @@ Change the number of worker threads and the greeting in the same file. AppRook r
 
 ## Run your first configuration
 
-From the repository root, build the examples with JDK 25 and Maven and set the classpath for your shell. Then run the bundled profile with the command below. The example starts a single JVM, prints the effective settings and exits. [PowerShell and POSIX setup](../user-guide/first-application.md#build-and-run)
+From the repository root, build the examples with JDK 21 or 25 and Maven and set the classpath for your shell. Then run the bundled profile with the command below. The example starts a single JVM, prints the effective settings and exits. [PowerShell and POSIX setup](../user-guide/first-application.md#build-and-run)
 
 ```sh
 java -cp "$exampleCp" com.approok.examples.configs.ConfiguredHelloApp -c --f approok-examples/src/main/resources/examples/configs/hello-demo.json

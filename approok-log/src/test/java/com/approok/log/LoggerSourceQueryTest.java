@@ -28,6 +28,7 @@ import java.util.function.Consumer;
 
 import com.approok.cache.QueueCache;
 import com.approok.core.app.EventBusApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.WiApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.AsyncResult;
@@ -195,7 +196,7 @@ class LoggerSourceQueryTest {
         var second = new OutageStore(settings);
         var app = standaloneLogger(settings, new StoreSpi(handler -> handler.handle(Future.succeededFuture(first))));
         try (AutoCloseable cleanup = () -> stopStandalone(app)) {
-            LoggerSourceQueryTest.<WiApplication>await(app::deploy);
+            LoggerSourceQueryTest.<AppRookApplication>await(app::deploy);
             var logger = Logger.create().addLogOutputProvider(new EventBusLogOutputProvider(app,
                     new EventBusLogOutputConfig(settings.getAnnounceAddress())));
             var previous = app.getLogReceiver();
@@ -244,14 +245,14 @@ class LoggerSourceQueryTest {
         var app = standaloneLogger(config, new StoreSpi(handler -> handler.handle(Future.succeededFuture(activeStore.get()))));
         try (AutoCloseable cleanup = () -> stopStandalone(app);
                 var client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY).build()) {
-            LoggerSourceQueryTest.<WiApplication>await(app::deploy);
+            LoggerSourceQueryTest.<AppRookApplication>await(app::deploy);
             var previous = app.getLogReceiver();
             LoggerSourceQueryTest.<Void>await(app::stopApplication);
 
             var newStore = new OutageStore(config);
             activeStore.set(newStore);
             app.setEndPointConfig(standaloneEndpoint());
-            LoggerSourceQueryTest.<WiApplication>await(app::deploy);
+            LoggerSourceQueryTest.<AppRookApplication>await(app::deploy);
             assertNotNull(app.getLogReceiver());
             assertNotSame(previous, app.getLogReceiver());
             var url = "http://" + HOST + ":" + app.getEndPointConfig().getPort() + "/log";
@@ -290,13 +291,13 @@ class LoggerSourceQueryTest {
             waiting.add(() -> handler.handle(Future.succeededFuture(store)));
         }));
         try (AutoCloseable cleanup = () -> stopStandalone(app)) {
-            LoggerSourceQueryTest.<WiApplication>await(app::deploy);
+            LoggerSourceQueryTest.<AppRookApplication>await(app::deploy);
             var previous = waiting.poll(4, TimeUnit.SECONDS);
             assertNotNull(previous);
             LoggerSourceQueryTest.<Void>await(app::stopApplication);
 
             app.setEndPointConfig(standaloneEndpoint());
-            LoggerSourceQueryTest.<WiApplication>await(app::deploy);
+            LoggerSourceQueryTest.<AppRookApplication>await(app::deploy);
             var current = waiting.poll(4, TimeUnit.SECONDS);
             assertNotNull(current);
             previous.run();
@@ -313,7 +314,7 @@ class LoggerSourceQueryTest {
         var delayed = new CompletableFuture<Handler<AsyncResult<LogStoreProvider>>>();
         var app = standaloneLogger(settings, new StoreSpi(delayed::complete));
         try (AutoCloseable cleanup = () -> stopStandalone(app)) {
-            LoggerSourceQueryTest.<WiApplication>await(app::deploy);
+            LoggerSourceQueryTest.<AppRookApplication>await(app::deploy);
             var completion = delayed.get(4, TimeUnit.SECONDS);
             LoggerSourceQueryTest.<Void>await(app::stopApplication);
             var store = new OutageStore(settings);
@@ -417,11 +418,11 @@ class LoggerSourceQueryTest {
         return config;
     }
 
-    private static void join(WiApplication app, String name, int port, DiscoveryConfig discovery) throws Exception {
+    private static void join(AppRookApplication app, String name, int port, DiscoveryConfig discovery) throws Exception {
         app.setClusterConfig(new ClusterConfig(name)
                 .setDiscoverySpiConfig(discovery.setDiscoveryType(DiscoveryType.HTTP))
                 .setCommunicationSpiConfig(new CommunicationSpiConfig(SocketAddress.inetSocketAddress(port, HOST))));
-        LoggerSourceQueryTest.<WiApplication>await(app::deploy);
+        LoggerSourceQueryTest.<AppRookApplication>await(app::deploy);
     }
 
     private static void closeCollector(LoggerApplication collector) throws Exception {
@@ -434,7 +435,7 @@ class LoggerSourceQueryTest {
         }
     }
 
-    private static void stop(WiApplication app) throws Exception {
+    private static void stop(AppRookApplication app) throws Exception {
         try {
             if (app.cluster() != null) {
                 try {

@@ -4,9 +4,13 @@ import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 
 import com.approok.core.json.JsonObject;
 import com.approok.mqtt.broker.MqttQos1ResumeTest.Peer;
@@ -63,41 +67,53 @@ class MqttBrokerCrashRecoveryTest {
     }
 
     private BrokerProcess start() throws Exception {
-        var log = Files.createTempFile(directory, "child-", ".log");
-        var ready = log.resolveSibling(log.getFileName() + ".ready");
+        var ready = Files.createTempDirectory(directory, "child-").resolve("ready");
         String java = Path.of(System.getProperty("java.home"), "bin",
                 System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java").toString();
         String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
         var process = new ProcessBuilder(java, "-cp", classpath, MqttBrokerCrashRecoveryTest.class.getName(),
                 ready.toString(), System.getProperty("mqtt.crashTestStore", "journal"))
-                .directory(directory.toFile()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+                .directory(directory.toFile()).redirectErrorStream(true).start();
+        // Drain the child's pipe so the child never holds a file in the test directory open.
+        var output = new ByteArrayOutputStream();
+        var reader = Thread.ofVirtual().start(() -> {
+            try (var stream = process.getInputStream()) {
+                stream.transferTo(output);
+            } catch (IOException ignored) {
+                // A forceful termination can close the pipe while it is being read.
+            }
+        });
         try {
             long deadline = System.nanoTime() + SECONDS.toNanos(20);
             while (!Files.exists(ready)) {
                 if (process.waitFor(25, MILLISECONDS) || System.nanoTime() >= deadline)
-                    throw new AssertionError("Broker failed to become ready: " + Files.readString(log));
+                    throw new AssertionError("Broker failed to become ready");
             }
-            return new BrokerProcess(process, Integer.parseInt(Files.readString(ready)));
+            return new BrokerProcess(process, Integer.parseInt(Files.readString(ready)), reader);
         } catch (Exception | Error failure) {
-            kill(process);
+            stop(process, reader);
+            failure.addSuppressed(new IllegalStateException("Broker output: " + output.toString(StandardCharsets.UTF_8)));
             throw failure;
         }
     }
 
-    private static void kill(Process process) throws InterruptedException {
-        process.destroyForcibly();
+    private static void stop(Process process, Thread reader) throws InterruptedException {
+        if (process.isAlive()) {
+            process.destroyForcibly();
+        }
         assertTrue(process.waitFor(10, SECONDS), "child broker failed to exit");
+        assertTrue(reader.join(Duration.ofSeconds(5)), "child broker output reader failed to exit");
     }
 
-    private record BrokerProcess(Process process, int port) implements AutoCloseable {
+    private record BrokerProcess(Process process, int port, Thread reader) implements AutoCloseable {
         void crash() throws InterruptedException {
             assertTrue(process.isAlive(), "child broker exited before the crash point");
-            kill(process);
+            stop(process, reader);
             assertNotEquals(0, process.exitValue(), "expected abrupt termination");
         }
 
         @Override public void close() throws InterruptedException {
-            if (process.isAlive()) kill(process);
+            stop(process, reader);
         }
     }
 

@@ -3,7 +3,7 @@ package com.approok.web.app;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.async.Handler;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.*;
@@ -91,13 +91,13 @@ class GatewayRouteDiscoveryTest {
     static class Rest extends RestAPIApplication { Rest() { super("rest", config()); } }
     static class Gateway extends GatewayApplication { Gateway() { super("gateway", config()); } }
     static class Transport extends CommunicationSpi {
-        final WiApplication source;
-        final Map<String, WiApplication> peers;
+        final AppRookApplication source;
+        final Map<String, AppRookApplication> peers;
         final AtomicInteger queries = new AtomicInteger(), updates = new AtomicInteger(), sends = new AtomicInteger();
         final Queue<Runnable> delayed = new ConcurrentLinkedQueue<>();
         final AtomicInteger dropMessages = new AtomicInteger(), dropAcks = new AtomicInteger();
         volatile boolean delay;
-        Transport(WiApplication app, Cluster cluster, Map<String, WiApplication> peers) {
+        Transport(AppRookApplication app, Cluster cluster, Map<String, AppRookApplication> peers) {
             super(app, cluster, new CommunicationSpiConfig()); this.source = app; this.peers = peers;
         }
         @Override public ChannelFuture send(ClusterNode node, AbstractInteractMessage message, int timeout,
@@ -129,13 +129,13 @@ class GatewayRouteDiscoveryTest {
         final Rest rest = fixture.prepare(new Rest(), "/shop");
         final Gateway gateway = fixture.prepare(new Gateway(), "/api");
         final Map<String, ClusterNode> nodes = new ConcurrentHashMap<>();
-        final Map<String, WiApplication> peers = new ConcurrentHashMap<>(Map.of(rest.id(), rest, gateway.id(), gateway));
+        final Map<String, AppRookApplication> peers = new ConcurrentHashMap<>(Map.of(rest.id(), rest, gateway.id(), gateway));
         final Transport transport, publisherTransport;
         final GatewayRouteDiscovery discovery;
         Network() {
             rest.setComSocket(fixture.connection()); gateway.setComSocket(fixture.connection());
             nodes.put(rest.id(), rest); nodes.put(gateway.id(), gateway);
-            for (WiApplication app : peers.values()) {
+            for (AppRookApplication app : peers.values()) {
                 Cluster cluster = new Cluster(); cluster.setNodes(nodes); cluster.setContext(app);
                 app.cluster(cluster); cluster.setCommunicationSpi(new Transport(app, cluster, peers));
             }

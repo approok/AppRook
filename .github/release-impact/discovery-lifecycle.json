@@ -1,0 +1,71 @@
+{
+  "change": "Fix Discovery shutdown, stale membership and same-address HTTP coordinator recovery",
+  "owner": "AppRook maintainers",
+  "next": "Verify Discovery lifecycle and Gateway regression tests on the pull request merge revision.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Close Discovery and cluster communication resources, withdraw stale consumer registrations, and rejoin the HTTP coordinator while preserving live peer sockets.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/cluster/discovery/TCPDiscovery.java",
+        "approok-core/src/main/java/com/approok/core/eventbus/EventBus.java",
+        "approok-web/src/main/java/com/approok/web/http/discoveryV2/HttpDiscoveryV2.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Loopback tests cover repeated TCP teardown and rebinding, stale consumer withdrawal, same-address HTTP coordinator restart, and restoration of live registrations.",
+      "files": [
+        "approok-app/src/test/java/com/approok/app/DiscoveryLifecycleIT.java",
+        "approok-web/src/test/java/com/approok/web/app/GatewayClusterIntegrationTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The fix ships in the existing Core and Web artifacts."
+    },
+    "guide": {
+      "state": "not-needed",
+      "note": "Existing Discovery setup instructions still apply."
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "Running HTTP V2 clients handle coordinator recovery with their existing endpoint."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "Existing Discovery, application and consumer entry points remain supported."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "Cold-start behavior and explicit retry limits remain supported. A running HTTP client with an omitted retry limit keeps trying its coordinator until shutdown."
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "Existing TCP and HTTP examples use the repaired runtime paths."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "Existing JSON fields and value formats remain supported."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The change is delivered in the Java runtime."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "Loopback tests demonstrate the same-address restart and data-path behavior."
+    },
+    "notes": {
+      "state": "not-needed",
+      "note": "This delivery record captures the recovery behavior for the next patch release."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Existing addresses, explicit retry limits, and cluster wire formats remain valid."
+    }
+  }
+}

@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonArray;
@@ -17,7 +17,7 @@ import com.approok.core.socket.http.HttpServerDiagnostics.NodeSample;
 final class HttpServerInspection {
 	private final ClusterInspection cluster;
 
-	HttpServerInspection(WiApplication app) {
+	HttpServerInspection(AppRookApplication app) {
 		cluster = new ClusterInspection(app);
 	}
 

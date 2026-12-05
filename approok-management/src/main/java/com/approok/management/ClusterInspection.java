@@ -13,7 +13,7 @@ import java.util.function.Function;
 import java.util.function.ToLongFunction;
 import java.util.stream.Stream;
 
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.Cluster;
 import com.approok.core.cluster.ClusterNode;
@@ -34,9 +34,9 @@ final class ClusterInspection {
 	static final int INVENTORY_REPORT_BYTES = 512 * 1024;
 	private static final int SNAPSHOT_BATCH_SIZE = 4;
 	private static final long CLOCK_TOLERANCE_MS = 5000;
-	private final WiApplication app;
+	private final AppRookApplication app;
 
-	ClusterInspection(WiApplication app) {
+	ClusterInspection(AppRookApplication app) {
 		this.app = app;
 	}
 

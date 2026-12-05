@@ -5,7 +5,7 @@
   <version>1.0.0</version>
   <properties>
     <approok.version>0.1.0</approok.version>
-    <maven.compiler.release>25</maven.compiler.release>
+    <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
   <dependencies>

@@ -10,7 +10,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonObject;
@@ -24,7 +24,7 @@ import com.approok.core.worker.QueueDiagnostics.WorkerSample;
 final class QueueInspection {
 	private final ClusterInspection cluster;
 
-	QueueInspection(WiApplication app) {
+	QueueInspection(AppRookApplication app) {
 		cluster = new ClusterInspection(app);
 	}
 

@@ -11,7 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import com.approok.cache.CacheDiagnostics;
 import com.approok.cache.CacheDiagnostics.CacheSample;
 import com.approok.cache.CacheDiagnostics.NodeSample;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonObject;
@@ -20,7 +20,7 @@ import com.approok.core.json.JsonObject;
 final class CacheInspection {
 	private final ClusterInspection cluster;
 
-	CacheInspection(WiApplication app) {
+	CacheInspection(AppRookApplication app) {
 		cluster = new ClusterInspection(app);
 	}
 

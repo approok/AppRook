@@ -1,6 +1,6 @@
 # Run your first local application
 
-Both paths use JDK 25 and Maven. The bundled examples run from the AppRook 0.1.0 source tree. If you start with your own Maven project, Maven downloads Core from Maven Central.
+Use JDK 21 or 25 and Maven to build and run the bundled examples from this source tree. The published AppRook 0.1.0 packages on Maven Central require JDK 25.
 
 - **[Run the bundled example](#build-and-run)** to see one JVM deploy an application, print its name and exit. Its `ExampleSupport` helper belongs to the examples project.
 - **[Start your own Maven project](start-a-maven-project.md)** to build an application with your own POM and Java entry point, then [serve your first HTTP route](../how-to/serve-a-greeting.md).

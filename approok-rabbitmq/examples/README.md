@@ -1,6 +1,6 @@
 # Send an invoice through the RabbitMQ EventBus bridge
 
-Use JDK 25, Maven and a development RabbitMQ broker. These commands load the [sample topology](src/main/resources/examples/rabbitmq/definitions.json) into a dedicated vhost and use RabbitMQ's default loopback guest account.
+Use JDK 21 or 25, Maven and a development RabbitMQ broker. These commands load the [sample topology](src/main/resources/examples/rabbitmq/definitions.json) into a dedicated vhost and use RabbitMQ's default loopback guest account.
 
 ```powershell
 rabbitmqctl import_definitions approok-rabbitmq/examples/src/main/resources/examples/rabbitmq/definitions.json

@@ -69,13 +69,13 @@ final class MqttSession {
         return true;
     }
 
-    void unsubscribe(String topic) {
+    boolean unsubscribe(String topic) {
         var removed = subscriptions.get(topic);
-        if (removed != null) {
-            if (stored()) broker.journal().unsubscribe(persistentId, topic);
-            subscriptions.remove(topic);
-            removeSubscription(removed);
-        }
+        if (removed == null) return false;
+        if (stored()) broker.journal().unsubscribe(persistentId, topic);
+        subscriptions.remove(topic);
+        removeSubscription(removed);
+        return true;
     }
 
     private void removeSubscription(Subscription subscription) {
@@ -113,11 +113,13 @@ final class MqttSession {
         if (broker.unavailable()) return false;
         if (discarded) return true; // A clean start ended the original target session.
         var message = publication.message;
-        if (grant == MqttQoS.AT_MOST_ONCE || message.fixedHeader().qosLevel() == MqttQoS.AT_MOST_ONCE) {
+        boolean reliable = grant == MqttQoS.AT_LEAST_ONCE && message.fixedHeader().qosLevel() == MqttQoS.AT_LEAST_ONCE;
+        int bytes = owner == null ? publication.wireBytes : owner.deliveryBytes(message, reliable, publication.wireBytes);
+        if (bytes == 0) return true; // The negotiated packet limit excludes this recipient.
+        if (!reliable) {
             if (owner != null) owner.sendAtMostOnce(message);
             return true;
         }
-        int bytes = publication.wireBytes;
         if (pending.size() >= limits.maxInflightPerSession() || !broker.reserveInflight(bytes)) return false;
         do {
             lastId = lastId % 65535 + 1;
@@ -141,7 +143,7 @@ final class MqttSession {
     Collection<Delivery> pending() { return pending.values(); }
     boolean connected() { return owner != null; }
 
-    private boolean stored() { return persistentId != null && broker.journal() != null; }
+    boolean stored() { return persistentId != null && broker.journal() != null; }
 
     void restoreDelivery(int id, String topic, byte[] payload, int bytes, boolean sent) {
         if (pending.size() >= limits.maxInflightPerSession() || !broker.reserveInflight(bytes))
@@ -156,15 +158,14 @@ final class MqttSession {
         if (!delivery.sent && stored()) broker.journal().markSent(persistentId, delivery.id);
     }
 
-    /** Returns whether this acknowledgement changed durable state. */
+    /** Returns whether this acknowledgement completed a sent delivery. */
     boolean acknowledge(int id) {
         var delivery = pending.get(id);
         if (delivery == null || !delivery.sent) return false;
-        boolean durable = stored();
-        if (durable) broker.journal().acknowledge(persistentId, id);
+        if (stored()) broker.journal().acknowledge(persistentId, id);
         pending.remove(id);
         releaseDelivery(delivery);
-        return durable;
+        return true;
     }
 
     private void releaseDelivery(Delivery delivery) {

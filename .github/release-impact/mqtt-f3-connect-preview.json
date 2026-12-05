@@ -1,0 +1,80 @@
+{
+  "change": "Add the opt-in MQTT 5 connection preview",
+  "owner": "AppRook maintainers",
+  "next": "Verify the Java 25 and delivery checks on the pull request before merging.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Accept transient MQTT 5 connections alongside MQTT 3.1.1 and validate CONNECT and DISCONNECT session settings.",
+      "files": [
+        "approok-mqtt-broker/src/main/java/com/approok/mqtt/broker/MqttConnection.java",
+        "approok-mqtt-broker/src/main/java/com/approok/mqtt/broker/Mqtt5Handshake.java",
+        "approok-mqtt-broker/src/main/java/com/approok/mqtt/broker/Mqtt5ConnectProperties.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Exercise raw TCP CONNECT, PING, invalid DISCONNECT session expiry, HiveMQ interoperability and the existing journal path.",
+      "files": [
+        "approok-mqtt-broker/src/test/java/com/approok/mqtt/broker/Mqtt5HandshakeTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The existing MQTT broker module provides the preview."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The broker README describes the opt-in profile and its delivery scope.",
+      "files": [
+        "approok-mqtt-broker/README.md"
+      ]
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The broker README contains the configuration example."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The existing broker application and configuration entry points provide the preview."
+    },
+    "configs": {
+      "state": "ready",
+      "note": "The default profile stays MQTT 3.1.1. The optional profile adds MQTT 5 connections to the same listener.",
+      "files": [
+        "approok-mqtt-broker/README.md",
+        "approok-mqtt-broker/src/main/java/com/approok/mqtt/broker/MqttBrokerConfig.java"
+      ]
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "The interoperability regression uses an independent MQTT 5 client."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The new profile uses the existing protocols configuration field."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The broker module documents the preview."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "Loopback tests exercise the connection flow."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "The MQTT 5 preview is opt-in and currently covers connection negotiation, keep-alive and disconnect.",
+      "files": [
+        "approok-mqtt-broker/README.md"
+      ]
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Existing MQTT 3.1.1 deployments keep the default configuration and journal layout."
+    }
+  }
+}

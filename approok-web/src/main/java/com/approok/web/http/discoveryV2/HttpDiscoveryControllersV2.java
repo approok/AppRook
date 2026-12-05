@@ -128,15 +128,6 @@ public final class HttpDiscoveryControllersV2 {
 								members = new com.approok.core.json.JsonArray();
 							}
 
-							// Broadcast the reconnecting node to all existing peers so they can
-							// accept the incoming comm socket from this node.
-							if (nodeId != null) {
-								try {
-									discovery.broadcastJoinToExistingNodes(nodeId);
-								} catch (Exception ignore) {
-								}
-							}
-
 							// Synthetic token — not queued, client won't poll joinStatus.
 							String syntheticToken = "reconnect-" + (nodeId != null ? nodeId : "unknown")
 									+ "-" + System.currentTimeMillis();

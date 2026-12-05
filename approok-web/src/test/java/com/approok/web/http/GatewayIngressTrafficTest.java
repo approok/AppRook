@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -43,6 +42,7 @@ import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.HttpVersion;
+import io.netty.util.NetUtil;
 
 class GatewayIngressTrafficTest {
 	@TempDir Path directory;
@@ -179,7 +179,7 @@ class GatewayIngressTrafficTest {
 		var legacy = Files.writeString(directory.resolve("legacy.csv"), peer + "," + peer + ",TR\n");
 		try (var fixture = new ProxyTestSupport(new HttpClientConfig())) {
 			var ingress = fixture.server.configureIngress(legacy.toString());
-			ingress.record(InetAddress.ofLiteral(peer));
+			ingress.record(NetUtil.createInetAddressFromIpAddressString(peer));
 			assertEquals(new CountryGroup("TR", 1, 1), fixture.context.trafficDiagnostics()
 					.sample("gateway").gatewayIngress().groups().getFirst());
 		}
@@ -187,8 +187,8 @@ class GatewayIngressTrafficTest {
 			try (var fixture = new ProxyTestSupport(new HttpClientConfig())) {
 				var ingress = fixture.server.configureIngress(mode == CountryData.NOT_CONFIGURED
 						? null : directory.resolve("missing.csv").toString());
-				ingress.record(InetAddress.ofLiteral(peer));
-				ingress.record(InetAddress.ofLiteral("127.0.0.1"));
+				ingress.record(NetUtil.createInetAddressFromIpAddressString(peer));
+				ingress.record(NetUtil.createInetAddressFromIpAddressString("127.0.0.1"));
 				var report = fixture.context.trafficDiagnostics().sample("gateway").gatewayIngress();
 				assertEquals(mode, report.countryData());
 				assertEquals(Set.of(new CountryGroup("PRIVATE", 1, 1), new CountryGroup("UNKNOWN", 1, 1)),
@@ -219,7 +219,7 @@ class GatewayIngressTrafficTest {
 
 	private static FixtureChannel channel(ProxyTestSupport fixture, GatewayIngress ingress, String peer, int port, boolean decode)
 			throws Exception {
-		var address = new InetSocketAddress(InetAddress.ofLiteral(peer), port);
+		var address = new InetSocketAddress(NetUtil.createInetAddressFromIpAddressString(peer), port);
 		var channel = new EmbeddedChannel(false, false) {
 			@Override protected SocketAddress remoteAddress0() { return address; }
 		};

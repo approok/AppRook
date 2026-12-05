@@ -19,6 +19,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
 
 import com.approok.core.json.JsonObject;
+import com.approok.core.utils.HttpResponseBodyLimits;
 import com.approok.security.OAuthAccessTokens;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
@@ -224,7 +225,7 @@ final class GoogleOidcProvider implements AutoCloseable {
     }
 
     private CompletableFuture<HttpResponse<String>> send(HttpRequest request) {
-        var response = http.sendAsync(request, HttpResponse.BodyHandlers.limiting(
+        var response = http.sendAsync(request, HttpResponseBodyLimits.limiting(
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8), 256 * 1024));
         return response.copy().orTimeout(TIMEOUT.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
                 .whenComplete((ignored, failure) -> {

@@ -51,6 +51,7 @@ import com.approok.auth.OAuthAuthorizationServerApplication;
 import com.approok.auth.OAuthConnectionsApplication;
 import com.approok.core.SslConfig;
 import com.approok.core.app.EventBusApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.WiApplication;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Future;
@@ -345,7 +346,7 @@ class OAuthCrmIntegrationTest {
                     }
                 });
                 contextBlocked.get(5, TimeUnit.SECONDS);
-                var initialization = new CompletableFuture<AsyncResult<WiApplication>>();
+                var initialization = new CompletableFuture<AsyncResult<AppRookApplication>>();
                 app.initEndPoint(initialization::complete);
                 var prepared = new CompletableFuture<Void>();
                 app.runOnWorker(ignored -> prepared.complete(null));
@@ -373,7 +374,7 @@ class OAuthCrmIntegrationTest {
             Path store = directory.resolve("failed-stop.bin");
             var app = calendarRuntime(tls.serverConfig(), store);
             try {
-                ExampleSupport.<WiApplication>await(app::initEndPoint);
+                ExampleSupport.<AppRookApplication>await(app::initEndPoint);
                 var stopFailure = new IllegalStateException("Fixture HTTP stop failure");
                 app.webServer().beforeStop(() -> Future.failedFuture(stopFailure));
                 var failure = assertThrows(ExecutionException.class, () -> ExampleSupport.<Void>await(app::stopApplication));

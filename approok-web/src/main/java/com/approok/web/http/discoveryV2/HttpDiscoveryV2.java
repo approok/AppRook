@@ -15,6 +15,8 @@ import com.approok.core.Node;
 import com.approok.core.app.WiApplication;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Future;
+import com.approok.core.async.Futures;
+import com.approok.core.async.Promise;
 import com.approok.core.async.Handler;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.ClusterNode;
@@ -31,6 +33,7 @@ import com.approok.core.type.TopologyChangeEventType;
 import com.approok.core.utils.UtilNetwork;
 import com.approok.core.utils.WiUUID;
 import com.approok.core.socket.SocketAddress;
+import com.approok.core.socket.tcp.NetworkClientConfig;
 import com.approok.core.socket.tcp.NetworkClientConfig;
 import com.approok.core.socket.tcp.TCPClient;
 import com.approok.core.socket.tcp.TCPMessageSocket;
@@ -63,16 +66,17 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 	private volatile boolean stopped;
 	private final DiscoveryChannelCatalog channelCatalog;
 
-	private final Map<String, JsonObject> joinStatusByToken = new ConcurrentHashMap<>();
-	private final Map<String, String> tokenByNodeId = new ConcurrentHashMap<>();
-	private final Deque<String> joinTokenQueue = new ArrayDeque<>();
+	private final Map<String, JsonObject> joinStatusByToken;
+	private final Map<String, String> tokenByNodeId;
+	private final Deque<String> joinTokenQueue;
 	private volatile String activeJoinToken;
 	private DefaultEventBusRegistryService evetBusRegistryService;
 
-	private final java.util.concurrent.atomic.AtomicInteger mReConnectAttempt = new java.util.concurrent.atomic.AtomicInteger(
-			0);
+	private boolean recovering;
+	private Promise<Void> startup;
+	private Future<Void> shutdown;
 
-	private final java.util.Set<String> finalizedJoinTokens = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	private final java.util.Set<String> finalizedJoinTokens;
 
 	/**
 	 * Creates a HTTP discovery v2 with the supplied hosting AppRook context and configuration.
@@ -81,11 +85,16 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 	 * @param config settings to use
 	 */
 	public HttpDiscoveryV2(Context context, DiscoveryConfig config) {
+		super(context, config, false);
 		this.httpDiscoveryClient = new HttpDiscoveryClientV2(context);
 		this.channelCatalog = new DiscoveryChannelCatalog(context);
 		this.evetBusRegistryService = new DefaultEventBusRegistryService(context);
-		super(context, config);
-
+		// Preserve the initialization hook's position between the delegates and the join state.
+		init();
+		this.joinStatusByToken = new ConcurrentHashMap<>();
+		this.tokenByNodeId = new ConcurrentHashMap<>();
+		this.joinTokenQueue = new ArrayDeque<>();
+		this.finalizedJoinTokens = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	}
 
 	@Override
@@ -183,6 +192,28 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 	@Override
 	public synchronized void start(Handler<AsyncResult<Void>> handler) {
 		if (stopped) { handler.handle(Future.failedFuture("Discovery stopped")); return; }
+		if (startup != null) {
+			startup.onComplete(handler);
+			return;
+		}
+		var started = Promise.<Void>promise();
+		startup = started;
+		started.onComplete(result -> {
+			synchronized (this) { startup = null; }
+			handler.handle(result);
+		});
+		try {
+			startHttpDiscovery(result -> {
+				if (result.succeeded()) started.tryComplete();
+				else started.tryFail(result.cause());
+			});
+		} catch (RuntimeException failure) {
+			started.tryFail(failure);
+		}
+	}
+
+	private void startHttpDiscovery(Handler<AsyncResult<Void>> handler) {
+		httpDiscoveryClient.useClientGroup(discoveryClientGroup());
 		channelCatalog.registerPublisher();
 		if (isServer()) {
 			// First, detect if there is another discovery server already active.
@@ -210,12 +241,13 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 							joinTokenQueue.clear();
 							joinStatusByToken.clear();
 							tokenByNodeId.clear();
+							finalizedJoinTokens.clear();
 						} catch (Exception ignore) {
 						}
 
 						activeJoinToken = null;
 
-						connectHttpDiscoveryServerV2(false, handler);
+						connectHttpDiscoveryServerV2(false, 0, handler);
 					} else {
 						// No other server reachable -> start local discovery server.
 						try {
@@ -245,7 +277,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 		}
 
 		// Client-only start path
-		connectHttpDiscoveryServerV2(false, handler);
+		connectHttpDiscoveryServerV2(false, 0, handler);
 	}
 
 	private synchronized boolean activate(boolean docsReady) {
@@ -291,36 +323,55 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 
 	@Override
 	public synchronized void stop(Handler<AsyncResult<Void>> handler) {
-		stopped = true;
-		activeServer = false;
-		channelCatalog.close();
-		HttpServer owned = httpServer;
-		if (owned == null) handler.handle(Future.succeededFuture());
-		else owned.stopGracefully().onComplete(closed -> {
-			if (closed.failed()) handler.handle(closed);
-			else owned.getEventLoopGroup().terminationFuture().addListener(done ->
-					handler.handle(done.isSuccess() ? Future.succeededFuture() : Future.failedFuture(done.cause())));
-		});
-	}
-
-	private void connectHttpDiscoveryServerV2(boolean reconnect, Handler<AsyncResult<Void>> handler) {
-		if (stopped) { handler.handle(Future.failedFuture("Discovery stopped")); return; }
-		try {
-			httpDiscoveryClient.sendDiscoveryRequest(reconnect, arDisc -> {
-				if (arDisc.succeeded()) {
-					mReConnectAttempt.set(0);
-					joinAndMesh(reconnect, handler);
-				} else {
-					scheduleReconnect(handler, reconnect, arDisc.cause());
-				}
+		if (shutdown == null) {
+			var stoppedDiscovery = Promise.<Void>promise();
+			shutdown = stoppedDiscovery.future();
+			stopped = true;
+			recovering = false;
+			if (startup != null) startup.tryFail(new IllegalStateException("Discovery stopped"));
+			activeServer = false;
+			getContext().getAttributes().put("isHttpDiscoveryServer", false);
+			channelCatalog.close();
+			evetBusRegistryService.getConsumers().clear();
+			var clients = stopDiscoveryClients();
+			joinTokenQueue.clear();
+			joinStatusByToken.clear();
+			tokenByNodeId.clear();
+			finalizedJoinTokens.clear();
+			activeJoinToken = null;
+			var listener = Promise.<Void>promise();
+			HttpServer owned = httpServer;
+			if (owned == null) listener.tryComplete();
+			else owned.stopGracefully().onComplete(closed -> {
+				if (closed.failed()) listener.tryFail(closed.cause());
+				else owned.getEventLoopGroup().terminationFuture().addListener(done -> {
+					if (done.isSuccess()) listener.tryComplete();
+					else listener.tryFail(done.cause());
+				});
 			});
-		} catch (Exception e) {
-			scheduleReconnect(handler, reconnect, e);
+			Futures.join(clients, listener.future()).onComplete(result -> {
+				if (result.succeeded()) stoppedDiscovery.tryComplete();
+				else stoppedDiscovery.tryFail(result.cause());
+			});
 		}
+		shutdown.onComplete(handler);
 	}
 
-	private void joinAndMesh(Handler<AsyncResult<Void>> handler) {
-		joinAndMesh(false, handler);
+	private void connectHttpDiscoveryServerV2(boolean reconnect, int attempt, Handler<AsyncResult<Void>> handler) {
+		if (stopped) { handler.handle(Future.failedFuture("Discovery stopped")); return; }
+		Handler<AsyncResult<Void>> completed = result -> {
+			if (result.succeeded()) handler.handle(result);
+			else scheduleReconnect(reconnect, attempt, result.cause(), handler);
+		};
+		try {
+			httpDiscoveryClient.sendDiscoveryRequest(reconnect, probe -> {
+				if (stopped) handler.handle(Future.failedFuture("Discovery stopped"));
+				else if (probe.succeeded()) joinAndMesh(reconnect, completed);
+				else completed.handle(probe);
+			});
+		} catch (Exception failure) {
+			completed.handle(Future.failedFuture(failure));
+		}
 	}
 
 	private void joinAndMesh(boolean reconnect, Handler<AsyncResult<Void>> handler) {
@@ -331,15 +382,16 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 			}
 			JsonArray joinReq = new JsonArray().add(selfEntry);
 			httpDiscoveryClient.requestJoin(joinReq, arResp -> {
+				if (stopped) { handler.handle(Future.failedFuture("Discovery stopped")); return; }
 				if (arResp.failed()) {
-					scheduleReconnect(handler, reconnect, arResp.cause());
+					handler.handle(Future.failedFuture(arResp.cause()));
 					return;
 				}
 
 				JsonObject resp = arResp.result();
 				String token = resp != null ? resp.getString("token") : null;
 				if (token == null || token.isEmpty()) {
-					scheduleReconnect(handler, reconnect, new IllegalStateException("Join token missing"));
+					handler.handle(Future.failedFuture("Join token missing"));
 					return;
 				}
 
@@ -386,7 +438,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 						// No members yet — poll (same as normal join pending case)
 						httpDiscoveryClient.waitForJoinResult(token, 1000, 120000, arList -> {
 							if (arList.failed()) {
-								scheduleReconnect(handler, reconnect, arList.cause());
+								handler.handle(Future.failedFuture(arList.cause()));
 								return;
 							}
 							HttpDiscoveryMesh mesh = new HttpDiscoveryMesh(this);
@@ -440,7 +492,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 
 				httpDiscoveryClient.waitForJoinResult(token, 1000, 120000, arList -> {
 					if (arList.failed()) {
-						scheduleReconnect(handler, reconnect, arList.cause());
+						handler.handle(Future.failedFuture(arList.cause()));
 						return;
 					}
 
@@ -451,30 +503,24 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 				});
 			});
 		} catch (Exception e) {
-			scheduleReconnect(handler, reconnect, e);
+			handler.handle(Future.failedFuture(e));
 		}
 	}
 
-	private void scheduleReconnect(Handler<AsyncResult<Void>> handler, boolean reconnect, Throwable cause) {
+	private void scheduleReconnect(boolean reconnect, int attempt, Throwable cause, Handler<AsyncResult<Void>> handler) {
+		int limit = reconnect ? getConfig().httpRecoveryAttempts() : getConfig().getReconnectAttempts();
+		if (stopped || limit != -1 && attempt >= limit) {
+			handler.handle(Future.failedFuture(cause));
+			return;
+		}
+		long interval = getConfig().getReconnectInterval();
+		if (interval <= 0) interval = 5000;
+		getContext().logger().warn("HTTP Discovery retry in " + interval + " ms: " + cause);
 		try {
-			long interval = getConfig() != null ? getConfig().getReconnectInterval() : 5000;
-			if (interval <= 0) {
-				interval = 5000;
-			}
-
-			int maxAttempts = getConfig() != null ? getConfig().getReconnectAttempts() : -1;
-			int attempt = mReConnectAttempt.getAndIncrement();
-			if (maxAttempts != -1 && attempt >= maxAttempts) {
-				handler.handle(Future.failedFuture("Attempt to reconnect to discovery server failed."));
-				return;
-			}
-
-			getContext().logger().error("[HTTP-DISCOVERY-V2] Discovery server not reachable. Retrying in "
-					+ (interval / 1000) + " seconds" + (cause != null ? " -> " + cause.getMessage() : ""));
-
-			getContext().timer(t -> connectHttpDiscoveryServerV2(reconnect, handler), interval);
-		} catch (Exception e) {
-			handler.handle(Future.failedFuture(e));
+			discoveryClientGroup().schedule(() -> connectHttpDiscoveryServerV2(reconnect, attempt + 1, handler),
+					interval, java.util.concurrent.TimeUnit.MILLISECONDS);
+		} catch (IllegalStateException | java.util.concurrent.RejectedExecutionException shutdown) {
+			handler.handle(Future.failedFuture(shutdown));
 		}
 	}
 
@@ -519,72 +565,113 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 	}
 
 	@Override
-	public void joinCluster(ClusterNode node, boolean createCommSocket, Handler<AsyncResult<ClusterNode>> handler) {
+	public synchronized void joinCluster(ClusterNode node, boolean createCommSocket, Handler<AsyncResult<ClusterNode>> handler) {
 		// V2 rule: no socket creation here; only register membership.
 		// IMPORTANT: topologyChanged is deferred until mesh is complete.
 		try {
-			if (node == null || node.id() == null) {
-				handler.handle(Future.failedFuture(new IllegalArgumentException("node or nodeId is null")));
+			if (stopped || node == null || node.id() == null) {
+				handler.handle(Future.failedFuture(new IllegalArgumentException("Invalid Discovery member or Discovery stopped")));
 				return;
 			}
 
-			cluster().getNodes().put(node.id(), node);
-			handler.handle(Future.succeededFuture(node));
+			ClusterNode current = cluster().getNodes().compute(node.id(), (id, existing) ->
+					existing != null && existing.getComSocket() != null && existing.getComSocket().isActive() ? existing : node);
+			handler.handle(Future.succeededFuture(current));
 		} catch (Exception e) {
-			handler.handle(Future.failedFuture(e));
-		}
-	}
-
-	public void createComSocket(SocketAddress comAddress, Handler<AsyncResult<TCPMessageSocket>> handler) {
-		try {
-			TCPClient client = new TCPClient(getContext(), getConfig().getClientConfig()).setRemoteAddress(comAddress);
-
-			client.connect().onSuccess(clientSocket -> {
-
-				try {
-					clientSocket.handler(discMessage -> {
-						if (discMessage.getCode() == TcpMessageCode.TCP_CLUSTER_NODE_COM_SOCKET_CREATED_OK) {
-							handler.handle(Future.succeededFuture((TCPMessageSocket) clientSocket));
-						}
-						cluster().getCommunicationSpi().getMessageReceiveHandler().handle(discMessage);
-					});
-
-					clientSocket.onConnectionClosed(hndlrClose -> {
-						cluster().getCommunicationSpi().onClientClosed().handle((TCPMessageSocket) hndlrClose);
-					});
-
-					TCPMessage message = new TCPMessage().setCode(TcpMessageCode.TCP_CLUSTER_NODE_COM_SOCKET_CREATED)
-							.setNodeId(getContext().id()).setPayload(Buffer.buffer(""));
-
-					ChannelFuture f = clientSocket.writeAndFlush(message.serialize().toComBuff());
-
-					f.addListener(fut -> {
-						if (!fut.isSuccess()) {
-							client.close();
-							handler.handle(Future.failedFuture(fut.cause()));
-						}
-					});
-
-				} catch (Exception e) {
-					handler.handle(Future.failedFuture(e));
-				}
-
-			}).onFailure(handleFail -> {
-				handler.handle(Future.failedFuture(handleFail));
-			});
-		} catch (Exception e) {
-			e.printStackTrace();
 			handler.handle(Future.failedFuture(e));
 		}
 	}
 
 	@Override
-	public void processMeshStatus(AbstractInteractMessage message) {
+	public void createComSocket(SocketAddress comAddress, Handler<AsyncResult<TCPMessageSocket>> handler) {
+		var completion = Promise.<TCPMessageSocket>promise();
+		completion.onComplete(handler);
+		try {
+			var settings = new NetworkClientConfig(getConfig().getClientConfig());
+			settings.setReconnectAttempts(0);
+			TCPClient client = discoveryTcpClient(comAddress, settings);
+			client.connect().onComplete(connected -> {
+				if (connected.failed()) {
+					completion.tryFail(connected.cause());
+					return;
+				}
+				TCPMessageSocket socket = connected.result();
+				try {
+					var timeout = socket.eventLoop().schedule(() -> completion.tryFail(
+							new java.util.concurrent.TimeoutException("Discovery communication handshake timed out")),
+							Math.max(1, settings.getSocketTimeout()), java.util.concurrent.TimeUnit.MILLISECONDS);
+					completion.onComplete(result -> {
+						timeout.cancel(false);
+						if (result.failed()) socket.close();
+					});
+					socket.closeFuture().addListener(closed -> {
+						completion.tryFail(new java.io.IOException("Discovery communication closed during handshake"));
+						cluster().getCommunicationSpi().notifyClientClosed(socket);
+					});
+					socket.handler(message -> {
+						if (message.getCode() == TcpMessageCode.TCP_CLUSTER_NODE_COM_SOCKET_CREATED_OK) {
+							completion.tryComplete(socket);
+						} else {
+							cluster().getCommunicationSpi().getMessageReceiveHandler().handle(message);
+						}
+					});
+					TCPMessage message = new TCPMessage().setCode(TcpMessageCode.TCP_CLUSTER_NODE_COM_SOCKET_CREATED)
+							.setNodeId(getContext().id()).setPayload(Buffer.buffer(""));
+					socket.writeAndFlush(message.serialize().toComBuff()).addListener(written -> {
+						if (!written.isSuccess()) completion.tryFail(written.cause());
+					});
+				} catch (Exception failure) {
+					socket.close();
+					completion.tryFail(failure);
+				}
+			});
+		} catch (Exception failure) {
+			completion.tryFail(failure);
+		}
+	}
+
+	boolean hasMeshConnection(ClusterNode peer) {
+		ClusterNode current = cluster().getNodeById(peer.id());
+		return current != null && java.util.Objects.equals(current.getComAddress(), peer.getComAddress())
+				&& current.getComSocket() != null && current.getComSocket().isActive();
+	}
+
+	synchronized Future<Void> attachMeshConnection(ClusterNode peer, TCPMessageSocket connection) {
+		if (stopped || !connection.isActive()) {
+			connection.close();
+			return Future.failedFuture("Discovery communication closed during join");
+		}
+		if (hasMeshConnection(peer)) {
+			connection.close();
+			return Future.succeededFuture();
+		}
+		peer.setComSocket(connection);
+		ClusterNode old = cluster().getNodes().put(peer.id(), peer);
+		var oldConnection = cluster().getCommunicationSpi().getCommClients().put(peer.id(), connection);
+		if (old != null && old.getComSocket() != null && old.getComSocket() != connection) old.getComSocket().close();
+		if (oldConnection != null && oldConnection != connection) oldConnection.close();
+		if (!connection.isActive()) {
+			leaveNode(peer);
+			return Future.failedFuture("Discovery communication closed during join");
+		}
+		cluster().getTopologyChangeHandler().topologyChanged(old == null ? TopologyChangeEventType.NODE_JOINED
+				: TopologyChangeEventType.NODE_RECONNECTED, peer);
+		return Future.succeededFuture();
+	}
+
+	@Override
+	public synchronized void processMeshStatus(AbstractInteractMessage message) {
+		if (stopped || !activeServer) return;
 		try {
 			JsonObject payload = message.deserializePayload();
 
 			String token = payload.getString("token");
 			String nodeId = payload.getString("nodeId", message.getNodeId());
+			if (nodeId == null || cluster().getNodeById(nodeId) == null
+					|| message.getSocket() == null || !message.getSocket().isActive()) {
+				message.replyFail("Discovery member has disconnected");
+				return;
+			}
 
 			// If this is the first mesh status from this node, register its incoming com
 			// socket. Also replace if the existing socket is shut down (e.g. after
@@ -730,7 +817,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 					joinStatusByToken.put(token, st);
 					getContext().logger().info("[HTTP-DISCOVERY-V2][MESH_STATUS][RECONNECT] token=" + token + " nodeId="
 							+ nodeId + " — reconnect mesh done (synthetic token, no queue ops)");
-					// completeActiveJoin is intentionally skipped — token was never queued.
+					broadcastJoinToExistingNodes(nodeId);
 				} else {
 					// Normal join: fire topologyChanged, attach join list, broadcast to peers.
 					try {
@@ -870,7 +957,8 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 	}
 
 	@Override
-	public void processJoinRequest(AbstractInteractMessage message) {
+	public synchronized void processJoinRequest(AbstractInteractMessage message) {
+		if (stopped) return;
 		try {
 			// Payload is expected to be a single node definition (JsonObject) for the
 			// joining node.
@@ -959,93 +1047,45 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 	}
 
 	@Override
-	public void reConnectToDiscovery() {
-		// Reconnect path: probe discovery with reconnect hint so server can respond
-		// with
-		// lightweight membership (only discovery entry). This lets the node rebuild the
-		// missing discovery<->node comm socket while assuming the rest of the mesh is
-		// preserved.
-		if (isServer()) {
-			return;
-		}
-		connectHttpDiscoveryServerV2(true, ar -> {
-			if (ar.succeeded()) {
-				getContext().logger().warn("Successfully reconnected to the Discovery Server");
-			} else {
-				getContext().logger().error(ar.cause());
-			}
+	public synchronized void reConnectToDiscovery() {
+		if (stopped || activeServer || recovering) return;
+		recovering = true;
+		connectHttpDiscoveryServerV2(true, 0, result -> {
+			synchronized (this) { recovering = false; }
+			if (stopped) return;
+			if (result.succeeded()) getContext().logger().info("Rejoined the HTTP Discovery coordinator");
+			else getContext().logger().error(result.cause());
 		});
 	}
 
 	@Override
-	public void leaveNode(Node node) {
-		if (stopped) return;
-		try {
-			if (!(node instanceof ClusterNode)) {
-				return;
-			}
-			ClusterNode clusterNode = (ClusterNode) node;
-			if (clusterNode.id() == null || clusterNode.id().equals(getContext().id())) {
-				return;
-			}
-
-			boolean isLeavingDiscoveryServer = false;
-			try {
-				Object v = clusterNode.getAttributes() != null
-						? clusterNode.getAttributes().get("isHttpDiscoveryServer")
-						: null;
-				isLeavingDiscoveryServer = v instanceof Boolean b && b;
-			} catch (Exception ignore) {
-			}
-
-			// Best-effort cleanup
-			try {
-				var sock = cluster().getCommunicationSpi().getCommClients().remove(clusterNode.id());
-				if (sock != null) {
-					try {
-						sock.close();
-					} catch (Exception ignore) {
-					}
-				}
-			} catch (Exception ignore) {
-			}
-
-			try {
-				cluster().getNodes().remove(clusterNode.id());
-			} catch (Exception ignore) {
-			}
-			try {
-				cluster().getTopologyChangeHandler().topologyChanged(TopologyChangeEventType.NODE_LEFT, clusterNode);
-			} catch (Exception ignore) {
-			}
-
-			// Failover behavior: if active discovery left, reconfigure.
-			if (isLeavingDiscoveryServer) {
-				if (!isServer()) {
-					// Client-configured nodes should reconnect to whichever discovery becomes
-					// available.
-					reConnectToDiscovery();
-				} else {
-					getContext().logger().warn("Active Discovery Server left the cluster. Node " + getContext().name()
-							+ " re-configuring as discovery server");
-					try {
-						// Start our own HTTP discovery server on this node.
-						start(ar -> {
-							if (ar.succeeded()) {
-								getContext().logger().warn("Node " + getContext().name()
-										+ ", successfully re-configured as a Discovery Server");
-							} else {
-								getContext().logger().error(ar.cause());
-							}
-						});
-					} catch (Exception e) {
-						getContext().logger().error(e);
-					}
-				}
-			}
-		} catch (Exception e) {
-			getContext().logger().error(e);
+	public synchronized void leaveNode(Node node) {
+		if (stopped || !(node instanceof ClusterNode peer) || peer.id().equals(getContext().id())) return;
+		var connection = peer.getComSocket();
+		if (connection != null && connection.isActive()) return;
+		if (!cluster().getNodes().remove(peer.id(), peer)) return;
+		if (connection != null) cluster().getCommunicationSpi().getCommClients().remove(peer.id(), connection);
+		removeJoinState(peer.id());
+		cluster().getTopologyChangeHandler().topologyChanged(TopologyChangeEventType.NODE_LEFT, peer);
+		if (Boolean.TRUE.equals(peer.attribute("isHttpDiscoveryServer"))) {
+			if (isServer()) start(result -> {
+				if (result.failed() && !stopped) getContext().logger().error(result.cause());
+			});
+			else reConnectToDiscovery();
 		}
+	}
+
+	private void removeJoinState(String nodeId) {
+		tokenByNodeId.remove(nodeId);
+		for (var entry : joinStatusByToken.entrySet()) {
+			if (!nodeId.equals(entry.getValue().getString("nodeId"))) continue;
+			String token = entry.getKey();
+			joinStatusByToken.remove(token, entry.getValue());
+			joinTokenQueue.remove(token);
+			finalizedJoinTokens.remove(token);
+			if (token.equals(activeJoinToken)) activeJoinToken = null;
+		}
+		tryActivateNextJoin();
 	}
 
 	@Override

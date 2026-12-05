@@ -1,0 +1,42 @@
+{
+  "change": "Reduce QueueWorker metric sampling cost and correct the initial admission rate",
+  "owner": "AppRook maintainers",
+  "next": "Verify the Java 25 and delivery checks on the pull request.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Count waiting and running entries in one local pass for standard caches, preserve custom counts, and calculate admissions from observed count and elapsed milliseconds.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/worker/QueueWorkerCache.java",
+        "approok-core/src/main/java/com/approok/core/worker/QueueWorkerMetrics.java",
+        "approok-core/src/main/java/com/approok/core/worker/QueueDiagnostics.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Cover in-place status changes, local removals, custom counts and filters, startup and backlog accounting, and the serialized admission rate. Exercise local worker load through Management.",
+      "files": [
+        "approok-core/src/test/java/com/approok/core/worker/QueueWorkerMetricsTest.java",
+        "approok-management/src/test/java/com/approok/management/ManagementLocalAdminTest.java"
+      ]
+    },
+    "catalog": {"state": "not-needed", "note": "The existing Core artifact ships the fix."},
+    "guide": {"state": "not-needed", "note": "The existing Management views expose the corrected measurements."},
+    "how-to": {"state": "not-needed", "note": "QueueWorker metrics use the existing configuration."},
+    "api": {
+      "state": "ready",
+      "note": "The getter documents admission rate and its first-second behavior.",
+      "files": ["approok-core/src/main/java/com/approok/core/worker/QueueWorkerMetrics.java"]
+    },
+    "configs": {"state": "not-needed", "note": "Queue configuration keys and defaults remain compatible."},
+    "example": {"state": "not-needed", "note": "The existing runtime and Management tests exercise queue reporting."},
+    "json": {"state": "not-needed", "note": "The existing metrics payload retains its field names."},
+    "site": {"state": "not-needed", "note": "The fix is contained in the Java repository."},
+    "demo": {"state": "not-needed", "note": "The tests cover the reported behavior with local queue data."},
+    "notes": {"state": "not-needed", "note": "This delivery record captures the correction for the next release."},
+    "migration": {"state": "not-needed", "note": "Existing public signatures, payload fields, and persisted queue entries remain compatible."}
+  }
+}

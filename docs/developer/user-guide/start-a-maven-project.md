@@ -4,7 +4,7 @@ Build an application that sends a local EventBus request and prints its reply. Y
 
 ## Before you start
 
-Run `mvn -version` and check that Maven is using JDK 25. The POM below declares `com.approok:approok-core:0.1.0`. Maven downloads Core and its dependencies from Maven Central on the first build.
+Run `mvn -version` and check that Maven is using JDK 25 for the published `com.approok:approok-core:0.1.0` package. Maven downloads Core and its dependencies from Maven Central on the first build. For a Java 21 quickstart from this source tree, [run the bundled example](first-application.md#build-and-run).
 
 ## Create the application
 

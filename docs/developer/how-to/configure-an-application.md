@@ -1,6 +1,6 @@
 # Change a greeting and the worker count with JSON
 
-Use one Java launcher with two startup profiles. `appRookConfig` configures the runtime. The `application` object contains values that your code reads after deployment. Build the examples with JDK 25 and Maven, then run these commands from the repository root in the shell where you set the classpath. [Build and classpath setup](../user-guide/first-application.md#build-and-run)
+Use one Java launcher with two startup profiles. `appRookConfig` configures the runtime. The `application` object contains values that your code reads after deployment. Build the examples with JDK 21 or 25 and Maven, then run these commands from the repository root in the shell where you set the classpath. [Build and classpath setup](../user-guide/first-application.md#build-and-run)
 
 ## Run the bundled profile
 

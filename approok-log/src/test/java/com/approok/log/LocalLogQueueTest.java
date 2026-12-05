@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import com.approok.cache.SystemCache;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Handler;
@@ -149,7 +149,7 @@ class LocalLogQueueTest {
         }
 
         void deploy() throws Exception {
-            LocalLogQueueTest.<WiApplication>await(application::deploy);
+            LocalLogQueueTest.<AppRookApplication>await(application::deploy);
         }
 
         URI uri(String path) {

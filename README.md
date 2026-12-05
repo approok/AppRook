@@ -1,6 +1,6 @@
 # AppRook
 
-[![JDK 25](https://img.shields.io/badge/JDK-25-314E63)](#build-from-source)
+[![JDK 21+](https://img.shields.io/badge/JDK-21%2B-314E63)](#quickstart)
 [![Maven build](https://img.shields.io/badge/build-Maven-9C2638)](#build-from-source)
 [![License Apache-2.0](https://img.shields.io/badge/license-Apache%202.0-365A74)](LICENSE)
 
@@ -34,7 +34,7 @@ Scrape application metrics with Prometheus or export request traces to an OpenTe
 
 ## Quickstart
 
-Use JDK 25 and Apache Maven. The build was tested with Maven 3.10.0. Check that `mvn -version` reports Java 25. Clone the repository and build the examples.
+Build this source tree with JDK 21 or 25 and Apache Maven 3.10.0. The resulting AppRook packages target Java 21. Run `mvn -version` to check which JDK Maven is using. Clone the repository and build the examples.
 
 ```sh
 git clone https://github.com/approok/AppRook.git
