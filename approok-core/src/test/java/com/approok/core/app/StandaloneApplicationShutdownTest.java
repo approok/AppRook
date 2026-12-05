@@ -148,11 +148,11 @@ class StandaloneApplicationShutdownTest {
         var settings = AppRookConfig.defaultConfig();
         settings.setContextThreadCount(1);
         settings.setWorkerThreadCount(1);
-        var app = new EventBusApplication("standalone-shutdown-test", settings);
+        AppRookApplication app = new EventBusApplication("standalone-shutdown-test", settings);
 
         try {
-            var ready = new CompletableFuture<EventBusApplication>();
-            app.<EventBusApplication>deploy(result -> {
+            var ready = new CompletableFuture<AppRookApplication>();
+            app.<AppRookApplication>deploy(result -> {
                 if (result.succeeded()) {
                     ready.complete(result.result());
                 } else {
