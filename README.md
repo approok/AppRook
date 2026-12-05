@@ -10,15 +10,7 @@
 
 AppRook is a modular Java framework for building backend services. Start with an application in one JVM and add HTTP routing, cluster discovery, or distributed caching as your services grow. The same runtime supports both standalone and clustered applications.
 
-```mermaid
-flowchart LR
-    Client["HTTP client"] --> Gateway["AppRook Gateway"]
-    Gateway --> NodeA["Orders service"]
-    NodeA <-->|"EventBus"| NodeB["Inventory service"]
-    NodeB --> Cache["Distributed cache"]
-    classDef service fill:#eef6ff,stroke:#3374b5,color:#132b45
-    class Gateway,NodeA,NodeB service
-```
+![AppRook Core runs in one JVM with an EventBus and local cache. In an example cluster, an HTTP gateway, an application service, and a cache store use cluster discovery, EventBus messaging, and distributed caching. Data providers, management, and observability are optional.](docs/images/approok-runtime-and-cluster.png)
 
 ## Runtime and EventBus
 

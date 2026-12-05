@@ -1,0 +1,23 @@
+{
+  "change": "Illustrate the single-JVM runtime and an example AppRook cluster in the README",
+  "owner": "AppRook maintainers",
+  "next": "Check the illustration in the rendered GitHub README after merge.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "The change is confined to the repository overview."},
+    "tests": {"state": "ready", "note": "Verified the PNG decodes and the README image reference resolves to it.", "files": ["README.md", "docs/images/approok-runtime-and-cluster.png"]},
+    "catalog": {"state": "not-needed", "note": "The illustration uses existing runtime capabilities."},
+    "guide": {"state": "ready", "note": "The README overview illustrates the EventBus and cache in a single JVM and across cluster nodes.", "files": ["README.md", "docs/images/approok-runtime-and-cluster.png"]},
+    "how-to": {"state": "not-needed", "note": "The illustration introduces the architecture."},
+    "api": {"state": "not-needed", "note": "The overview describes existing APIs."},
+    "configs": {"state": "not-needed", "note": "The overview describes deployment options at a conceptual level."},
+    "example": {"state": "not-needed", "note": "The example topology is illustrated in the README."},
+    "json": {"state": "not-needed", "note": "The illustration uses descriptive labels."},
+    "site": {"state": "not-needed", "note": "GitHub renders the image from the product repository."},
+    "demo": {"state": "not-needed", "note": "The overview uses a static illustration."},
+    "notes": {"state": "not-needed", "note": "The documentation update can ship independently of a product release."},
+    "migration": {"state": "not-needed", "note": "Existing applications use the same runtime and configuration."}
+  }
+}
