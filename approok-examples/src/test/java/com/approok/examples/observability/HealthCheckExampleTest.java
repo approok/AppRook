@@ -20,12 +20,16 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Promise;
 import com.approok.core.json.JsonObject;
 import com.approok.examples.support.ConfiguredStandalone;
 import com.approok.examples.support.ExampleSupport;
+import com.approok.observability.HealthCheckProvider;
 import com.approok.web.app.RestAPIApplication;
 import com.approok.web.config.HttpServerConfig;
 import com.approok.web.http.HttpServer;
@@ -78,11 +82,14 @@ class HealthCheckExampleTest {
     }
 
     @Test
-    void reportsAnUnresponsiveContextAndRecoversWhenItRunsAgain() throws Exception {
+    void concurrentProbesReportAnUnresponsiveContextWithinOneTimeoutWindow() throws Exception {
         int healthPort = unusedPort();
         String health = base(healthPort);
         var release = new CompletableFuture<Void>();
-        try (var client = HttpClient.newHttpClient(); var launcher = new ConfiguredStandalone(config(healthPort, true))) {
+        var settings = config(healthPort, true);
+        settings.getJsonObject("healthConfig").put("timeoutMs", 500);
+        try (var client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
+                var launcher = new ConfiguredStandalone(settings)) {
             var app = (RestAPIApplication) launcher.start();
             try {
                 PrometheusMetricsExample.installInvoiceRoute(app);
@@ -93,12 +100,62 @@ class HealthCheckExampleTest {
                     release.join();
                 });
                 entered.get(3, TimeUnit.SECONDS);
-                assertEquals(503, status(client, health + "/livez"));
-                assertEquals(503, status(client, health + "/readyz"));
+                var probes = Stream.of("/livez", "/readyz", "/livez", "/readyz")
+                        .map(path -> client.sendAsync(request(health + path), HttpResponse.BodyHandlers.ofString()))
+                        .toList();
+                // Allow CI scheduling margin while still rejecting four sequential 500 ms waits.
+                CompletableFuture.allOf(probes.toArray(CompletableFuture[]::new)).get(1_250, TimeUnit.MILLISECONDS);
+                for (var probe : probes) {
+                    var response = probe.join();
+                    assertEquals(503, response.statusCode());
+                    assertEquals("DOWN", new JsonObject(response.body()).getString("status"));
+                }
                 release.complete(null);
                 assertEquals(200, status(client, health + "/readyz"));
+                assertEquals(200, status(client, health + "/livez"));
             } finally {
                 release.complete(null);
+                PrometheusMetricsExample.stopHttp(app);
+            }
+        }
+    }
+
+    @Test
+    void serializesApplicationReadinessCallbacksWithoutDelayingLiveness() throws Exception {
+        var entered = new CompletableFuture<Void>();
+        var release = new CompletableFuture<Void>();
+        var active = new AtomicBoolean();
+        try (var client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
+                var launcher = new ConfiguredStandalone(config(unusedPort(), false))) {
+            var app = (RestAPIApplication) launcher.start();
+            try (var provider = HealthCheckProvider.start(app, new JsonObject().put("port", 0), () -> {
+                if (!active.compareAndSet(false, true)) return false;
+                try {
+                    entered.complete(null);
+                    release.join();
+                    return true;
+                } finally {
+                    active.set(false);
+                }
+            })) {
+                provider.deployed();
+                String health = base(provider.address().getPort());
+                try {
+                    var ready = request(health + "/readyz");
+                    var first = client.sendAsync(ready, HttpResponse.BodyHandlers.discarding());
+                    entered.get(3, TimeUnit.SECONDS);
+                    var second = client.sendAsync(ready, HttpResponse.BodyHandlers.discarding());
+
+                    assertEquals(200, status(client, health + "/livez"));
+                    assertThrows(TimeoutException.class, () -> second.get(250, TimeUnit.MILLISECONDS));
+                    release.complete(null);
+
+                    assertEquals(200, first.get(3, TimeUnit.SECONDS).statusCode());
+                    assertEquals(200, second.get(3, TimeUnit.SECONDS).statusCode());
+                } finally {
+                    release.complete(null);
+                }
+            } finally {
                 PrometheusMetricsExample.stopHttp(app);
             }
         }
@@ -201,13 +258,15 @@ class HealthCheckExampleTest {
     }
 
     private static int status(HttpClient client, String url) throws IOException, InterruptedException {
-        return client.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(3)).build(),
-                HttpResponse.BodyHandlers.discarding()).statusCode();
+        return client.send(request(url), HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
+    private static HttpRequest request(String url) {
+        return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(3)).build();
     }
 
     private static void assertProbe(HttpClient client, String url, int expectedCode, String expectedState) throws Exception {
-        var request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(3)).build();
-        var response = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+        var response = client.sendAsync(request(url), HttpResponse.BodyHandlers.ofString());
         try {
             var complete = response.get(3, TimeUnit.SECONDS);
             assertEquals(expectedCode, complete.statusCode());

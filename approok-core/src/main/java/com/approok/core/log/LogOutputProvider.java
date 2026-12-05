@@ -3,7 +3,6 @@ package com.approok.core.log;
 import com.approok.core.async.Future;
 import com.approok.core.log.audit.AuditLog;
 import com.approok.core.type.LogLevel;
-import com.approok.core.utils.ANSI;
 
 import java.text.SimpleDateFormat;
 
@@ -62,31 +61,8 @@ public interface LogOutputProvider {
      */
     default void printConsole(Log log) {
 
-        if ((this instanceof ConsoleLogOutputProvider) || config().consolePrintEnabled()) {
-
-            String color;
-            switch (log.getLogLevel()) {
-                case ERROR:
-                    color = ANSI.ANSI_BRIGHT_RED;
-                    break;
-                case INFO:
-                    color = ANSI.ANSI_BRIGHT_BLUE;
-                    break;
-                case TRACE:
-                    color = ANSI.ANSI_BRIGHT_PURPLE;
-                    break;
-                case WARNING:
-                    color = ANSI.ANSI_BRIGHT_YELLOW;
-                    break;
-                case DEBUG:
-                    color = ANSI.ANSI_BG_RED;
-                    break;
-                default:
-                    color = ANSI.ANSI_WHITE;
-                    break;
-            }
-            
-            System.out.println(color + log + ANSI.ANSI_RESET);
+        if (this instanceof ConsoleLogOutputProvider || config().consolePrintEnabled()) {
+            ConsoleLogOutputProvider.writeConsole(log);
         }
     }
 }

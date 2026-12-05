@@ -1,0 +1,39 @@
+{
+  "change": "Bound concurrent health probe waits independently",
+  "owner": "AppRook maintainers",
+  "next": "Verify Java 25 tests and the delivery status on the pull request.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Give admitted probes independent deadlines and reuse a pending context heartbeat. Bound concurrent probe requests, close excess connections promptly, and preserve serial readiness callbacks.",
+      "files": ["approok-observability/src/main/java/com/approok/observability/HealthCheckProvider.java"]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Exercise four concurrent liveness and readiness checks while the application context is held. Verify that both endpoints recover once the context resumes and that readiness callbacks run serially without delaying liveness.",
+      "files": ["approok-examples/src/test/java/com/approok/examples/observability/HealthCheckExampleTest.java"]
+    },
+    "catalog": {"state": "not-needed", "note": "The existing optional observability artifact ships the fix."},
+    "guide": {
+      "state": "ready",
+      "note": "Document probe timeout scope, concurrent request capacity, and overload behavior.",
+      "files": ["docs/developer/configs/operations.md"]
+    },
+    "how-to": {"state": "not-needed", "note": "The existing invoice health walkthrough uses the same endpoints and configuration."},
+    "api": {"state": "not-needed", "note": "Public methods, probe paths, and response bodies stay compatible."},
+    "configs": {
+      "state": "ready",
+      "note": "Explain how the existing timeoutMs applies when probe requests overlap.",
+      "files": ["docs/developer/configs/operations.md"]
+    },
+    "example": {"state": "not-needed", "note": "The existing invoice health example exercises the optional provider."},
+    "json": {"state": "not-needed", "note": "Configuration keys and defaults stay compatible."},
+    "site": {"state": "not-needed", "note": "The change is contained in the Java repository."},
+    "demo": {"state": "not-needed", "note": "The invoice test covers the overlapping probe scenario."},
+    "notes": {"state": "not-needed", "note": "This delivery record captures the reliability correction for the next release."},
+    "migration": {"state": "not-needed", "note": "Existing deployments use the same probe listener configuration."}
+  }
+}
