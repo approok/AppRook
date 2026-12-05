@@ -4,11 +4,13 @@ import java.net.URL;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-
-import org.apache.commons.lang3.SerializationUtils;
+import java.util.Set;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 import com.approok.core.Context;
 import com.approok.core.Node;
@@ -22,6 +24,7 @@ import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.cluster.discovery.AbstractDiscovery;
 import com.approok.core.cluster.discovery.DefaultEventBusRegistryService;
+import com.approok.core.cluster.discovery.Discovery.JoinSocketTracker;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
 import com.approok.core.cluster.discovery.EventBusRegistryService;
 import com.approok.core.json.JsonArray;
@@ -34,15 +37,14 @@ import com.approok.core.utils.UtilNetwork;
 import com.approok.core.utils.WiUUID;
 import com.approok.core.socket.SocketAddress;
 import com.approok.core.socket.tcp.NetworkClientConfig;
-import com.approok.core.socket.tcp.NetworkClientConfig;
 import com.approok.core.socket.tcp.TCPClient;
 import com.approok.core.socket.tcp.TCPMessageSocket;
 import com.approok.web.config.HttpClientConfig;
+import com.approok.web.config.HttpDiscoveryServerConfig;
 import com.approok.web.config.HttpServerConfig;
 import com.approok.web.http.HttpServer;
 import com.approok.web.http.route.HttpRouter;
 
-import io.netty.channel.ChannelFuture;
 import io.netty.handler.codec.http.HttpScheme;
 
 /**
@@ -50,7 +52,7 @@ import io.netty.handler.codec.http.HttpScheme;
  * 
  * Intentionally minimal scaffolding: we will add behavior step-by-step.
  */
-public class HttpDiscoveryV2 extends AbstractDiscovery {
+public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTracker {
 
 	private final HttpDiscoveryClientV2 httpDiscoveryClient;
 	private HttpServerConfig httpDiscoveryServerConfig;
@@ -66,17 +68,39 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 	private volatile boolean stopped;
 	private final DiscoveryChannelCatalog channelCatalog;
 
-	private final Map<String, JsonObject> joinStatusByToken;
-	private final Map<String, String> tokenByNodeId;
-	private final Deque<String> joinTokenQueue;
-	private volatile String activeJoinToken;
-	private DefaultEventBusRegistryService evetBusRegistryService;
+	private static final long QUEUE_WAIT_MILLIS = 120_000;
+	private enum JoinStage { PENDING, CONNECTING, DONE }
+
+	// Join state is accessed under this discovery instance's monitor.
+	private final Map<String, JoinAttempt> joinsByToken;
+	private final Map<String, JoinAttempt> joinsByNode;
+	private final Deque<JoinAttempt> joinQueue;
+	private JoinAttempt activeJoin;
+	private final DefaultEventBusRegistryService evetBusRegistryService;
 
 	private boolean recovering;
+	private volatile boolean admitted;
 	private Promise<Void> startup;
 	private Future<Void> shutdown;
 
-	private final java.util.Set<String> finalizedJoinTokens;
+	private static final class JoinAttempt {
+		final String token;
+		final ClusterNode candidate;
+		final boolean reconnect;
+		final Set<TCPMessageSocket> pendingSockets = new HashSet<>();
+		JoinStage stage = JoinStage.PENDING;
+		ClusterNode member;
+		boolean provisional;
+		JsonObject progress;
+		ScheduledFuture<?> expiry;
+		long deadlineNanos;
+
+		JoinAttempt(ClusterNode candidate, boolean reconnect) {
+			this.token = (reconnect ? "reconnect-" : "") + WiUUID.timeBasedUUID();
+			this.candidate = candidate;
+			this.reconnect = reconnect;
+		}
+	}
 
 	/**
 	 * Creates a HTTP discovery v2 with the supplied hosting AppRook context and configuration.
@@ -91,10 +115,9 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 		this.evetBusRegistryService = new DefaultEventBusRegistryService(context);
 		// Preserve the initialization hook's position between the delegates and the join state.
 		init();
-		this.joinStatusByToken = new ConcurrentHashMap<>();
-		this.tokenByNodeId = new ConcurrentHashMap<>();
-		this.joinTokenQueue = new ArrayDeque<>();
-		this.finalizedJoinTokens = java.util.concurrent.ConcurrentHashMap.newKeySet();
+		this.joinsByToken = new HashMap<>();
+		this.joinsByNode = new HashMap<>();
+		this.joinQueue = new ArrayDeque<>();
 	}
 
 	@Override
@@ -164,7 +187,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 		return server;
 	}
 
-	/** {@return whether active server is set} */
+	@Override
 	public boolean isActiveServer() {
 		return activeServer;
 	}
@@ -238,14 +261,10 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 							if (getContext().getAttributes() != null) {
 								getContext().getAttributes().put("isHttpDiscoveryServer", false);
 							}
-							joinTokenQueue.clear();
-							joinStatusByToken.clear();
-							tokenByNodeId.clear();
-							finalizedJoinTokens.clear();
+							clearJoinState();
 						} catch (Exception ignore) {
 						}
 
-						activeJoinToken = null;
 
 						connectHttpDiscoveryServerV2(false, 0, handler);
 					} else {
@@ -334,11 +353,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 			channelCatalog.close();
 			evetBusRegistryService.getConsumers().clear();
 			var clients = stopDiscoveryClients();
-			joinTokenQueue.clear();
-			joinStatusByToken.clear();
-			tokenByNodeId.clear();
-			finalizedJoinTokens.clear();
-			activeJoinToken = null;
+			clearJoinState();
 			var listener = Promise.<Void>promise();
 			HttpServer owned = httpServer;
 			if (owned == null) listener.tryComplete();
@@ -436,7 +451,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 						mesh.build(token, reconnectMembers, reconnectMeshDone);
 					} else {
 						// No members yet — poll (same as normal join pending case)
-						httpDiscoveryClient.waitForJoinResult(token, 1000, 120000, arList -> {
+						httpDiscoveryClient.waitForJoinResult(token, 1000, QUEUE_WAIT_MILLIS, arList -> {
 							if (arList.failed()) {
 								handler.handle(Future.failedFuture(arList.cause()));
 								return;
@@ -455,6 +470,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 
 				Handler<AsyncResult<Void>> meshDoneHandler = arMesh -> {
 					if (arMesh.succeeded()) {
+						admitted = true;
 						try {
 							HttpDiscoveryMesh mesh = meshRefFinal[0];
 							getContext().logger()
@@ -490,7 +506,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 					return;
 				}
 
-				httpDiscoveryClient.waitForJoinResult(token, 1000, 120000, arList -> {
+				httpDiscoveryClient.waitForJoinResult(token, 1000, QUEUE_WAIT_MILLIS, arList -> {
 					if (arList.failed()) {
 						handler.handle(Future.failedFuture(arList.cause()));
 						return;
@@ -524,44 +540,102 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 		}
 	}
 
-	private synchronized void tryActivateNextJoin() {
-		if (!isActiveServer()) {
+	private void tryActivateNextJoin() {
+		if (stopped || !activeServer || activeJoin != null) return;
+		JoinAttempt next;
+		while ((next = joinQueue.pollFirst()) != null) {
+			if (joinExpired(next)) {
+				removeJoin(next);
+				continue;
+			}
+			activeJoin = next;
+			beginJoin(next);
 			return;
-		}
-		if (activeJoinToken != null) {
-			return;
-		}
-
-		String next = joinTokenQueue.pollFirst();
-		if (next == null) {
-			return;
-		}
-		activeJoinToken = next;
-		JsonObject st = joinStatusByToken.get(next);
-		if (st == null) {
-			st = new JsonObject().put("token", next);
-			joinStatusByToken.put(next, st);
-		}
-		st.put("status", "connecting");
-
-		// Populate the member list now so the waiting node's joinStatus polling
-		// immediately receives a result and can start its mesh without another
-		// round-trip.
-		try {
-			st.put("result", generateJoinRequest());
-		} catch (Exception e) {
-			getContext().logger()
-					.warn("[HTTP-DISCOVERY-V2] tryActivateNextJoin: generateJoinRequest failed -> " + e.getMessage());
 		}
 	}
 
-	private synchronized void completeActiveJoin(String token, JsonObject finalStatus) {
-		if (token == null || !token.equals(activeJoinToken)) {
-			return;
+	private void beginJoin(JoinAttempt attempt) {
+		attempt.stage = JoinStage.CONNECTING;
+		attempt.member = cluster().getNodes().compute(attempt.candidate.id(), (id, current) -> {
+			if (current != null && current.getComSocket() != null && current.getComSocket().isActive()) return current;
+			attempt.provisional = true;
+			return attempt.candidate;
+		});
+		long timeout = httpDiscoveryServerConfig instanceof HttpDiscoveryServerConfig config
+				? config.getJoinTimeoutMillis() : HttpDiscoveryServerConfig.DEFAULT_JOIN_TIMEOUT_MILLIS;
+		armJoinTimeout(attempt, timeout);
+	}
+
+	private void armJoinTimeout(JoinAttempt attempt, long timeoutMillis) {
+		cancelJoinTimeout(attempt);
+		long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+		attempt.deadlineNanos = deadline;
+		attempt.expiry = discoveryClientGroup().schedule(() -> {
+			synchronized (this) {
+				if (attempt.deadlineNanos == deadline && joinExpired(attempt)) expireJoin(attempt);
+			}
+		}, timeoutMillis, TimeUnit.MILLISECONDS);
+	}
+
+	private boolean joinExpired(JoinAttempt attempt) {
+		return attempt.expiry != null && System.nanoTime() - attempt.deadlineNanos >= 0;
+	}
+
+	private void expireJoin(JoinAttempt attempt) {
+		if (joinsByToken.get(attempt.token) != attempt) return;
+		getContext().logger().warn("HTTP Discovery join timed out for node " + attempt.candidate.id());
+		try {
+			removeJoin(attempt);
+			ClusterNode peer = attempt.member;
+			if (!attempt.provisional || !cluster().getNodes().remove(peer.id(), peer)) return;
+			var socket = peer.getComSocket();
+			if (socket != null) {
+				cluster().getCommunicationSpi().getCommClients().remove(peer.id(), socket);
+				socket.close();
+			}
+			evetBusRegistryService.unregisterConsumer(peer.id());
+			if (socket != null) cluster().getTopologyChangeHandler().topologyChanged(TopologyChangeEventType.NODE_LEFT, peer);
+		} finally {
+			tryActivateNextJoin();
 		}
-		joinStatusByToken.put(token, finalStatus);
-		activeJoinToken = null;
-		tryActivateNextJoin();
+	}
+
+	private void cancelJoinTimeout(JoinAttempt attempt) {
+		if (attempt.expiry != null) attempt.expiry.cancel(false);
+		attempt.expiry = null;
+	}
+
+	private void closePendingJoinSockets(JoinAttempt attempt) {
+		var pending = List.copyOf(attempt.pendingSockets);
+		attempt.pendingSockets.clear();
+		pending.forEach(TCPMessageSocket::close);
+	}
+
+	private void removeJoin(JoinAttempt attempt) {
+		cancelJoinTimeout(attempt);
+		joinsByToken.remove(attempt.token, attempt);
+		joinsByNode.remove(attempt.candidate.id(), attempt);
+		if (attempt.stage == JoinStage.PENDING) joinQueue.remove(attempt);
+		if (activeJoin == attempt) activeJoin = null;
+		closePendingJoinSockets(attempt);
+	}
+
+	private synchronized void clearJoinState() {
+		for (var attempt : joinsByToken.values()) {
+			cancelJoinTimeout(attempt);
+			closePendingJoinSockets(attempt);
+		}
+		joinsByToken.clear();
+		joinsByNode.clear();
+		joinQueue.clear();
+		activeJoin = null;
+	}
+
+	private JoinAttempt currentJoin(String token) {
+		JoinAttempt attempt = joinsByToken.get(token);
+		if (attempt == null || !joinExpired(attempt)) return attempt;
+		expireJoin(attempt);
+		return null;
 	}
 
 	@Override
@@ -660,202 +734,99 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 	}
 
 	@Override
+	public synchronized boolean trackPendingJoinSocket(String nodeId, TCPMessageSocket socket) {
+		if (stopped || !activeServer || nodeId == null) return false;
+		JoinAttempt attempt = joinsByNode.get(nodeId);
+		if (attempt == null || currentJoin(attempt.token) != attempt || attempt.stage != JoinStage.CONNECTING
+				|| cluster().getNodeById(nodeId) != attempt.member) return false;
+		attempt.pendingSockets.add(socket);
+		socket.closeFuture().addListener(closed -> {
+			synchronized (this) {
+				attempt.pendingSockets.remove(socket);
+			}
+		});
+		return true;
+	}
+
+	@Override
 	public synchronized void processMeshStatus(AbstractInteractMessage message) {
 		if (stopped || !activeServer) return;
 		try {
 			JsonObject payload = message.deserializePayload();
-
+			String nodeId = message.getNodeId();
 			String token = payload.getString("token");
-			String nodeId = payload.getString("nodeId", message.getNodeId());
-			if (nodeId == null || cluster().getNodeById(nodeId) == null
-					|| message.getSocket() == null || !message.getSocket().isActive()) {
-				message.replyFail("Discovery member has disconnected");
+			JoinAttempt attempt = currentJoin(token);
+			ClusterNode peer = attempt == null ? null : attempt.member;
+			if (peer == null || !peer.id().equals(nodeId) || cluster().getNodeById(nodeId) != peer
+					|| !(message.getSocket() instanceof TCPMessageSocket socket)
+					|| !nodeId.equals(socket.clusterPeerId()) || !socket.isActive()) {
+				replyToMeshStatus(message, null, "Discovery join is no longer active");
 				return;
 			}
-
-			// If this is the first mesh status from this node, register its incoming com
-			// socket. Also replace if the existing socket is shut down (e.g. after
-			// discovery
-			// restart the old socket is closed and must be replaced with the new one).
-			try {
-				if (nodeId != null && message.getSocket() != null) {
-					com.approok.core.socket.AbstractNetworkSocket<com.approok.core.message.AbstractInteractMessage> existing = cluster()
-							.getCommunicationSpi().getCommClients().get(nodeId);
-					boolean needsUpdate = existing == null
-							|| (existing instanceof com.approok.core.socket.tcp.TCPMessageSocket ts && ts.isShutdown());
-					if (needsUpdate) {
-						cluster().getCommunicationSpi().getCommClients().put(nodeId, message.getSocket());
-						try {
-							ClusterNode n = cluster().getNodes().get(nodeId);
-							if (n != null
-									&& message.getSocket() instanceof com.approok.core.socket.tcp.TCPMessageSocket) {
-								n.setComSocket((com.approok.core.socket.tcp.TCPMessageSocket) message.getSocket());
-                                cluster().getTopologyChangeHandler().topologyChanged(TopologyChangeEventType.NODE_RECONNECTED, n);
-							}
-						} catch (Exception ignore) {
-						}
-					}
+			if (peer.getComSocket() != socket) {
+				if (attempt.stage != JoinStage.CONNECTING || peer.getComSocket() != null
+						|| !attempt.pendingSockets.remove(socket)) {
+					replyToMeshStatus(message, null, "Discovery join cannot associate this communication socket");
+					return;
 				}
-			} catch (Exception ignore) {
+				var communication = cluster().getCommunicationSpi();
+				peer.setComSocket(socket);
+				communication.getCommClients().put(nodeId, socket);
+				socket.handler(communication.getMessageReceiveHandler()::handle);
 			}
-
-			// token is mandatory; fallback to our map if possible
-			if (token == null || token.isEmpty()) {
-				token = nodeId != null ? tokenByNodeId.get(nodeId) : null;
-			}
-			if (token == null || token.isEmpty()) {
-				getContext().logger().warn(
-						"[HTTP-DISCOVERY-V2][MESH_STATUS] token missing. nodeId=" + nodeId + " payload=" + payload);
-				try {
-					message.replyFail(new IllegalArgumentException("token missing"));
-				} catch (Exception ignore) {
-				}
+			if (attempt.stage == JoinStage.DONE) {
+				replyToMeshStatus(message, meshAcknowledgement(token, nodeId, true), null);
 				return;
-			}
-
-			// Ensure we track nodeId->token
-			if (nodeId != null) {
-				tokenByNodeId.putIfAbsent(nodeId, token);
 			}
 
 			Integer total = payload.getInteger("total");
 			Integer success = payload.getInteger("success");
 			Integer fail = payload.getInteger("fail");
-
-			// done can be computed if counts are present; otherwise use payload flag
-			Boolean done = payload.getBoolean("done");
-			if (done == null && total != null && success != null && fail != null) {
-				done = (success + fail) >= total;
+			Boolean reportedDone = payload.getBoolean("done");
+			boolean done = reportedDone != null ? reportedDone :
+					total != null && success != null && fail != null && (long) success + fail >= total;
+			attempt.progress = new JsonObject().put("total", total).put("success", success).put("fail", fail)
+					.put("lastTargetNodeId", payload.getString("lastTargetNodeId", payload.getString("current")))
+					.put("lastStatus", payload.getString("lastStatus", payload.getString("status", "connecting")))
+					.put("error", payload.getString("error")).put("done", done);
+			if (!done) {
+				replyToMeshStatus(message, meshAcknowledgement(token, nodeId, false), null);
+				return;
 			}
-			if (done == null) {
-				done = false;
-			}
 
-			String lastTargetNodeId = payload.getString("lastTargetNodeId", payload.getString("current"));
-			String lastStatus = payload.getString("lastStatus", payload.getString("status", "connecting"));
-			String error = payload.getString("error");
-
-			// Always ACK so sender doesn't time out waiting for response.
+			attempt.stage = JoinStage.DONE;
+			cancelJoinTimeout(attempt);
 			try {
-				JsonObject ack = new JsonObject().put("ok", true).put("token", token).put("nodeId", nodeId).put("done",
-						done);
-				message.setCode(TcpMessageCode.TCP_DISCOVERY_MESH_STATUS_ACK);
-				message.replySuccess(ack.toBuffer());
-			} catch (Exception ignore) {
-				// don't fail processing if reply can't be sent
+				closePendingJoinSockets(attempt);
+				replyToMeshStatus(message, meshAcknowledgement(token, nodeId, true), null);
+				cluster().getTopologyChangeHandler().topologyChanged(attempt.reconnect
+						? TopologyChangeEventType.NODE_RECONNECTED : TopologyChangeEventType.NODE_JOINED, peer);
+				broadcastJoinToExistingNodes(nodeId);
+			} finally {
+				if (activeJoin == attempt) activeJoin = null;
+				tryActivateNextJoin();
 			}
+		} catch (Exception failure) {
+			getContext().logger().error(failure);
+			if (!message.isTerminated()) replyToMeshStatus(message, null, "Discovery could not process mesh status");
+		}
+	}
 
-			if (done) {
-				boolean firstDone = false;
-				try {
-					firstDone = finalizedJoinTokens.add(token);
-				} catch (Exception ignore) {
-					firstDone = true;
-				}
+	private JsonObject meshAcknowledgement(String token, String nodeId, boolean done) {
+		return new JsonObject().put("ok", true).put("token", token).put("nodeId", nodeId).put("done", done);
+	}
 
-				if (!firstDone) {
-
-					try {
-						JsonObject stDup = joinStatusByToken.get(token);
-						if (stDup == null) {
-							stDup = new JsonObject().put("token", token).put("nodeId", nodeId);
-						}
-						stDup.put("token", token);
-						stDup.put("nodeId", nodeId);
-						stDup.put("total", total);
-						stDup.put("success", success);
-						stDup.put("fail", fail);
-						stDup.put("lastTargetNodeId", lastTargetNodeId);
-						stDup.put("lastStatus", lastStatus);
-						stDup.put("error", error);
-						stDup.put("done", true);
-						stDup.put("status", "done");
-						joinStatusByToken.put(token, stDup);
-					} catch (Exception ignore) {
-					}
-
-					return;
-				}
-			}
-
-			// Log each update for observability
-			getContext().logger()
-					.info("[HTTP-DISCOVERY-V2][MESH_STATUS] token=" + token + " nodeId=" + nodeId + " total=" + total
-							+ " success=" + success + " fail=" + fail + " lastTargetNodeId=" + lastTargetNodeId
-							+ " lastStatus=" + lastStatus + (error != null ? " error=" + error : "") + " done=" + done);
-
-			JsonObject st = joinStatusByToken.get(token);
-			if (st == null) {
-				st = new JsonObject().put("token", token).put("nodeId", nodeId);
-			}
-
-			// Standard fields
-			st.put("token", token);
-			st.put("nodeId", nodeId);
-			st.put("total", total);
-			st.put("success", success);
-			st.put("fail", fail);
-			st.put("lastTargetNodeId", lastTargetNodeId);
-			st.put("lastStatus", lastStatus);
-			st.put("error", error);
-			st.put("done", done);
-
-			// High-level state used by HTTP joinStatus endpoint
-			if (done) {
-				st.put("status", "done");
-			} else {
-				st.put("status", "connecting");
-			}
-
-			if (done) {
-				// Synthetic reconnect tokens (prefix "reconnect-") are not in the join queue.
-				// Skip all join-completion side-effects for them — membership + socket already
-				// handled in joinRequest handler on the server and via mesh on the client.
-				boolean isSyntheticReconnect = token.startsWith("reconnect-");
-				if (isSyntheticReconnect) {
-					st.put("status", "done");
-					joinStatusByToken.put(token, st);
-					getContext().logger().info("[HTTP-DISCOVERY-V2][MESH_STATUS][RECONNECT] token=" + token + " nodeId="
-							+ nodeId + " — reconnect mesh done (synthetic token, no queue ops)");
-					broadcastJoinToExistingNodes(nodeId);
-				} else {
-					// Normal join: fire topologyChanged, attach join list, broadcast to peers.
-					try {
-						ClusterNode node = nodeId != null ? cluster().getNodes().get(nodeId) : null;
-						if (node != null) {
-							cluster().getTopologyChangeHandler().topologyChanged(TopologyChangeEventType.NODE_JOINED,
-									node);
-						}
-					} catch (Exception e) {
-						getContext().logger().error(e);
-					}
-
-					try {
-						st.put("result", generateJoinRequest());
-					} catch (Exception e) {
-						st.put("resultError", e.getMessage());
-					}
-
-					try {
-						if (isActiveServer() && nodeId != null) {
-							broadcastJoinToExistingNodes(nodeId);
-						}
-					} catch (Exception e) {
-						getContext().logger().warn("[HTTP-DISCOVERY-V2] broadcastJoin failed -> " + e.getMessage());
-					}
-
-					completeActiveJoin(token, st);
-				}
-			} else {
-				joinStatusByToken.put(token, st);
-			}
-
-		} catch (Exception e) {
-			try {
-				message.replyFail(e);
-			} catch (Exception ignore) {
-			}
-			getContext().logger().error(e);
+	private void replyToMeshStatus(AbstractInteractMessage message, JsonObject acknowledgement, String failure) {
+		message.setCode(TcpMessageCode.TCP_DISCOVERY_MESH_STATUS_ACK).setNodeId(getContext().id());
+		if (failure != null) {
+			message.replyFail(failure);
+			return;
+		}
+		Buffer payload = acknowledgement.toBuffer();
+		try {
+			message.replySuccess(payload);
+		} finally {
+			payload.release();
 		}
 	}
 
@@ -864,7 +835,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 	 *
 	 * @param joiningNodeId joining node ID for this operation
 	 */
-	public void broadcastJoinToExistingNodes(String joiningNodeId) {
+	public synchronized void broadcastJoinToExistingNodes(String joiningNodeId) {
 		try {
 			ClusterNode joiner = cluster().getNodes().get(joiningNodeId);
 			if (joiner == null) {
@@ -895,22 +866,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 					continue;
 				}
 
-				// Skip nodes that are still waiting in the join queue (pending or connecting).
-				// They haven't meshed yet — when their turn comes they will receive the full
-				// up-to-date member list and open their own comm sockets.
-				try {
-					String targetToken = tokenByNodeId.get(target.id());
-					if (targetToken != null) {
-						JsonObject targetStatus = joinStatusByToken.get(targetToken);
-						String s = targetStatus != null ? targetStatus.getString("status") : null;
-						if ("pending".equalsIgnoreCase(s) || "connecting".equalsIgnoreCase(s)) {
-							getContext().logger().info("[HTTP-DISCOVERY-V2] join broadcast skipped for target="
-									+ target.id() + " — token status=" + s + " (not yet meshed)");
-							continue;
-						}
-					}
-				} catch (Exception ignore) {
-				}
+				if (isProvisional(target)) continue;
 
 				try {
 					
@@ -1048,7 +1004,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 
 	@Override
 	public synchronized void reConnectToDiscovery() {
-		if (stopped || activeServer || recovering) return;
+		if (stopped || activeServer || recovering || !admitted) return;
 		recovering = true;
 		connectHttpDiscoveryServerV2(true, 0, result -> {
 			synchronized (this) { recovering = false; }
@@ -1065,8 +1021,13 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 		if (connection != null && connection.isActive()) return;
 		if (!cluster().getNodes().remove(peer.id(), peer)) return;
 		if (connection != null) cluster().getCommunicationSpi().getCommClients().remove(peer.id(), connection);
-		removeJoinState(peer.id());
-		cluster().getTopologyChangeHandler().topologyChanged(TopologyChangeEventType.NODE_LEFT, peer);
+		JoinAttempt attempt = joinsByNode.get(peer.id());
+		if (attempt != null && attempt.member == peer) removeJoin(attempt);
+		try {
+			cluster().getTopologyChangeHandler().topologyChanged(TopologyChangeEventType.NODE_LEFT, peer);
+		} finally {
+			tryActivateNextJoin();
+		}
 		if (Boolean.TRUE.equals(peer.attribute("isHttpDiscoveryServer"))) {
 			if (isServer()) start(result -> {
 				if (result.failed() && !stopped) getContext().logger().error(result.cause());
@@ -1075,17 +1036,9 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 		}
 	}
 
-	private void removeJoinState(String nodeId) {
-		tokenByNodeId.remove(nodeId);
-		for (var entry : joinStatusByToken.entrySet()) {
-			if (!nodeId.equals(entry.getValue().getString("nodeId"))) continue;
-			String token = entry.getKey();
-			joinStatusByToken.remove(token, entry.getValue());
-			joinTokenQueue.remove(token);
-			finalizedJoinTokens.remove(token);
-			if (token.equals(activeJoinToken)) activeJoinToken = null;
-		}
-		tryActivateNextJoin();
+	private boolean isProvisional(ClusterNode node) {
+		JoinAttempt attempt = joinsByNode.get(node.id());
+		return attempt != null && attempt.stage == JoinStage.CONNECTING && attempt.provisional && attempt.member == node;
 	}
 
 	@Override
@@ -1106,7 +1059,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 	 * @return the generate join request result
 	 * @throws Exception the operation reports an error
 	 */
-	public JsonArray generateJoinRequest(boolean reconnect) throws Exception {
+	public synchronized JsonArray generateJoinRequest(boolean reconnect) throws Exception {
 		List<ClusterNode> nodes = new ArrayList<>();
 
 		// Always include local context (discovery server)
@@ -1125,7 +1078,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 				if (n == null || n.id() == null) {
 					continue;
 				}
-				if (n.id().equals(getContext().id())) {
+				if (n.id().equals(getContext().id()) || isProvisional(n)) {
 					continue;
 				}
 				nodes.add(n);
@@ -1163,38 +1116,69 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 	 * @return the enqueue join request result
 	 */
 	public synchronized String enqueueJoinRequest(JsonObject joinEntry) {
-		String token = WiUUID.timeBasedUUID().toString();
-		String nodeId = joinEntry != null ? joinEntry.getString("id") : null;
+		if (!activeServer || stopped) throw new IllegalStateException("Discovery coordinator is unavailable");
+		ClusterNode candidate = ClusterNode.fromJson(joinEntry);
+		if (candidate.id() == null || candidate.id().isBlank() || candidate.id().equals(getContext().id())
+				|| candidate.getComAddress() == null) throw new IllegalArgumentException("Invalid Discovery join member");
 
-		JsonObject st = new JsonObject().put("status", "pending").put("token", token).put("nodeId", nodeId);
-		joinStatusByToken.put(token, st);
-		if (nodeId != null) {
-			tokenByNodeId.put(nodeId, token);
+		boolean reconnect = Boolean.TRUE.equals(joinEntry.getBoolean("reconnect"));
+		JoinAttempt previous = joinsByNode.get(candidate.id());
+		if (previous != null && currentJoin(previous.token) != null) {
+			if (previous.stage != JoinStage.DONE || !reconnect && hasMeshConnection(candidate)) return previous.token;
+			removeJoin(previous);
 		}
 
-		joinTokenQueue.addLast(token);
-		tryActivateNextJoin();
-		return token;
+		JoinAttempt attempt = new JoinAttempt(candidate, reconnect);
+		joinsByToken.put(attempt.token, attempt);
+		joinsByNode.put(candidate.id(), attempt);
+		if (reconnect) {
+			beginJoin(attempt);
+		} else {
+			joinQueue.addLast(attempt);
+			armJoinTimeout(attempt, QUEUE_WAIT_MILLIS);
+			tryActivateNextJoin();
+		}
+		return attempt.token;
+	}
+
+	synchronized JsonObject acceptJoinRequest(JsonObject joinEntry) throws Exception {
+		String token = enqueueJoinRequest(joinEntry);
+		JoinAttempt attempt = joinsByToken.get(token);
+		var response = new JsonObject().put("status", "accepted").put("token", token);
+		if (attempt.stage != JoinStage.PENDING) response.put("members", generateJoinRequest());
+		return response;
 	}
 
 	/**
-	 * Returns the join status.
-	 *
-	 * @param token token for this operation
-	 * @return the join status
+	 * Returns the current join status.
+	 * @param token join token
+	 * @return status, or null when the token is no longer tracked
 	 */
-	public JsonObject getJoinStatus(String token) {
-		return joinStatusByToken.get(token);
+	public synchronized JsonObject getJoinStatus(String token) {
+		JoinAttempt attempt = currentJoin(token);
+		if (attempt == null) return null;
+		var status = attempt.progress == null ? new JsonObject() : new JsonObject(new HashMap<>(attempt.progress.toMap()));
+		status.put("token", token).put("nodeId", attempt.candidate.id()).put("status", switch (attempt.stage) {
+			case PENDING -> "pending";
+			case CONNECTING -> "connecting";
+			case DONE -> "done";
+		});
+		if (attempt.stage != JoinStage.PENDING) {
+			try {
+				status.put("result", generateJoinRequest());
+			} catch (Exception failure) {
+				status.put("resultError", failure.getMessage());
+			}
+		}
+		return status;
 	}
 
 	/**
-	 * Tests whether join active is set.
-	 *
-	 * @param token token for this operation
-	 * @return whether join active is set
+	 * Tests whether the supplied token is currently at the head of the join queue.
+	 * @param token join token
+	 * @return whether the join is active
 	 */
-	public boolean isJoinActive(String token) {
-		return token != null && token.equals(activeJoinToken);
+	public synchronized boolean isJoinActive(String token) {
+		return activeJoin != null && activeJoin.token.equals(token) && currentJoin(token) != null;
 	}
-
 }

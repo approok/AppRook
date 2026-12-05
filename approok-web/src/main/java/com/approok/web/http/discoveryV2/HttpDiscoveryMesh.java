@@ -1,5 +1,6 @@
 package com.approok.web.http.discoveryV2;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -11,11 +12,13 @@ import com.approok.core.cluster.ClusterNode;
 import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonObject;
 import com.approok.core.message.TCPMessage;
+import com.approok.core.socket.tcp.TCPMessageSocket;
 import com.approok.core.type.TcpMessageCode;
 
 /** Connects to announced members and reports progress to the current coordinator. */
 class HttpDiscoveryMesh {
 	private final HttpDiscoveryV2 discovery;
+	private final List<TCPMessageSocket> opened = new ArrayList<>();
 	private int lastTotal;
 	private int lastSuccess;
 	private int lastFail;
@@ -43,13 +46,20 @@ class HttpDiscoveryMesh {
 			targets.remove(coordinator.id());
 			targets.putFirst(coordinator.id(), coordinator);
 			lastTotal = targets.size();
-			connectNext(token, List.copyOf(targets.values()), 0, handler);
+			connectNext(token, List.copyOf(targets.values()), 0, result -> {
+				if (result.failed()) opened.forEach(TCPMessageSocket::close);
+				handler.handle(result);
+			});
 		} catch (Exception failure) {
 			handler.handle(Future.failedFuture(failure));
 		}
 	}
 
 	private void connectNext(String token, List<ClusterNode> targets, int index, Handler<AsyncResult<Void>> handler) {
+		if (index > 0 && !discovery.hasMeshConnection(targets.getFirst())) {
+			handler.handle(Future.failedFuture("Discovery coordinator disconnected during join"));
+			return;
+		}
 		if (index == targets.size()) {
 			report(token, targets.getFirst().id(), null, null, true, response -> {
 				if (response.succeeded()) handler.handle(Future.succeededFuture());
@@ -75,8 +85,16 @@ class HttpDiscoveryMesh {
 			connected.handle(Future.succeededFuture());
 		} else {
 			discovery.createComSocket(peer.getComAddress(), result -> {
-				if (result.failed()) connected.handle(Future.failedFuture(result.cause()));
-				else connected.handle(discovery.attachMeshConnection(peer, result.result()));
+				if (result.failed()) {
+					connected.handle(Future.failedFuture(result.cause()));
+					return;
+				}
+				opened.add(result.result());
+				if (index > 0 && !discovery.hasMeshConnection(targets.getFirst())) {
+					connected.handle(Future.failedFuture("Discovery coordinator disconnected during join"));
+					return;
+				}
+				connected.handle(discovery.attachMeshConnection(peer, result.result()));
 			});
 		}
 	}
