@@ -1,0 +1,107 @@
+{
+  "change": "Use current AppRook terminology in the guides and generated API documentation",
+  "owner": "AppRook documentation maintainers",
+  "next": "Use the updated Javadoc sources in the next release.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Edits in Java sources affect Javadoc comments only.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/Node.java",
+        "approok-core/src/main/java/com/approok/core/app/WiLabsConfig.java",
+        "approok-core/src/main/java/com/approok/core/buffer/WiLabsHeapByteBuf.java",
+        "approok-core/src/main/java/com/approok/core/buffer/WiLabsUnsafeHeapByteBuf.java",
+        "approok-core/src/main/java/com/approok/core/cluster/discovery/Discovery.java",
+        "approok-core/src/main/java/com/approok/core/log/EventBusLogOutputProvider.java",
+        "approok-core/src/main/java/com/approok/core/type/NodeType.java",
+        "approok-security/src/main/java/com/approok/security/type/CaptchaType.java",
+        "approok-web/src/main/java/com/approok/web/log/WebLogOutputProvider.java",
+        "providers/provider-core/src/main/java/com/approok/provider/core/sql/SQLProvider.java",
+        "providers/provider-core/src/main/java/com/approok/provider/core/sql/types/ConnectionType.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "JDK 25 generates the edited API descriptions, and the repository delivery checker tests pass.",
+      "files": [
+        "scripts/test_release_trace.py"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "Module identifiers stay the same."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The runtime and SQL test guides use the current terminology.",
+      "files": [
+        "docs/developer/configs/runtime-and-cache.md",
+        "docs/developer/configs/startup.md",
+        "providers/docs/sql-integration-tests.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "The recovery walkthrough shows the call on its configured runtime.",
+      "files": [
+        "approok-examples/README.md"
+      ]
+    },
+    "api": {
+      "state": "ready",
+      "note": "Generated descriptions use AppRook terminology. Public signatures stay the same.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/Node.java",
+        "approok-core/src/main/java/com/approok/core/app/WiLabsConfig.java",
+        "approok-core/src/main/java/com/approok/core/buffer/WiLabsHeapByteBuf.java",
+        "approok-core/src/main/java/com/approok/core/buffer/WiLabsUnsafeHeapByteBuf.java",
+        "approok-core/src/main/java/com/approok/core/cluster/discovery/Discovery.java",
+        "approok-core/src/main/java/com/approok/core/log/EventBusLogOutputProvider.java",
+        "approok-core/src/main/java/com/approok/core/type/NodeType.java",
+        "approok-security/src/main/java/com/approok/security/type/CaptchaType.java",
+        "approok-web/src/main/java/com/approok/web/log/WebLogOutputProvider.java",
+        "providers/provider-core/src/main/java/com/approok/provider/core/sql/SQLProvider.java",
+        "providers/provider-core/src/main/java/com/approok/provider/core/sql/types/ConnectionType.java"
+      ]
+    },
+    "configs": {
+      "state": "ready",
+      "note": "The startup guide documents lookup priority. Accepted keys keep their existing behavior.",
+      "files": [
+        "docs/developer/configs/startup.md"
+      ]
+    },
+    "example": {
+      "state": "ready",
+      "note": "The cache walkthrough matches the code that each JVM runs.",
+      "files": [
+        "approok-examples/README.md",
+        "approok-examples/src/main/java/com/approok/examples/cache/PersistentCacheRecoveryExample.java"
+      ]
+    },
+    "site": {
+      "state": "pending",
+      "owner": "AppRook website maintainers",
+      "note": "Verify the updated versioned guides and API descriptions on the public website after deployment."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "No executable example or console content changes."
+    },
+    "notes": {
+      "state": "not-needed",
+      "note": "This documentation update does not affect a published artifact."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Existing binaries, stored data and configuration remain compatible. The package migration guide retains the previous package name."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The shipped example profiles keep their original values."
+    }
+  }
+}

@@ -231,8 +231,8 @@ On 2026-10-24, an external run against the supplied **test environments** comple
 | YugabyteDB YSQL | `15.12-YB-2025.1.0.1-b0` | Smart JDBC driver, discovery disabled | 19 |
 
 The same run passed 58 regression tests; one existing disabled sample test stayed
-skipped. Strict Javadoc checks passed. Java 25.0.2 was used because the locally
-resolved WiLabs runtime artifact contains Java 25 class files, although provider
+skipped. Strict Javadoc checks passed. Java 25.0.2 was used because the runtime JAR
+used in that run contains Java 25 class files, although provider
 sources target Java 21.
 
 To rerun this subset after supplying its environment variables, use PowerShell:

@@ -32,9 +32,7 @@ import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.HttpScheme;
 
 /**
- * This class is WiLabs Web (Http/s) implementation of {@link LogOutputProvider}
- * for the WiLabs LoggerService REST log receiver or any other Http/s log
- * receivers
+ * Sends log entries over HTTP or HTTPS to the AppRook log service or another log receiver.
  * 
  * @author muharrem ugurelli
  *

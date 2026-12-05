@@ -41,7 +41,7 @@ public interface Node extends Serializable {
 	/**
 	 * Gets the Type of Node
 	 * <p>
-	 * WiLabs supports 5 types of Node
+	 * Node roles include
 	 * <ul>
 	 * <li>{@link NodeType#EventBusApp } -> This type of node includes
 	 * {@link Caching} and {@link EventBus} tools</li>
@@ -49,8 +49,7 @@ public interface Node extends Serializable {
 	 * {@link NodeType#EventBusApp }, supports a self-hosting REST:API server</li>
 	 * <li>{@link NodeType#GatewayApp } -> is the Gateway for type of the
 	 * {@link NodeType#RestAPIApp } nodes</li>
-	 * <li>{@link NodeType#AuthApp } -> is the WiLabs authentication and authersion
-	 * node type</li>
+	 * <li>{@link NodeType#AuthApp } handles authentication and authorization</li>
 	 * <li>{@link NodeType#LoggingApp } -> is the Logging application</li>
 	 * <li>{@link NodeType#WorkerApp } -> is the worker node type</li>
 	 * </ul>

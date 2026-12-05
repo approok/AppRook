@@ -21,7 +21,7 @@ public enum NodeType {
 	 */
 	GatewayApp("GatewayApp"),
 	/**
-	 * This type of node is the WiLabs authentication and authersion node type
+	 * An AppRook authentication and authorization node.
 	 */
 	AuthApp("AuthApp"),
 	/**
@@ -33,7 +33,7 @@ public enum NodeType {
 	 */
 	WorkerApp("WorkerApp"),
 	/**
-	 * This type of node is WiLabs management application.
+	 * An AppRook Management application.
 	 */
 	ManagementApp("ManagementApp"),
 	/** Embedded MQTT broker hosted on the event bus runtime. */

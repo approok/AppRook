@@ -1,7 +1,7 @@
 package com.approok.provider.core.sql.types;
 
 /**
- * WiLabs Connection types
+ * AppRook connection types.
  * 
  * @author Muharrem Uğurelli
  *
