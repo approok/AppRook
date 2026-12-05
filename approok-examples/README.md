@@ -13,6 +13,7 @@ Use JDK 21 or 25 and Maven. Each row links to an English guide with its run comm
 | [Local cache](#query-and-update-a-local-cache) | `cache.LocalCacheExample` | A typed inventory cache supports filtering, updates and removal by key expression. |
 | [Cluster and distributed cache](#query-a-distributed-cache) | `cache.DistributedCacheExample` | HTTP discovery connects the client to a partitioned cache store for a row query and a scalar count. |
 | [Persistent cache recovery](#recover-a-persistent-cache-after-restart) | `cache.PersistentCacheRecoveryExample` | A fresh JVM reopens a disk-backed cache and queries the original inventory after the writer stops. |
+| [Persistent cache failover](#hand-off-a-persistent-cache-after-primary-failure) | `cache.PersistentCacheFailoverExample` | The elected primary rejects writes while recovering; the former primary returns and its pending writes reach the replica in order. |
 | [Cache snapshots](#publish-and-query-an-immutable-cache-snapshot) | `cache.CacheSnapshotExample` | A READY snapshot returns row and distinct counts. Reloading rejects a superseded handle. |
 | [REST over HTTP and HTTPS](#compare-http-and-https) | `web.RestExampleLauncher` | The same JSON API handles GET, POST and validation errors over both transports. |
 | [WebSocket](#bridge-websocket-requests-to-the-eventbus) | `web.WebSocketEventBusExample` | A WebSocket text frame reaches a local EventBus consumer and returns a JSON quote. |
@@ -175,6 +176,21 @@ Each node is the sole member of a local cluster and binds to OS-assigned loopbac
 3. The launcher verifies both keys and quantities and confirms that the runtime node ID changed while the durable replication identity stayed the same. Look for `Persistent cache recovery verified across two JVMs`.
 
 The printed run directory retains the journal and the logs from both processes. Every launcher run creates a fresh directory. For applications that reopen an existing journal, keep the storage root, cluster name, node name and cache name consistent. Wait for the stop callback before reusing a node's journal directory. See [cache persistence](../approok-core/docs/cache-persistence.md).
+
+## Hand off a persistent cache after primary failure
+
+```powershell
+java -cp $exampleCp com.approok.examples.cache.PersistentCacheFailoverExample
+```
+
+The launcher starts HTTP discovery and three cache stores in separate child JVMs on loopback. Each store has its own data directory. The cache is `REPLICATED`, and `CacheGroup.attribute(...)` selects the three stores. Persistence is enabled with `AppRookConfig.setCachePersistenceDirectory(...)`.
+
+1. The original primary writes `reserved` and `packed` for the same order. The fixture interrupts outbound writes on the primary's TCP connection to one replica while leaving its cluster membership intact. The backup receives `packed`, the isolated replica receives neither update, and the primary still has two entries in its durable replication outbox (the queue of operations awaiting replica receipts).
+2. The launcher forcibly stops its original primary process and checks that the journal remains on disk. The backup becomes primary in a higher term. `isPrimaryReady()` remains false, and an attempted `put()` fails because the durable outbox still needs recovery. The attempted write leaves the original value in place.
+3. The launcher restarts the former primary using the same cluster name, store name and data directory. Its runtime node ID changes and its durable replication identity is preserved. The replica's update listener receives `reserved` and then `packed`, the former primary's outbox drains, and the elected primary becomes ready.
+4. A `put()` from the new primary returns `shipped` after replication succeeds. The launcher checks the final value on both replicas and the listener's full sequence `[reserved, packed, shipped]`.
+
+Look for `Persistent cache failover verified: readiness gate, ordered outbox recovery and new write`. Every run chooses local ports and a fresh data directory. The launcher stops its child processes and leaves the printed run directory available for inspection. The process logs can contain connection-reset messages from the intentional crash and a readiness error during handoff. See [cache persistence](../approok-core/docs/cache-persistence.md) for the journal and durable identity settings.
 
 ## Publish and query an immutable cache snapshot
 

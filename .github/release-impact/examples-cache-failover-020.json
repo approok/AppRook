@@ -1,0 +1,86 @@
+{
+  "change": "Add the persistent cache failover lesson",
+  "owner": "AppRook maintainers",
+  "next": "Verify Java checks and delivery status on the pull request head.",
+  "impact": "process",
+  "semver": "none",
+  "target": "0.2.0",
+  "outputs": {
+    "code": {
+      "state": "not-needed",
+      "note": "The change belongs to the examples module."
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Validate the lesson against the existing integration coverage and confirm the scenario with a packaged run.",
+      "files": [
+        "approok-core/src/test/java/com/approok/cache/CachePrimaryHandoffTest.java",
+        "approok-web/src/test/java/com/approok/web/app/CachePrimaryFailoverIntegrationTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "ready",
+      "note": "The examples catalog links to the lesson.",
+      "files": [
+        "approok-examples/README.md"
+      ]
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The English guide describes the run command, prerequisites and expected results.",
+      "files": [
+        "approok-examples/README.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "The guide includes the launcher command and verification steps.",
+      "files": [
+        "approok-examples/README.md"
+      ]
+    },
+    "api": {
+      "state": "ready",
+      "note": "The lesson uses existing public APIs and includes launcher Javadoc.",
+      "files": [
+        "approok-examples/src/main/java/com/approok/examples/cache/PersistentCacheFailoverExample.java"
+      ]
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The launcher configures the isolated cluster and its storage."
+    },
+    "example": {
+      "state": "ready",
+      "note": "The lesson has a runnable launcher with English Javadoc and checks for the expected results.",
+      "files": [
+        "approok-examples/src/main/java/com/approok/examples/cache/FailoverCacheNode.java",
+        "approok-examples/src/main/java/com/approok/examples/cache/PersistentCacheFailoverExample.java"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The launcher configures each child process in code."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The examples catalog supplies the repository guide."
+    },
+    "demo": {
+      "state": "ready",
+      "note": "The launcher verifies the scenario in a local run.",
+      "files": [
+        "approok-examples/src/main/java/com/approok/examples/cache/FailoverCacheNode.java",
+        "approok-examples/src/main/java/com/approok/examples/cache/PersistentCacheFailoverExample.java"
+      ]
+    },
+    "notes": {
+      "state": "not-needed",
+      "note": "The change adds an example within the existing module."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Existing applications and examples keep their current usage."
+    }
+  }
+}
