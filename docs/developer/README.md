@@ -1,6 +1,6 @@
 # AppRook developer documentation
 
-New to AppRook? [Read the Overview](overview/README.md), [run the bundled example](user-guide/first-application.md) or [start your own Maven project](user-guide/start-a-maven-project.md). The guides use JDK 25, Maven and the AppRook 0.1.0 source tree that contains these guides. [AppRook architecture](../../approok-app/docs/README.md)
+New to AppRook? [Read the Overview](overview/README.md), [run the bundled example](user-guide/first-application.md) or [start your own Maven project](user-guide/start-a-maven-project.md). Build the bundled examples from this source tree with JDK 21 or 25 and Maven. The Maven Central quickstart uses JDK 25 for the published AppRook 0.1.0 artifacts. [AppRook architecture](../../approok-app/docs/README.md)
 
 Maven resolves AppRook 0.1.0 from Maven Central. Add Core to your own project, or use the source checkout to run the bundled examples. [0.1.0 release notes](release-notes.md)
 

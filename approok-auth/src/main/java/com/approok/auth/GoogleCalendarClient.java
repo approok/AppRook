@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 import com.approok.core.json.JsonObject;
+import com.approok.core.utils.HttpResponseBodyLimits;
 import com.approok.security.OAuthAccessTokens;
 
 /** Google OAuth client and the primary-calendar event endpoint. */
@@ -116,7 +117,7 @@ final class GoogleCalendarClient implements AutoCloseable {
     }
 
     private CompletableFuture<HttpResponse<String>> send(HttpRequest request) {
-        return http.sendAsync(request, HttpResponse.BodyHandlers.limiting(
+        return http.sendAsync(request, HttpResponseBodyLimits.limiting(
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8), MAX_RESPONSE_BYTES))
                 .exceptionally(failure -> {
                     throw new ProviderFailure(502, false);

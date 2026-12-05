@@ -37,6 +37,7 @@ import com.approok.core.json.JsonObject;
 import com.approok.core.socket.SocketAddress;
 import com.approok.core.telemetry.TraceContext;
 import com.approok.core.type.LogLevel;
+import com.approok.core.utils.HttpResponseBodyLimits;
 import com.approok.provider.core.logsearch.LogSearchConnectionOptions;
 import com.approok.provider.core.logsearch.LogSearchPage;
 import com.approok.provider.core.logsearch.LogSearchProvider;
@@ -339,8 +340,8 @@ public final class ElasticsearchLogSearchProvider implements LogSearchProvider {
                 .header("Content-Type", "application/json").header("Accept", "application/json")
                 .method(method, HttpRequest.BodyPublishers.ofByteArray(body));
         if (authorization != null) builder.header("Authorization", authorization);
-        var response = client.sendAsync(builder.build(), info -> HttpResponse.BodySubscribers.limiting(
-                HttpResponse.BodySubscribers.ofByteArray(), MAX_RESPONSE_BYTES));
+        var response = client.sendAsync(builder.build(), HttpResponseBodyLimits.limiting(
+                HttpResponse.BodyHandlers.ofByteArray(), MAX_RESPONSE_BYTES));
         HttpResponse<byte[]> reply;
         try {
             reply = response.get(REQUEST_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);

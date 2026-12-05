@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.Test;
 
@@ -39,6 +40,19 @@ class StandaloneApplicationShutdownTest {
                  "resourceHistory":{"enabled":true}}
                 """)));
         var app = new EventBusApplication("history-contention", settings);
+        var originalWorker = app.getWorkerEventLoopGroup();
+        var permitProbe = new AtomicBoolean();
+        var worker = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory()) {
+            @Override
+            public ScheduledFuture<?> scheduleWithFixedDelay(Runnable task, long initial, long delay, TimeUnit unit) {
+                return super.scheduleWithFixedDelay(() -> {
+                    if (permitProbe.get()) {
+                        task.run();
+                    }
+                }, initial, delay, unit);
+            }
+        };
+        app.setWorkerEventLoopGroup(worker);
         try {
             var ready = new CompletableFuture<AsyncResult<EventBusApplication>>();
             app.<EventBusApplication>deploy(ready::complete);
@@ -51,9 +65,12 @@ class StandaloneApplicationShutdownTest {
             Thread waiting;
             synchronized (buffer) {
                 sequence = buffer.report(app.id(), 0).lastSequence();
+                long previousMeasurement = lastMeasurement(app);
                 long started = System.currentTimeMillis();
+                // Begin sampling with the buffer held, so the first delivery cannot race this setup.
+                permitProbe.set(true);
                 long timeout = System.nanoTime() + SECONDS.toNanos(5);
-                while (lastMeasurement(app) <= started) {
+                while (lastMeasurement(app) <= previousMeasurement) {
                     assertTrue(System.nanoTime() < timeout, "Expected a fresh probe while the history reader holds the buffer");
                     Thread.sleep(10);
                 }
@@ -71,7 +88,8 @@ class StandaloneApplicationShutdownTest {
         } finally {
             app.stopApplication(ignored -> {});
             app.getContextEventLoopGroup().shutdownGracefully(0, 5, SECONDS).sync();
-            app.getWorkerEventLoopGroup().shutdownGracefully(0, 5, SECONDS).sync();
+            worker.shutdownGracefully(0, 5, SECONDS).sync();
+            originalWorker.shutdownGracefully(0, 5, SECONDS).sync();
         }
     }
 

@@ -66,9 +66,9 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 	private volatile boolean stopped;
 	private final DiscoveryChannelCatalog channelCatalog;
 
-	private final Map<String, JsonObject> joinStatusByToken = new ConcurrentHashMap<>();
-	private final Map<String, String> tokenByNodeId = new ConcurrentHashMap<>();
-	private final Deque<String> joinTokenQueue = new ArrayDeque<>();
+	private final Map<String, JsonObject> joinStatusByToken;
+	private final Map<String, String> tokenByNodeId;
+	private final Deque<String> joinTokenQueue;
 	private volatile String activeJoinToken;
 	private DefaultEventBusRegistryService evetBusRegistryService;
 
@@ -76,7 +76,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 	private Promise<Void> startup;
 	private Future<Void> shutdown;
 
-	private final java.util.Set<String> finalizedJoinTokens = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	private final java.util.Set<String> finalizedJoinTokens;
 
 	/**
 	 * Creates a HTTP discovery v2 with the supplied hosting AppRook context and configuration.
@@ -85,11 +85,16 @@ public class HttpDiscoveryV2 extends AbstractDiscovery {
 	 * @param config settings to use
 	 */
 	public HttpDiscoveryV2(Context context, DiscoveryConfig config) {
+		super(context, config, false);
 		this.httpDiscoveryClient = new HttpDiscoveryClientV2(context);
 		this.channelCatalog = new DiscoveryChannelCatalog(context);
 		this.evetBusRegistryService = new DefaultEventBusRegistryService(context);
-		super(context, config);
-
+		// Preserve the initialization hook's position between the delegates and the join state.
+		init();
+		this.joinStatusByToken = new ConcurrentHashMap<>();
+		this.tokenByNodeId = new ConcurrentHashMap<>();
+		this.joinTokenQueue = new ArrayDeque<>();
+		this.finalizedJoinTokens = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	}
 
 	@Override

@@ -26,9 +26,17 @@ permissions:
 
 jobs:
   transactions:
-    name: PostgreSQL and MySQL transactions
+    name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - java: '21'
+            name: PostgreSQL and MySQL transactions (Java 21)
+          - java: '25'
+            name: PostgreSQL and MySQL transactions
     services:
       postgresql:
         image: postgres:16.4
@@ -62,20 +70,22 @@ jobs:
         shell: bash
         env:
           SOURCE_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           # The SQL reactor can run from a source archive without submodule metadata.
-          archive="$RUNNER_TEMP/approok-$GITHUB_SHA.tar.gz"
+          archive="$RUNNER_TEMP/approok-$SOURCE_SHA.tar.gz"
+          printf '%s\n' "$SOURCE_SHA" | tee tested-revision.txt
           printf 'Authorization: Bearer %s\n' "$SOURCE_TOKEN" |
             curl --fail --silent --show-error --location --retry 3 \
               --header @- --output "$archive" \
-              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA"
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/tarball/$SOURCE_SHA"
           tar --extract --gzip --file "$archive" --strip-components=1
 
-      - name: Set up Java 25
+      - name: Set up Java ${{ matrix.java }}
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: ${{ matrix.java }}
           cache: maven
 
       - name: Run live transaction and builder tests
@@ -96,5 +106,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: live-sql-failsafe-reports
-          path: providers/provider-integration-tests/target/failsafe-reports/
+          name: live-sql-failsafe-reports-java-${{ matrix.java }}
+          path: |
+            tested-revision.txt
+            providers/provider-integration-tests/target/failsafe-reports/

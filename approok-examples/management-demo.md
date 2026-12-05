@@ -17,7 +17,7 @@
 
 ## Start and inspect
 
-From the repository root in PowerShell with JDK 25 and Maven:
+From the repository root in PowerShell with JDK 21 or 25 and Maven.
 
 ```powershell
 mvn -pl approok-examples -am -DskipTests clean package

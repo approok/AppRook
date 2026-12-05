@@ -98,6 +98,7 @@ import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.ssl.ClientAuth;
+import io.netty.util.NetUtil;
 
 class ManagementLocalAdminTest {
 	private static final String USER_NAME = "operator";
@@ -1209,8 +1210,8 @@ class ManagementLocalAdminTest {
 			assertEquals(0L, zero.getJsonArray("gatewayIngress").getJsonObject(0).getLong("requests"));
 			assertEquals(0, zero.getJsonArray("links").size());
 
-			ingress.record(InetAddress.ofLiteral("127.0.0.1"));
-			ingress.record(InetAddress.ofLiteral("192.0.2.2"));
+			ingress.record(NetUtil.createInetAddressFromIpAddressString("127.0.0.1"));
+			ingress.record(NetUtil.createInetAddressFromIpAddressString("192.0.2.2"));
 			var bounded = json(get(https, port, "traffic/snapshot", auth), 200);
 			var gateway = bounded.getJsonArray("gatewayIngress").getJsonObject(0);
 			assertTrue(bounded.getBoolean("partial"));

@@ -6,7 +6,7 @@ Use GitHub Issues for bugs and feature requests. For a bug, include the affected
 
 ## Build and test
 
-Use JDK 25. Check that `mvn -version` reports Java 25. From the repository root, run the default test suite.
+Use JDK 21 or 25. Maven targets Java 21 on both JDKs, and CI runs the default test suite and live SQL checks on both. Check which JDK Maven is using with `mvn -version`, then run the default test suite from the repository root.
 
 ```sh
 mvn test

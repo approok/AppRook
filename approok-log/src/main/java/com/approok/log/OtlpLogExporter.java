@@ -20,6 +20,7 @@ import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonObject;
 import com.approok.core.log.Log;
 import com.approok.core.type.LogLevel;
+import com.approok.core.utils.HttpResponseBodyLimits;
 import com.approok.log.config.OtlpLogConfig;
 
 /** Best-effort log side output. The receiver snapshots bounded copies for the export worker. */
@@ -29,7 +30,7 @@ final class OtlpLogExporter implements AutoCloseable {
     private static final int MAX_POLICY_MESSAGE_LENGTH = 4_096;
     private static final Instant MAX_TIMESTAMP = Instant.EPOCH.plusNanos(Long.MAX_VALUE);
     private static final HttpResponse.BodyHandler<String> RESPONSE =
-            HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofString(), 64 * 1024);
+            HttpResponseBodyLimits.limiting(HttpResponse.BodyHandlers.ofString(), 64 * 1024);
     private final OtlpLogConfig config;
     private final LoggerApplicationSpi spi;
     private final HttpClient client;

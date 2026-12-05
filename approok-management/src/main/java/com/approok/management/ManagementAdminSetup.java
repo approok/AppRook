@@ -26,7 +26,7 @@ public final class ManagementAdminSetup {
 			String userName = ManagementUserRepository.validateUserName(args[0]);
 			Path file = Path.of(args.length == 2 ? args[1] : ManagementConfig.DEFAULT_USER_FILE);
 			Console console = System.console();
-			if (console == null || !console.isTerminal()) {
+			if (!isInteractiveTerminal(console)) {
 				throw new IllegalStateException("Run the setup command in an interactive terminal");
 			}
 			char[] password = console.readPassword("Management password: ");
@@ -48,6 +48,18 @@ public final class ManagementAdminSetup {
 		} catch (IOException | RuntimeException e) {
 			System.err.println("Management setup failed: " + e.getMessage());
 			System.exit(1);
+		}
+	}
+
+	private static boolean isInteractiveTerminal(Console console) {
+		if (console == null) return false;
+		try {
+			return Boolean.TRUE.equals(Console.class.getMethod("isTerminal").invoke(console));
+		} catch (NoSuchMethodException java21) {
+			// The Java 21 default console exists only when standard input and output are terminals.
+			return "java.base".equals(System.getProperty("jdk.console", "java.base"));
+		} catch (ReflectiveOperationException unavailable) {
+			return false;
 		}
 	}
 }

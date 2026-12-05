@@ -33,10 +33,23 @@ public abstract class AbstractDiscovery implements Discovery {
 	 * @param context context for this operation
 	 * @param config settings to use
 	 */
-	public AbstractDiscovery(Context context,DiscoveryConfig config) {
+	public AbstractDiscovery(Context context, DiscoveryConfig config) {
+		this(context, config, true);
+	}
+
+	/**
+	 * Creates a discovery with an optional initialization hook.
+	 *
+	 * @param context hosting context
+	 * @param config discovery settings
+	 * @param initialize whether to call {@link #init()} now. A subclass that defers the hook must call it itself.
+	 */
+	protected AbstractDiscovery(Context context, DiscoveryConfig config, boolean initialize) {
 		this.context = context;
-		this.config=config;
-		init();
+		this.config = config;
+		if (initialize) {
+			init();
+		}
 	}
 
 	/** Returns the event loop owned by this discovery instance for outgoing connections. */

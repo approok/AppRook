@@ -17,6 +17,8 @@ import com.approok.core.json.JsonDecodeException;
 import com.approok.core.json.JsonObject;
 import com.approok.core.telemetry.TelemetryConfig;
 import com.approok.core.telemetry.TelemetryConfig.LiveTraffic;
+
+import io.netty.util.NetUtil;
 import org.junit.jupiter.api.Test;
 
 class TrafficDiagnosticsTest {
@@ -67,8 +69,8 @@ class TrafficDiagnosticsTest {
 	void concurrentReadersAndWritersKeepExactEdgeAndGatewayTotals() throws Exception {
 		var traffic = new TrafficDiagnostics(() -> 0, new LiveTraffic(300, 5, 8, 8, null));
 		var ingress = traffic.enableGateway(peer -> "TR", false);
-		var commonAddress = InetAddress.ofLiteral("127.0.0.1");
-		var otherAddress = InetAddress.ofLiteral("192.0.2.10");
+		var commonAddress = NetUtil.createInetAddressFromIpAddressString("127.0.0.1");
+		var otherAddress = NetUtil.createInetAddressFromIpAddressString("192.0.2.10");
 		int workers = 4;
 		int iterations = 2_000;
 		try (var executor = Executors.newFixedThreadPool(workers + 1)) {
@@ -142,10 +144,10 @@ class TrafficDiagnosticsTest {
 		var traffic = new TrafficDiagnostics(now::get, live);
 		var ingress = traffic.enableGateway(peer -> null, TrafficDiagnostics.CountryData.NOT_CONFIGURED);
 		traffic.record("a", "b", TCP, 12);
-		ingress.record(InetAddress.ofLiteral("127.0.0.1"));
+		ingress.record(NetUtil.createInetAddressFromIpAddressString("127.0.0.1"));
 		now.addAndGet(Duration.ofSeconds(3).toNanos());
 		traffic.record("a", "c", TCP, 15);
-		ingress.record(InetAddress.ofLiteral("192.0.2.10"));
+		ingress.record(NetUtil.createInetAddressFromIpAddressString("192.0.2.10"));
 		var before = traffic.sample("a");
 		assertEquals(12, before.windowSeconds());
 		assertEquals(3, before.bucketSeconds());
