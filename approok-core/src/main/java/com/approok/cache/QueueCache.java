@@ -157,19 +157,24 @@ public class QueueCache<V> extends Cache<QueueEntry<V>> {
 	}
 
 	/**
-	 * Selects the locally visible entry with the smallest sequence and submits a removal.
-	 * The removal result is asynchronous.
+	 * Selects the locally visible entry with the smallest sequence. A local removal
+	 * completes before this method returns. Clustered removal is submitted asynchronously.
 	 * @return selected entry, or null if the local store is empty
 	 */
-	public QueueEntry<V> next() {
+	public synchronized QueueEntry<V> next() {
 		Optional<Entry<Object, QueueEntry<V>>> old = store().entrySet().stream()
-				.min(Map.Entry.comparingByValue(Comparator.comparing(QueueEntry::getSeqNum)));
-		
-		if (old.isPresent()) {
+				.min(Map.Entry.comparingByValue(Comparator.comparingLong(QueueEntry::getSeqNum)));
+		if (old.isEmpty()) return null;
+
+		var entry = old.get();
+		if (getCluster() == null || getConfig().getCacheMode() == CacheMode.LOCAL) {
+			if (!removeLocalKey(entry.getKey())) return null;
+			var activity = queueActivity;
+			if (activity != null) activity.read();
+		} else {
 			remove(key().eq(old).end());
-			return old.get().getValue();
 		}
-		return null;
+		return entry.getValue();
 	}
 
 	/**
