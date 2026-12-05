@@ -13,6 +13,7 @@ Use JDK 21 or 25 and Maven. Each row links to an English guide with its run comm
 | [Local cache](#query-and-update-a-local-cache) | `cache.LocalCacheExample` | A typed inventory cache supports filtering, updates and removal by key expression. |
 | [Cluster and distributed cache](#query-a-distributed-cache) | `cache.DistributedCacheExample` | HTTP discovery connects the client to a partitioned cache store for a row query and a scalar count. |
 | [Persistent cache recovery](#recover-a-persistent-cache-after-restart) | `cache.PersistentCacheRecoveryExample` | A fresh JVM reopens a disk-backed cache and queries the original inventory after the writer stops. |
+| [Persistent cache failover](#hand-off-a-persistent-cache-after-primary-failure) | `cache.PersistentCacheFailoverExample` | The elected primary rejects writes while recovering; the former primary returns and its pending writes reach the replica in order. |
 | [Cache snapshots](#publish-and-query-an-immutable-cache-snapshot) | `cache.CacheSnapshotExample` | A READY snapshot returns row and distinct counts. Reloading rejects a superseded handle. |
 | [REST over HTTP and HTTPS](#compare-http-and-https) | `web.RestExampleLauncher` | The same JSON API handles GET, POST and validation errors over both transports. |
 | [WebSocket](#bridge-websocket-requests-to-the-eventbus) | `web.WebSocketEventBusExample` | A WebSocket text frame reaches a local EventBus consumer and returns a JSON quote. |
@@ -24,6 +25,7 @@ Use JDK 21 or 25 and Maven. Each row links to an English guide with its run comm
 | [RabbitMQ](#send-an-invoice-job-through-rabbitmq) | `rabbitmq.RabbitMqInvoiceExample` | EventBus submission returns a publisher confirm and a later processing notice. Requires a broker. |
 | [RabbitMQ redelivery and DLQ](#recover-an-unacknowledged-rabbitmq-invoice-and-inspect-the-dlq) | `rabbitmq.RabbitMqRedeliveryExample` | A connection closes before ACK, the same invoice is redelivered without a second write, and an invalid invoice is dead-lettered. |
 | [MQTT](#publish-a-sensor-reading-through-the-embedded-mqtt-broker) | `mqtt.MqttBrokerExample` | Separate clients publish and receive a JSON reading through a local MQTT 3.1.1 broker. |
+| [MQTT 5 persistent session](#receive-an-offline-qos-1-message-with-mqtt-5) | `mqtt.MqttPersistentSessionExample` | An external broker queues a QoS 1 message while the subscriber is offline and delivers it after reconnect. |
 | [SMTP delivery](#send-and-verify-a-message-over-local-smtp) | `mail.SmtpDeliveryExample` | AppRook sends a UTF-8 email to a local SMTP receiver and verifies its subject, body and message ID. |
 | [Local filesystem](#write-and-read-a-file-through-the-local-filesystem-provider) | `provider.LocalFileSystemExample` | A provider write and read preserve the original UTF-8 bytes. |
 | [Redis and Valkey](#claim-an-expiring-key-in-redis-or-valkey) | `provider.RedisValkeyExample` | The first conditional write preserves its value until the original TTL expires. Requires a local server. |
@@ -175,6 +177,21 @@ Each node is the sole member of a local cluster and binds to OS-assigned loopbac
 3. The launcher verifies both keys and quantities and confirms that the runtime node ID changed while the durable replication identity stayed the same. Look for `Persistent cache recovery verified across two JVMs`.
 
 The printed run directory retains the journal and the logs from both processes. Every launcher run creates a fresh directory. For applications that reopen an existing journal, keep the storage root, cluster name, node name and cache name consistent. Wait for the stop callback before reusing a node's journal directory. See [cache persistence](../approok-core/docs/cache-persistence.md).
+
+## Hand off a persistent cache after primary failure
+
+```powershell
+java -cp $exampleCp com.approok.examples.cache.PersistentCacheFailoverExample
+```
+
+The launcher starts HTTP discovery and three cache stores in separate child JVMs on loopback. Each store has its own data directory. The cache is `REPLICATED`, and `CacheGroup.attribute(...)` selects the three stores. Persistence is enabled with `AppRookConfig.setCachePersistenceDirectory(...)`.
+
+1. The original primary writes `reserved` and `packed` for the same order. The fixture interrupts outbound writes on the primary's TCP connection to one replica while leaving its cluster membership intact. The backup receives `packed`, the isolated replica receives neither update, and the primary still has two entries in its durable replication outbox (the queue of operations awaiting replica receipts).
+2. The launcher forcibly stops its original primary process and checks that the journal remains on disk. The backup becomes primary in a higher term. `isPrimaryReady()` remains false, and an attempted `put()` fails because the durable outbox still needs recovery. The attempted write leaves the original value in place.
+3. The launcher restarts the former primary using the same cluster name, store name and data directory. Its runtime node ID changes and its durable replication identity is preserved. The replica's update listener receives `reserved` and then `packed`, the former primary's outbox drains, and the elected primary becomes ready.
+4. A `put()` from the new primary returns `shipped` after replication succeeds. The launcher checks the final value on both replicas and the listener's full sequence `[reserved, packed, shipped]`.
+
+Look for `Persistent cache failover verified: readiness gate, ordered outbox recovery and new write`. Every run chooses local ports and a fresh data directory. The launcher stops its child processes and leaves the printed run directory available for inspection. The process logs can contain connection-reset messages from the intentional crash and a readiness error during handoff. See [cache persistence](../approok-core/docs/cache-persistence.md) for the journal and durable identity settings.
 
 ## Publish and query an immutable cache snapshot
 
@@ -793,3 +810,25 @@ The [bundled settings](src/main/resources/examples/mqtt/loopback-sensor.json) bi
 The local broker uses MQTT 3.1.1, a clean session, exact-topic subscriptions and QoS 0. The QoS 0 receipt records the client send outcome. The separate subscriber is the evidence of delivery. Look for `MQTT subscriber verified plant/sensor-07/temperature` followed by the JSON reading.
 
 Copy the settings and pass `-c --f <path>` to try another matching publisher topic and subscriber filter. See the [MQTT client guide](../approok-mqtt/README.md) for MQTT 5, TLS and QoS 1 with an external broker.
+
+## Receive an offline QoS 1 message with MQTT 5
+
+Start an MQTT 5 broker on loopback with anonymous access for this local example. With [Mosquitto](https://mosquitto.org/download/), run this in a separate terminal.
+
+```powershell
+mosquitto -p 1883
+```
+
+From the repository root, build with JDK 21 or 25 and set `$exampleCp` as shown in [Run from the command line](#run-from-the-command-line).
+
+```powershell
+java -cp $exampleCp com.approok.examples.mqtt.MqttPersistentSessionExample
+```
+
+1. The subscriber connects with `cleanStart=true` and `sessionExpirySeconds=60`. It waits for SUBACK on a unique QoS 1 topic, then calls `closeAsync()` to disconnect while preserving the broker subscription.
+2. A separate connected publisher sends one QoS 1 message with `retain=false` while the subscriber is offline. The launcher waits for the broker's MQTT 5 PUBACK before it starts the replacement subscriber.
+3. The replacement registers its handler before connecting with the original client ID, `cleanStart=false` and the same expiry. The launcher checks that the queued delivery has QoS 1, the same topic, and the original payload bytes. It unsubscribes after verification and closes the client.
+
+Look for `MQTT 5 persistent session verified: the offline QoS 1 message arrived after reconnect.` The broker stays running throughout the exercise. The [bundled settings](src/main/resources/examples/mqtt/persistent-session.json) use `127.0.0.1:1883`. To use a different port, copy the JSON, set `port`, and pass `-c --f <path>`.
+
+The shaded HiveMQ transport may print a `sun.misc.Unsafe` deprecation warning on JDK 25. A successful run prints the verification message and exits with status 0.

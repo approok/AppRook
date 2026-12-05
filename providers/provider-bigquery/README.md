@@ -1,8 +1,29 @@
 # BigQuery provider
 
-Add `com.approok.provider:provider-bigquery` alongside `com.approok.provider:provider` at version `0.1.0` from Maven Central. Applications that depend on `com.approok:approok-all:0.1.0` already receive the adapter. The adapter uses Google's JDBC driver through the existing AppRook `sqlProvider()` builder. [BigQuery provider on Maven Central](https://repo.maven.apache.org/maven2/com/approok/provider/provider-bigquery/0.1.0/)
+The instructions below apply to the AppRook 0.2.0 release candidate. Add `com.approok.provider:provider-bigquery` alongside `com.approok.provider:provider` at the same AppRook version. The `com.approok:approok-all` aggregate already includes the adapter. The adapter uses Google's JDBC driver through the AppRook `sqlProvider()` builder. For the published 0.1.0 setup, see the [0.1.0 BigQuery guide](https://github.com/approok/AppRook/blob/v0.1.0/providers/provider-bigquery/README.md).
 
-The adapter bundles the Google JDBC driver and loads it on demand in a separate class loader. This keeps the driver’s Google HTTP libraries separate from Gmail and other application dependencies. The JVM needs a writable temporary directory for the bundled driver.
+## Install the JDBC driver
+
+From the consuming project's directory, copy the Google BigQuery JDBC 1.10.0 all JAR from Maven Central.
+
+```sh
+mvn org.apache.maven.plugins:maven-dependency-plugin:3.11.0:copy "-Dartifact=com.google.cloud:google-cloud-bigquery-jdbc:1.10.0:jar:all" "-DoutputDirectory=target/jdbc"
+```
+
+Ship the copied JAR alongside your deployment, outside the application classpath. Pass its absolute path as a JVM option before the first BigQuery connection.
+
+```text
+-Dapprook.bigquery.jdbc.jar=/absolute/path/google-cloud-bigquery-jdbc-1.10.0-all.jar
+```
+
+For a launch script, put this option before `-jar` or the Java main class. Mount or copy the JAR to a readable path in each container or service instance that connects to BigQuery. The adapter opens it in a separate class loader so BigQuery and Gmail use their respective Google HTTP libraries.
+
+## Migrate from 0.1.0
+
+1. Update the AppRook modules together to 0.2.0. Version 0.1.0 carries its driver inside `provider-bigquery`.
+2. Add the Maven copy step to your build or image and set the JVM property in your service launcher. Keep the JDBC URL, credentials, project and dataset settings from your current deployment.
+3. Start a staging instance. Run a small BigQuery query using your existing credentials and, if the process also uses Gmail, verify a Gmail operation in the same instance. An invalid or missing driver path prevents the first BigQuery connection.
+4. To roll back, restore the 0.1.0 AppRook dependencies and launcher. Version 0.1.0 obtains the driver from its own bundled JAR.
 
 ## Configuration
 

@@ -5,16 +5,18 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.sql.Connection;
 import java.sql.Driver;
 import java.sql.SQLException;
-import java.util.jar.JarFile;
 
 import com.approok.core.Context;
 import com.approok.provider.core.sql.JdbcUrlConnectionPool;
 
-/** Owns Google JDBC connections through the shared AppRook SQL pool. */
+/**
+ * Owns Google JDBC connections through the shared AppRook SQL pool.
+ * Set the JVM property {@code approok.bigquery.jdbc.jar} to the path of the Google BigQuery
+ * JDBC all JAR before the first connection. The pool loads that JAR in a separate class loader.
+ */
 public final class BigQueryConnectionPool extends JdbcUrlConnectionPool {
     /** Creates a pool with the selected capacity and prefill policy. */
     public BigQueryConnectionPool(Context context, BigQueryConnectionOptions options, int size, boolean preInitialize) {
@@ -75,26 +77,29 @@ public final class BigQueryConnectionPool extends JdbcUrlConnectionPool {
         }
 
         private static Driver load() {
-            Path jar = null;
             URLClassLoader loader = null;
             Thread thread = Thread.currentThread();
             ClassLoader previous = thread.getContextClassLoader();
-            try (var bundled = BigQueryConnectionPool.class.getResourceAsStream("/META-INF/approok/bigquery-jdbc.jar")) {
-                if (bundled == null) throw new IOException("Bundled BigQuery JDBC driver is missing");
-                jar = Files.createTempFile("approok-bigquery-jdbc-", ".jar");
-                Files.copy(bundled, jar, StandardCopyOption.REPLACE_EXISTING);
+            try {
+                String configuredPath = System.getProperty("approok.bigquery.jdbc.jar");
+                if (configuredPath == null || configuredPath.isBlank()) {
+                    throw new IOException("Set approok.bigquery.jdbc.jar to the Google BigQuery JDBC all JAR");
+                }
+                Path jar = Path.of(configuredPath).toRealPath();
+                if (!Files.isRegularFile(jar) || !Files.isReadable(jar)) {
+                    throw new IOException("The configured BigQuery JDBC JAR is not a readable file");
+                }
                 loader = new URLClassLoader(new URL[]{jar.toUri().toURL()}, driverParent());
                 thread.setContextClassLoader(loader);
                 Driver driver = Class.forName("com.google.cloud.bigquery.jdbc.BigQueryDriver", true, loader)
                         .asSubclass(Driver.class).getConstructor().newInstance();
-                Path driverJar = jar;
                 URLClassLoader driverLoader = loader;
                 Runtime.getRuntime().addShutdownHook(new Thread(
-                        () -> release(driverLoader, driverJar), "approok-bigquery-jdbc-cleanup"));
+                        () -> release(driverLoader), "approok-bigquery-jdbc-cleanup"));
                 return driver;
             } catch (IOException | ReflectiveOperationException | LinkageError | RuntimeException error) {
-                release(loader, jar);
-                throw new IllegalStateException("Cannot load the bundled BigQuery JDBC driver", error);
+                release(loader);
+                throw new IllegalStateException("Cannot load the configured BigQuery JDBC driver", error);
             } finally {
                 thread.setContextClassLoader(previous);
             }
@@ -119,13 +124,12 @@ public final class BigQueryConnectionPool extends JdbcUrlConnectionPool {
             };
         }
 
-        private static void release(URLClassLoader loader, Path jar) {
+        private static void release(URLClassLoader loader) {
             try {
                 if (loader != null) loader.close();
-                if (jar != null) Files.deleteIfExists(jar);
             } catch (IOException failure) {
                 System.getLogger(BigQueryConnectionPool.class.getName())
-                        .log(System.Logger.Level.WARNING, "Could not release the bundled BigQuery JDBC driver", failure);
+                        .log(System.Logger.Level.WARNING, "Could not close the isolated BigQuery JDBC class loader", failure);
             }
         }
     }
