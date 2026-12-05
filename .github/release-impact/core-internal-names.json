@@ -1,0 +1,76 @@
+{
+  "change": "Clean up internal JSON iterator names and correct the AppRook CLI banner",
+  "owner": "AppRook maintainers",
+  "next": "Verify the core suite and the release record on the pull request.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Use names that describe the object and array iterators and the private startup banner method. Show the current product name in the CLI menu.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/json/JsonObject.java",
+        "approok-core/src/main/java/com/approok/core/json/JsonArray.java",
+        "approok-core/src/main/java/com/approok/core/app/WiApplication.java",
+        "approok-core/src/main/java/com/approok/core/cli/CommandLineInput.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "The core suite exercises JSON operations and startup banner rendering.",
+      "files": [
+        "approok-core/src/test/java/com/approok/core/json/JsonObjectTest.java",
+        "approok-core/src/test/java/com/approok/core/json/JsonArrayTest.java",
+        "approok-core/src/test/java/com/approok/core/utils/StartupBannerTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "All changes are within the existing core artifact."
+    },
+    "guide": {
+      "state": "not-needed",
+      "note": "Application startup and console usage follow the existing guide."
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The CLI accepts the existing commands."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The renamed Java declarations are private implementation details."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The same settings control startup and banner rendering."
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "Existing examples use the public iterator and application APIs."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "Serialized JSON retains its existing representation."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The label is printed by the local Java CLI."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The demo entry points use the same runtime."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "The interactive console identifies itself as AppRook CLI.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/cli/CommandLineInput.java"
+      ]
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Consumers keep their existing calls and configuration."
+    }
+  }
+}

@@ -761,7 +761,7 @@ public class JsonObject implements Iterable<Map.Entry<String, Object>>, Serializ
 
 	@Override
 	public Iterator<Map.Entry<String, Object>> iterator() {
-		return new WiIterator(map.entrySet().iterator());
+		return new EntryIterator(map.entrySet().iterator());
 	}
 
 	static Stream<JsonObject> streamJsonObject(Iterator<JsonObject> iterator) {
@@ -775,10 +775,10 @@ public class JsonObject implements Iterable<Map.Entry<String, Object>>, Serializ
 	}
 
 	/** Iterates over object entries through the JSON value adapter. */
-	private static class WiIterator implements Iterator<Map.Entry<String, Object>> {
+	private static class EntryIterator implements Iterator<Map.Entry<String, Object>> {
 		final Iterator<Map.Entry<String, Object>> mapIterator;
 
-		WiIterator(Iterator<Map.Entry<String, Object>> mapIter) {
+		EntryIterator(Iterator<Map.Entry<String, Object>> mapIter) {
 			this.mapIterator = mapIter;
 		}
 
