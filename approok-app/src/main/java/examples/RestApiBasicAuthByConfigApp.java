@@ -23,11 +23,11 @@ public class RestApiBasicAuthByConfigApp extends AbstractApplication {
 	}
 
 	@Override
-	public void deployed(WiApplication wiApplication) {
+	public void deployed(WiApplication arApplication) {
 		
-		((RestAPIApplication) wiApplication).addRestController(new TestController());
-		wiApplication.logger().info("test");
-		((RestAPIApplication) wiApplication).webServer().onExceptionCaught(h->{
+		((RestAPIApplication) arApplication).addRestController(new TestController());
+		arApplication.logger().info("test");
+		((RestAPIApplication) arApplication).webServer().onExceptionCaught(h->{
 			System.out.println(h.getClass());
 		});
 	}

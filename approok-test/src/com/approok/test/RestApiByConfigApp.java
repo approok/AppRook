@@ -67,9 +67,9 @@ public class RestApiByConfigApp extends AbstractApplication {
 	}
 
 	@Override
-	public void deployed(WiApplication wiApplication) {
-		((RestAPIApplication) wiApplication).addRestController(new TestController());
-		((RestAPIApplication) wiApplication).webServer().onExceptionCaught(h -> {
+	public void deployed(WiApplication arApplication) {
+		((RestAPIApplication) arApplication).addRestController(new TestController());
+		((RestAPIApplication) arApplication).webServer().onExceptionCaught(h -> {
 			System.out.println(h.getClass());
 		});
 	}

@@ -32,7 +32,7 @@ public abstract class AbstractController implements HttpController {
 	private SimpleDateFormat mSimpleDateFormat;
 	private DateTimeFormatter mDateTimeFormatter;
 	private String errorMessage = HTTP_RESPONSE_ERROR_MESSAGE;
-	private WiApplication wiApplication;
+	private WiApplication arApplication;
 
 	/** Creates a controller before its application is assigned. */
 	protected AbstractController() {
@@ -200,17 +200,17 @@ public abstract class AbstractController implements HttpController {
 
 	/** {@return the application} */
 	public RestAPIApplication application() {
-		return (RestAPIApplication) wiApplication;
+		return (RestAPIApplication) arApplication;
 	}
 
 	/**
-	 * Sets the wi application.
+	 * Sets the application that owns this controller.
 	 *
-	 * @param wiApplication new wi application
+	 * @param arApplication application that owns this controller
 	 * @return this controller
 	 */
-	public AbstractController setWiApplication(WiApplication wiApplication) {
-		this.wiApplication = wiApplication;
+	public AbstractController setWiApplication(WiApplication arApplication) {
+		this.arApplication = arApplication;
 		return this;
 	}
 
