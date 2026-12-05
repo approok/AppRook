@@ -21,7 +21,7 @@ import com.approok.cache.InfrastructureHistorySampler;
 import com.approok.cache.InfrastructureHistorySampler.Kind;
 import com.approok.cache.InfrastructureHistorySampler.Placement;
 import com.approok.cache.InfrastructureHistorySampler.Report;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.json.Json;
@@ -43,7 +43,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 final class InfrastructureHistoryService implements AutoCloseable {
 	private static final int NODES_PER_POLL = 32;
 	private static final int MAX_TRACKED_NODES = 256;
-	private final WiApplication app;
+	private final AppRookApplication app;
 	private final InfrastructureHistoryConfig config;
 	private final ClusterInspection cluster;
 	private final ResourceHistoryStore store;
@@ -53,7 +53,7 @@ final class InfrastructureHistoryService implements AutoCloseable {
 	private long timer = -1;
 	private int offset;
 
-	InfrastructureHistoryService(WiApplication app, InfrastructureHistoryConfig config) throws IOException {
+	InfrastructureHistoryService(AppRookApplication app, InfrastructureHistoryConfig config) throws IOException {
 		this.app = app;
 		this.config = config;
 		cluster = new ClusterInspection(app);

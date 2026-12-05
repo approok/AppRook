@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.eventbus.ConsumerDiagnostics;
 import com.approok.core.eventbus.ConsumerDiagnostics.Binding;
@@ -20,7 +20,7 @@ import com.approok.core.json.JsonObject;
 final class ConsumerInspection {
 	private final ClusterInspection cluster;
 
-	ConsumerInspection(WiApplication app) {
+	ConsumerInspection(AppRookApplication app) {
 		cluster = new ClusterInspection(app);
 	}
 

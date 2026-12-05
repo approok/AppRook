@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 import com.approok.cache.QueueCache;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Future;
@@ -612,7 +612,7 @@ class CouchBaseLogStoreIT {
         }
 
         private void start() throws Exception {
-            CouchBaseLogStoreIT.<WiApplication>success(application::deploy);
+            CouchBaseLogStoreIT.<AppRookApplication>success(application::deploy);
             deployed = true;
         }
 

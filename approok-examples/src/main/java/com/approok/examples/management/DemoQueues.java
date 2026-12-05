@@ -10,7 +10,7 @@ import java.util.Objects;
 import com.approok.cache.CacheConfig;
 import com.approok.cache.QueueCache;
 import com.approok.cache.QueueCacheConfig;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.async.Future;
 import com.approok.core.type.CacheMode;
 import com.approok.core.type.QueueCapacityMode;
@@ -32,19 +32,19 @@ final class DemoQueues implements AutoCloseable {
     private static final long FEED_INTERVAL_MS = 1_200;
     private static final long JOB_DURATION_MS = 2_400;
 
-    private final WiApplication app;
+    private final AppRookApplication app;
     private final QueueCache<Long> inbox;
     private final QueueWorker<QueueEntryImpl> worker;
     private Thread feeder;
     private long jobSequence;
 
-    private DemoQueues(WiApplication app, QueueCache<Long> inbox, QueueWorker<QueueEntryImpl> worker) {
+    private DemoQueues(AppRookApplication app, QueueCache<Long> inbox, QueueWorker<QueueEntryImpl> worker) {
         this.app = app;
         this.inbox = inbox;
         this.worker = worker;
     }
 
-    static DemoQueues start(WiApplication app) throws Exception {
+    static DemoQueues start(AppRookApplication app) throws Exception {
         var inboxConfig = new QueueCacheConfig<Long>(INBOX, QueueCapacityMode.HOLD_EXISTING, CAPACITY)
                 .setCacheMode(CacheMode.LOCAL);
         QueueCache<Long> inbox = ExampleSupport.await(ready ->

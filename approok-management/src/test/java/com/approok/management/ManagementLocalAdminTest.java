@@ -51,7 +51,7 @@ import com.approok.cache.QueueCache;
 import com.approok.cache.QueueCacheConfig;
 import com.approok.core.SslConfig;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Handler;
@@ -172,7 +172,7 @@ class ManagementLocalAdminTest {
 		configureTls(app, createKeyStore());
 		var releaseWorker = new CompletableFuture<Void>();
 		var contextResponsive = new CompletableFuture<Void>();
-		var deployed = new CompletableFuture<AsyncResult<WiApplication>>();
+		var deployed = new CompletableFuture<AsyncResult<AppRookApplication>>();
 		try {
 			app.runOnWorker(ignored -> releaseWorker.join());
 			app.runOnContext(ignored -> {
@@ -199,7 +199,7 @@ class ManagementLocalAdminTest {
 		configureTls(app, createKeyStore());
 		var releaseWorker = new CompletableFuture<Void>();
 		var stopped = new CompletableFuture<AsyncResult<Void>>();
-		var deployed = new CompletableFuture<AsyncResult<WiApplication>>();
+		var deployed = new CompletableFuture<AsyncResult<AppRookApplication>>();
 		try {
 			app.runOnWorker(ignored -> releaseWorker.join());
 			app.runOnContext(ignored -> {
@@ -248,8 +248,8 @@ class ManagementLocalAdminTest {
 		configureTls(app, createKeyStore());
 
 		try {
-			var callbacks = new LinkedBlockingQueue<AsyncResult<WiApplication>>();
-			app.<WiApplication>deploy(callbacks::add);
+			var callbacks = new LinkedBlockingQueue<AsyncResult<AppRookApplication>>();
+			app.<AppRookApplication>deploy(callbacks::add);
 			var result = callbacks.poll(10, TimeUnit.SECONDS);
 			assertNotNull(result, "deployment must complete with the startup failure");
 			assertSame(failure, result.cause());
@@ -415,7 +415,7 @@ class ManagementLocalAdminTest {
 				ManagementApplication app = application(userFile);
 				configureTls(app, store);
 				try {
-					AsyncResult<WiApplication> started = start(app);
+					AsyncResult<AppRookApplication> started = start(app);
 					assertTrue(started.succeeded(), () -> String.valueOf(started.cause()));
 					int port = app.getEndPointConfig().getPort();
 					var unauthenticated = get(https, port, "cluster/overview", null);
@@ -1029,7 +1029,7 @@ class ManagementLocalAdminTest {
 					.connectTimeout(Duration.ofSeconds(5)).build();
 				ClusterPeer discovery = new ClusterPeer(clusterName, discoveryPort, true);
 				ClusterPeer silent = new ClusterPeer(clusterName, discoveryPort, false)) {
-			AsyncResult<WiApplication> deployed = start(app);
+			AsyncResult<AppRookApplication> deployed = start(app);
 			assertTrue(deployed.succeeded(), () -> String.valueOf(deployed.cause()));
 			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
 			while (System.nanoTime() < deadline && !connectedPeers(app, discovery.id, silent.id)) {
@@ -1318,7 +1318,7 @@ class ManagementLocalAdminTest {
 		}
 	}
 
-	private static QueueCache<Object> createQueue(WiApplication app, QueueCacheConfig<Object> config) throws Exception {
+	private static QueueCache<Object> createQueue(AppRookApplication app, QueueCacheConfig<Object> config) throws Exception {
 		var ready = new CompletableFuture<QueueCache<Object>>();
 		app.caching().createOrGetQueueCache(config, ready::complete);
 		return ready.get(8, TimeUnit.SECONDS);
@@ -1331,7 +1331,7 @@ class ManagementLocalAdminTest {
 		assertTrue(result.succeeded(), () -> String.valueOf(result.cause()));
 	}
 
-	private static QueueWorker<QueueEntryImpl> buildWorker(WiApplication app, CacheConfig<QueueEntryImpl> config) throws Exception {
+	private static QueueWorker<QueueEntryImpl> buildWorker(AppRookApplication app, CacheConfig<QueueEntryImpl> config) throws Exception {
 		var ready = new CompletableFuture<QueueWorker<QueueEntryImpl>>();
 		var worker = QueueWorker.create(app, "fixture-worker", config, 1, 30, 0, false);
 		assertNotNull(worker);
@@ -1414,7 +1414,7 @@ class ManagementLocalAdminTest {
 				json(get(https, port, cachePath(remoteLocalId), auth), 503).getString("error"));
 	}
 
-	private static Cache<Object> createCache(WiApplication app, CacheConfig<Object> config) throws Exception {
+	private static Cache<Object> createCache(AppRookApplication app, CacheConfig<Object> config) throws Exception {
 		var created = new CompletableFuture<Cache<Object>>();
 		app.caching().createOrGetCache(config, created::complete);
 		return created.get(8, TimeUnit.SECONDS);
@@ -1458,7 +1458,7 @@ class ManagementLocalAdminTest {
 		}
 	}
 
-	private static void configureCluster(WiApplication app, String name, int discoveryPort, boolean discoveryServer)
+	private static void configureCluster(AppRookApplication app, String name, int discoveryPort, boolean discoveryServer)
 			throws Exception {
 		var config = new ClusterConfig(name);
 		var communication = new CommunicationSpiConfig(SocketAddress.inetSocketAddress(freePort(), "127.0.0.1"));
@@ -1536,9 +1536,9 @@ class ManagementLocalAdminTest {
 			var app = new EventBusApplication(discoveryServer ? "discovery" : "silent", runtime);
 			app.logger(Logger.create().addConsoleOutputProvider());
 			configureCluster(app, args[0], Integer.parseInt(args[1]), discoveryServer);
-			var ready = new CompletableFuture<AsyncResult<WiApplication>>();
+			var ready = new CompletableFuture<AsyncResult<AppRookApplication>>();
 			app.deploy(ready::complete);
-			AsyncResult<WiApplication> result = ready.get(15, TimeUnit.SECONDS);
+			AsyncResult<AppRookApplication> result = ready.get(15, TimeUnit.SECONDS);
 			if (result.failed()) throw new IllegalStateException("Peer deployment failed", result.cause());
 			if (!discoveryServer) {
 				String health = NodeHealth.topic(app.id());
@@ -1606,8 +1606,8 @@ class ManagementLocalAdminTest {
 		return app;
 	}
 
-	private static AsyncResult<WiApplication> start(ManagementApplication app) throws Exception {
-		var ready = new CompletableFuture<AsyncResult<WiApplication>>();
+	private static AsyncResult<AppRookApplication> start(ManagementApplication app) throws Exception {
+		var ready = new CompletableFuture<AsyncResult<AppRookApplication>>();
 		app.deploy(ready::complete);
 		return ready.get(10, TimeUnit.SECONDS);
 	}

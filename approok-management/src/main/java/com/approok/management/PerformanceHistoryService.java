@@ -14,7 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.telemetry.PerformanceHistoryConfig;
 import com.approok.core.telemetry.TrendConfig;
 import com.approok.core.traffic.PerformanceTrendCounters.Protocol;
@@ -27,7 +27,7 @@ final class PerformanceHistoryService implements AutoCloseable {
 	private final ClusterInspection cluster;
 	private final ResourcePerformanceHistory resources;
 
-	PerformanceHistoryService(WiApplication app, PerformanceHistoryConfig policy) throws IOException {
+	PerformanceHistoryService(AppRookApplication app, PerformanceHistoryConfig policy) throws IOException {
 		this.policy = policy;
 		cluster = new ClusterInspection(app);
 		trends = new TrafficTrendService(app, policy);

@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import com.approok.cache.Cache;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.eventbus.EventBusMessage;
@@ -32,7 +32,7 @@ import com.approok.core.telemetry.WiTelemetryType;
 class TelemetryRetentionTest {
 	private static final String NODE = "retention-test";
 	private static final long BUDGET = 900;
-	private WiApplication app;
+	private AppRookApplication app;
 	private WiTelemetryCollectorService collector;
 	private Cache<WiTelemetryMessage> cache;
 
@@ -43,7 +43,7 @@ class TelemetryRetentionTest {
 				 "telemetryConfig":{"schemaVersion":1,"events":{"maxBytes":900,"maxRecords":100}}}
 				"""));
 		app = new EventBusApplication("retention-test", runtime);
-		var started = new CompletableFuture<AsyncResult<WiApplication>>();
+		var started = new CompletableFuture<AsyncResult<AppRookApplication>>();
 		app.deploy(started::complete);
 		var deployed = started.get(5, TimeUnit.SECONDS);
 		assertTrue(deployed.succeeded(), () -> String.valueOf(deployed.cause()));

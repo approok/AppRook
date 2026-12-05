@@ -28,7 +28,7 @@ public final class ClusterProcessNode {
         AppRookConfig threads = AppRookConfig.defaultConfig();
         threads.setCachePersistenceDirectory(java.nio.file.Path.of("target", "cluster-cache", clusterName).toAbsolutePath().toString());
         threads.setContextThreadCount(2); threads.setWorkerThreadCount(2);
-        WiApplication app = switch (role) {
+        AppRookApplication app = switch (role) {
             case "discovery" -> new EventBusApplication(name, threads);
             case "gateway" -> new GatewayApplication(name, threads);
             default -> new RestAPIApplication(name, threads);

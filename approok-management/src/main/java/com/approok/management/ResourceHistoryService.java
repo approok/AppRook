@@ -10,7 +10,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.cluster.NodeGcHistory;
@@ -26,7 +26,7 @@ final class ResourceHistoryService implements AutoCloseable {
 	private static final List<Metric> METRICS = java.util.Arrays.stream(ResourceHistoryStore.Metric.values())
 			.filter(metric -> metric.family().equals("jvm") || metric.family().equals("environment"))
 			.map(metric -> new Metric(metric.name(), metric.family(), metric.unit())).toList();
-	private final WiApplication app;
+	private final AppRookApplication app;
 	private final ClusterInspection cluster;
 	private final ResourceHistoryConfig config;
 	private final ResourceHistoryStore store;
@@ -36,7 +36,7 @@ final class ResourceHistoryService implements AutoCloseable {
 	private int offset;
 	private long timer = -1;
 
-	ResourceHistoryService(WiApplication app, ResourceHistoryConfig config) throws IOException {
+	ResourceHistoryService(AppRookApplication app, ResourceHistoryConfig config) throws IOException {
 		this.app = app;
 		this.config = config;
 		cluster = new ClusterInspection(app);

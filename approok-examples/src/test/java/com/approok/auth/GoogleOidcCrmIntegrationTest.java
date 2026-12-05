@@ -37,6 +37,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.approok.app.AbstractApplication;
 import com.approok.app.ApplicationInitializer;
 import com.approok.core.SslConfig;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.WiApplication;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Handler;
@@ -58,7 +59,7 @@ class GoogleOidcCrmIntegrationTest {
             URI crm = localCrm();
             var app = fixtureRuntime(tls.serverConfig(), google, crm);
             try (AutoCloseable runtime = () -> stop(app); var client = client(trust)) {
-                ExampleSupport.<WiApplication>await(app::initEndPoint);
+                ExampleSupport.<AppRookApplication>await(app::initEndPoint);
                 URI session = crm.resolve("/oidc/session");
                 var ada = new Browser(client, crm);
                 var linus = new Browser(client, crm);
@@ -138,7 +139,7 @@ class GoogleOidcCrmIntegrationTest {
             var app = fixtureRuntime(tls.serverConfig(), google, crm);
             try (AutoCloseable runtime = () -> stop(app); var client = client(trust);
                     var threads = Executors.newVirtualThreadPerTaskExecutor()) {
-                ExampleSupport.<WiApplication>await(app::initEndPoint);
+                ExampleSupport.<AppRookApplication>await(app::initEndPoint);
                 var callbacks = new ArrayList<Future<HttpResponse<String>>>();
                 try {
                     for (int i = 0; i < GoogleOidcLogin.MAX_EXCHANGES; i++) {

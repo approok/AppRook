@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import com.approok.cache.Cache;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Handler;
@@ -48,7 +48,7 @@ class WiTelemetryCollectorWorkerTest {
 	@BeforeEach
 	void start() throws Exception {
 		app = new TestApplication();
-		var deployment = new CompletableFuture<AsyncResult<WiApplication>>();
+		var deployment = new CompletableFuture<AsyncResult<AppRookApplication>>();
 		app.deploy(deployment::complete);
 		var deployed = deployment.get(5, SECONDS);
 		assertTrue(deployed.succeeded(), () -> String.valueOf(deployed.cause()));

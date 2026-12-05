@@ -1,0 +1,77 @@
+{
+  "change": "Use AppRookApplication in internal runtime call sites and examples",
+  "owner": "AppRook maintainers",
+  "next": "Verify the affected modules and examples on the pull request.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Management diagnostics, Web route delivery, logging and MQTT startup use the new base type internally.",
+      "files": [
+        "approok-management/src/main/java/com/approok/management/ClusterInspection.java",
+        "approok-web/src/main/java/com/approok/web/app/HttpRouteDelivery.java",
+        "approok-log/src/main/java/com/approok/log/LoggerApplication.java",
+        "approok-mqtt-broker/src/main/java/com/approok/mqtt/broker/MqttBrokerApplication.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Runtime tests use AppRookApplication for gateway delivery, local management and logger deployment.",
+      "files": [
+        "approok-web/src/test/java/com/approok/web/app/GatewayRouteDiscoveryTest.java",
+        "approok-management/src/test/java/com/approok/management/ManagementLocalAdminTest.java",
+        "approok-log/src/test/java/com/approok/log/LoggerSourceQueryTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The existing modules and coordinates cover these runtime paths."
+    },
+    "guide": {
+      "state": "not-needed",
+      "note": "The AppRookApplication guide covers selecting the base type."
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The affected runtime setup steps use their existing commands."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The Java API retains its existing public and protected method signatures."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "Existing configuration keys control the affected services."
+    },
+    "example": {
+      "state": "ready",
+      "note": "The Gateway and Management examples declare their built-in runtimes as AppRookApplication.",
+      "files": [
+        "approok-examples/src/main/java/com/approok/examples/gateway/GatewayExampleLauncher.java",
+        "approok-examples/src/main/java/com/approok/examples/management/DemoNode.java"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The example profiles still select the same runtime types."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The Java repository carries the source updates."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The updated Management and Gateway code keeps the same launchers."
+    },
+    "notes": {
+      "state": "not-needed",
+      "note": "This change applies the base type introduced in the preceding migration step."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Published application hooks and legacy subclass support use their existing types."
+    }
+  }
+}
