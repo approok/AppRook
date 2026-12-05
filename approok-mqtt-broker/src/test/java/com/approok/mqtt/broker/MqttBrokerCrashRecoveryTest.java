@@ -66,13 +66,45 @@ class MqttBrokerCrashRecoveryTest {
         }
     }
 
+    @Test void mqtt5CrashPreservesOnlyOutstandingDeliveryAndKeepsUnsubscribe() throws Exception {
+        byte[] acknowledged = {4}, outstanding = {5};
+        int outstandingId;
+        try (var broker = start(true);
+             var subscriber = Mqtt5SessionExpiryTest.peer(broker.port);
+             var publisher = Mqtt5SessionExpiryTest.legacyPublisher(broker.port)) {
+            Mqtt5SessionExpiryTest.connect(subscriber, "controller-v5", true, 60L, false);
+            Mqtt5SessionExpiryTest.subscribe(subscriber);
+            publisher.publishAndExpectAck(302, acknowledged);
+            subscriber.puback(Mqtt5SessionExpiryTest.expectPublish(subscriber, false, acknowledged));
+            subscriber.pingBarrier();
+            publisher.publishAndExpectAck(303, outstanding);
+            outstandingId = Mqtt5SessionExpiryTest.expectPublish(subscriber, false, outstanding);
+            Mqtt5SessionExpiryTest.unsubscribe(subscriber);
+            broker.crash();
+        }
+        try (var broker = start(true);
+             var subscriber = Mqtt5SessionExpiryTest.peer(broker.port);
+             var publisher = Mqtt5SessionExpiryTest.legacyPublisher(broker.port)) {
+            Mqtt5SessionExpiryTest.connect(subscriber, "controller-v5", false, 60L, true);
+            assertEquals(outstandingId, Mqtt5SessionExpiryTest.expectPublish(subscriber, true, outstanding));
+            subscriber.puback(outstandingId);
+            subscriber.pingBarrier();
+            publisher.publishAndExpectAck(304, new byte[]{6});
+            subscriber.pingBarrier();
+        }
+    }
+
     private BrokerProcess start() throws Exception {
+        return start(false);
+    }
+
+    private BrokerProcess start(boolean mqtt5) throws Exception {
         var ready = Files.createTempDirectory(directory, "child-").resolve("ready");
         String java = Path.of(System.getProperty("java.home"), "bin",
                 System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java").toString();
         String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
         var process = new ProcessBuilder(java, "-cp", classpath, MqttBrokerCrashRecoveryTest.class.getName(),
-                ready.toString(), System.getProperty("mqtt.crashTestStore", "journal"))
+                ready.toString(), System.getProperty("mqtt.crashTestStore", "journal"), Boolean.toString(mqtt5))
                 .directory(directory.toFile()).redirectErrorStream(true).start();
         // Drain the child's pipe so the child never holds a file in the test directory open.
         var output = new ByteArrayOutputStream();
@@ -121,7 +153,10 @@ class MqttBrokerCrashRecoveryTest {
         Path ready = Path.of(args[0]);
         var store = new JsonObject().put("type", args[1]);
         if ("journal".equals(args[1])) store.put("directory", "journal");
-        var config = new JsonObject("{\"listeners\":[{\"port\":0}]}").put("store", store);
+        var config = new JsonObject(Boolean.parseBoolean(args[2])
+                ? "{\"listeners\":[{\"port\":0}],\"protocols\":[\"3.1.1\",\"5\"]}"
+                : "{\"listeners\":[{\"port\":0}]}")
+                .put("store", store);
         var broker = MqttBrokerTest.application(MqttBrokerConfig.of(config));
         MqttBrokerTest.deploy(broker);
         var portFile = ready.resolveSibling(ready.getFileName() + ".tmp");

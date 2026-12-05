@@ -1,0 +1,85 @@
+{
+  "change": "Persist MQTT 5 sessions across reconnects and enforce Session Expiry",
+  "owner": "AppRook maintainers",
+  "next": "Verify MQTT broker recovery and the Java 21 and Java 25 checks before merging.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Separate Clean Start from the connection's expiry, resume bounded QoS 1 deliveries and persist expiry deadlines in the SQLite journal.",
+      "files": [
+        "approok-mqtt-broker/src/main/java/com/approok/mqtt/broker/Mqtt5Handshake.java",
+        "approok-mqtt-broker/src/main/java/com/approok/mqtt/broker/MqttBrokerServer.java",
+        "approok-mqtt-broker/src/main/java/com/approok/mqtt/broker/MqttConnection.java",
+        "approok-mqtt-broker/src/main/java/com/approok/mqtt/broker/MqttJournal.java",
+        "approok-mqtt-broker/src/main/java/com/approok/mqtt/broker/MqttSession.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Exercise real TCP reconnects, retry identifiers, expiry, clean start, quota reclamation, abrupt journal recovery and the previous SQLite format.",
+      "files": [
+        "approok-mqtt-broker/src/test/java/com/approok/mqtt/broker/Mqtt5HandshakeTest.java",
+        "approok-mqtt-broker/src/test/java/com/approok/mqtt/broker/Mqtt5SessionExpiryTest.java",
+        "approok-mqtt-broker/src/test/java/com/approok/mqtt/broker/MqttBrokerCrashRecoveryTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The existing MQTT broker module owns session persistence."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The broker README describes the MQTT 5 session parameters and recovery policy.",
+      "files": [
+        "approok-mqtt-broker/README.md"
+      ]
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The existing journal and protocol profile examples enable the feature."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The same broker application and existing MQTT wire fields expose sessions."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The protocol and storage configuration fields keep their existing formats."
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "The loopback tests exercise the complete wire exchange."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The new behavior uses MQTT CONNECT and DISCONNECT fields."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The module README covers this broker capability."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The integration tests demonstrate a stored session reconnect."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "MQTT 5 can resume sessions, queued messages and QoS 1 retries until the configured expiry.",
+      "files": [
+        "approok-mqtt-broker/README.md"
+      ]
+    },
+    "migration": {
+      "state": "ready",
+      "note": "MQTT 5 enables expiry metadata. Starting in 3.1.1-only mode restores version 1 once remaining sessions can be represented without expiry metadata.",
+      "files": [
+        "approok-mqtt-broker/src/main/java/com/approok/mqtt/broker/MqttJournal.java",
+        "approok-mqtt-broker/src/test/java/com/approok/mqtt/broker/Mqtt5SessionExpiryTest.java",
+        "approok-mqtt-broker/README.md"
+      ]
+    }
+  }
+}
