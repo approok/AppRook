@@ -1,5 +1,7 @@
 package com.approok.security;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Base64;
 
 import com.approok.core.async.StringHandler;
@@ -140,8 +142,12 @@ public class SecureObject {
 			return this.handlerDecode.handle(value.toString()).equals(secret);
 		case HASHED:
 			return secret.hashCode() == (int) this.value;
-		case MD5:
-			return Util.generateMD5(secret).equals((String) this.value);
+		case MD5: {
+			String candidate = Util.generateMD5(secret);
+			String stored = (String) this.value;
+			return stored != null && stored.length() == candidate.length() && MessageDigest.isEqual(
+					candidate.getBytes(StandardCharsets.US_ASCII), stored.getBytes(StandardCharsets.US_ASCII));
+		}
 		case PBKDF2:
 			return value instanceof String encoded && Pbkdf2Password.matches(secret, encoded);
 		default:
