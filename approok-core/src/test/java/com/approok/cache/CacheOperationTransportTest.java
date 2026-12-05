@@ -131,6 +131,50 @@ class CacheOperationTransportTest {
         }
     }
 
+    @Test void nextReturnsAndRemovesTwoDifferentLocalJobsInFifoOrder() {
+        try (var node = new ReplicationFixture()) {
+            var created = new AtomicReference<QueueCache<String>>();
+            node.caching.createOrGetQueueCache(new QueueCacheConfig<String>("jobs", QueueCapacityMode.ACCEPT_NEW, 2)
+                    .setCacheMode(CacheMode.LOCAL), created::set);
+            var jobs = created.get();
+            assertNotNull(jobs);
+            success(jobs.putVal("job-1", "shipping label"), null);
+            success(jobs.putVal("job-2", "return label"), null);
+
+            var first = jobs.next();
+            var second = jobs.next();
+
+            assertNotNull(first);
+            assertNotNull(second);
+            assertEquals("shipping label", first.getValue());
+            assertEquals("return label", second.getValue());
+            assertNull(jobs.getValue("job-1"));
+            assertNull(jobs.getValue("job-2"));
+            assertNull(jobs.next());
+        }
+    }
+
+    @Test void nextRemovesOnlyTheSelectedLocalKeyAndNotifiesOnce() {
+        try (var node = new ReplicationFixture()) {
+            var jobs = queue(node, CacheMode.LOCAL, 2);
+            var removedKeys = new ArrayList<Object>();
+            jobs.addEntryUpdateListeners((type, key, oldValue, newValue) -> {
+                if (type == CacheEventType.REMOVED) removedKeys.add(key);
+            });
+            success(jobs.putVal(7, "first"), null);
+            success(jobs.putVal("7", "second"), null);
+
+            assertEquals("first", jobs.next().getValue());
+            assertNull(jobs.getValue(7));
+            assertEquals("second", jobs.getValue("7"));
+            assertEquals(List.of(7), removedKeys);
+
+            assertEquals("second", jobs.next().getValue());
+            assertFalse(jobs.hasEntry());
+            assertEquals(List.of(7, "7"), removedKeys);
+        }
+    }
+
     @Test void getAllFromAClientReturnsTypedRemoteEntriesAndAnEmptyList() {
         try (var client = new ReplicationFixture("client", 64); var store = new ReplicationFixture("primary", 64)) {
             client.storeNode = false;

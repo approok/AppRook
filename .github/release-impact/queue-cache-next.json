@@ -1,0 +1,42 @@
+{
+  "change": "Remove the selected entry when polling a local QueueCache",
+  "owner": "AppRook maintainers",
+  "next": "Verify pull request checks and assign the fix to a release.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Local next() removes the oldest entry by its exact key before returning it.",
+      "files": [
+        "approok-core/src/main/java/com/approok/cache/QueueCache.java",
+        "approok-core/src/main/java/com/approok/cache/CacheWrapper.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Regression tests verify two consecutive FIFO polls, removal from the queue, and a single removal notification per distinct key.",
+      "files": ["approok-core/src/test/java/com/approok/cache/CacheOperationTransportTest.java"]
+    },
+    "catalog": {"state": "not-needed", "note": "The fix ships in the existing Core artifact."},
+    "guide": {"state": "not-needed", "note": "The next() Javadoc describes when a local removal completes."},
+    "how-to": {"state": "not-needed", "note": "Applications call the same local queue method."},
+    "api": {
+      "state": "ready",
+      "note": "Javadoc documents that local removal completes before next() returns.",
+      "files": ["approok-core/src/main/java/com/approok/cache/QueueCache.java"]
+    },
+    "configs": {"state": "not-needed", "note": "The fix applies to existing local queue configurations."},
+    "example": {"state": "not-needed", "note": "The regression opens a local queue through the public cache factory."},
+    "json": {"state": "not-needed", "note": "Existing queue JSON settings apply."},
+    "site": {"state": "not-needed", "note": "The existing Core module listing covers the fix."},
+    "demo": {"state": "not-needed", "note": "The FIFO regression exercises the complete local polling sequence."},
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Add the local FIFO polling fix to the notes when its release is assigned."
+    },
+    "migration": {"state": "not-needed", "note": "Applications upgrade the existing Core artifact and keep their queue settings and stored data."}
+  }
+}
