@@ -1,5 +1,5 @@
 {
-  "change": "Use the AppRook website architecture mark in the GitHub README",
+  "change": "Pair the official AppRook logo with the architecture mark in the GitHub README",
   "owner": "AppRook maintainers",
   "next": "Check the illustration on the project home page after merge.",
   "impact": "process",
@@ -7,15 +7,15 @@
   "target": "unassigned",
   "outputs": {
     "code": {"state": "not-needed", "note": "The change affects the repository overview."},
-    "tests": {"state": "ready", "note": "Verified that the README links to a decodable WebP matching the website artwork.", "files": ["README.md", "docs/images/approok-architecture-mark.webp"]},
+    "tests": {"state": "ready", "note": "Verified that the README links to a decodable WebP with descriptive alternative text.", "files": ["README.md", "docs/images/approok-architecture-mark.webp"]},
     "catalog": {"state": "not-needed", "note": "The module catalog is outside this overview change."},
-    "guide": {"state": "ready", "note": "The README now illustrates one JVM and a cluster with descriptive alternative text.", "files": ["README.md", "docs/images/approok-architecture-mark.webp"]},
+    "guide": {"state": "ready", "note": "The README pairs the AppRook name and logo with the single-JVM and cluster illustration.", "files": ["README.md", "docs/images/approok-architecture-mark.webp"]},
     "how-to": {"state": "not-needed", "note": "The illustration adds no setup steps."},
     "api": {"state": "not-needed", "note": "The pictured deployment options use existing APIs."},
     "configs": {"state": "not-needed", "note": "The illustration introduces no settings."},
     "example": {"state": "not-needed", "note": "The README illustration is conceptual."},
     "json": {"state": "not-needed", "note": "The illustration requires no runtime data."},
-    "site": {"state": "not-needed", "note": "The source illustration is already published on the website."},
+    "site": {"state": "not-needed", "note": "The README banner reuses the website logo and illustration."},
     "demo": {"state": "not-needed", "note": "GitHub renders a static image."},
     "notes": {"state": "not-needed", "note": "The image can ship independently of a product release."},
     "migration": {"state": "not-needed", "note": "The README image requires no application changes."}
