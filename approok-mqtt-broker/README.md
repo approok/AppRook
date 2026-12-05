@@ -1,4 +1,18 @@
-# MQTT broker depolaması
+# MQTT broker
+
+## MQTT 5 bağlantı önizlemesi
+
+Aynı dinleyicide MQTT 3.1.1 ile birlikte MQTT 5 bağlantılarını denemek için `mqttBrokerConfig` içinde şu protokol profilini seçin.
+
+```json
+{
+  "protocols": ["3.1.1", "5"]
+}
+```
+
+MQTT 5 önizlemesi, açık bir Client ID, `Clean Start=1` ve `Session Expiry=0` ile `CONNECT/CONNACK`, `PING` ve normal `DISCONNECT` akışını kapsar. `Session Expiry` alanı atlandığında 0 kullanılır. MQTT 5 yayın ve abonelikleri sonraki teslimattadır. Varsayılan protokol profili 3.1.1’dir.
+
+## Depolama
 
 `MqttBrokerApp` varsayılan olarak oturumları bellekte tutar. Tek düğümde süreç yeniden başladığında MQTT 3.1.1 QoS 1 teslimatlarını sürdürmek için uygulamanın `mqttBrokerConfig` bölümünde journal profilini seçin.
 
