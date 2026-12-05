@@ -29,6 +29,7 @@ public class HttpDiscoveryClientV2 {
 	private final Context context;
 	private URL discoveryURL;
 	private HttpClientConfig httpClientConfig;
+	private volatile io.netty.channel.EventLoopGroup clientGroup;
 
 	/**
 	 * Creates a HTTP discovery client v2 with the supplied hosting AppRook context.
@@ -72,6 +73,16 @@ public class HttpDiscoveryClientV2 {
 		this.httpClientConfig = httpClientConfig;
 	}
 
+	void useClientGroup(io.netty.channel.EventLoopGroup group) {
+		clientGroup = group;
+	}
+
+	private HttpClient createClient() {
+		var group = clientGroup;
+		return group == null ? new HttpClient(context, httpClientConfig)
+				: new HttpClient(context, httpClientConfig, group);
+	}
+
 	private String buildPath(String route) {
 		String base = getDiscoveryURL() != null ? getDiscoveryURL().getPath() : null;
 		if (base == null || base.isEmpty()) {
@@ -109,7 +120,7 @@ public class HttpDiscoveryClientV2 {
 	public void sendDiscoveryRequest(boolean reconnect, Handler<AsyncResult<Void>> handler) {
 		final HttpClient httpClient;
 		try {
-			httpClient = new HttpClient(getContext(), getHttpClientConfig());
+			httpClient = createClient();
 
 			HttpClientRequest discoveryRequest = httpClient.post(getDiscoveryURL().getPort(),
 					getDiscoveryURL().getHost(), buildPath(HttpDiscoveryControllersV2.ROUTE_DISCOVERY_REQUEST));
@@ -169,7 +180,7 @@ public class HttpDiscoveryClientV2 {
 	public void requestJoinToken(JsonArray joinRequest, Handler<AsyncResult<String>> handler) {
 		final HttpClient httpClient;
 		try {
-			httpClient = new HttpClient(getContext(), getHttpClientConfig());
+			httpClient = createClient();
 			HttpClientRequest req = httpClient.post(getDiscoveryURL().getPort(), getDiscoveryURL().getHost(),
 					buildPath(HttpDiscoveryControllersV2.ROUTE_DISCOVERY_JOIN_REQUEST));
 			req.headers().add(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
@@ -240,7 +251,7 @@ public class HttpDiscoveryClientV2 {
 	public void requestJoinStatus(String token, Handler<AsyncResult<JsonObject>> handler) {
 		final HttpClient httpClient;
 		try {
-			httpClient = new HttpClient(getContext(), getHttpClientConfig());
+			httpClient = createClient();
 			HttpClientRequest req = httpClient.post(getDiscoveryURL().getPort(), getDiscoveryURL().getHost(),
 					buildPath(HttpDiscoveryControllersV2.ROUTE_DISCOVERY_JOIN_STATUS));
 			req.headers().add(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
@@ -324,7 +335,14 @@ public class HttpDiscoveryClientV2 {
 				return;
 			}
 
-			getContext().timer(v -> waitForJoinResult0(token, intervalMs, timeoutMs, start, handler), intervalMs);
+			try {
+				var group = clientGroup;
+				if (group == null) getContext().timer(v -> waitForJoinResult0(token, intervalMs, timeoutMs, start, handler), intervalMs);
+				else group.schedule(() -> waitForJoinResult0(token, intervalMs, timeoutMs, start, handler),
+						intervalMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+			} catch (java.util.concurrent.RejectedExecutionException stopped) {
+				handler.handle(Future.failedFuture(stopped));
+			}
 		});
 	}
 
@@ -387,7 +405,7 @@ public class HttpDiscoveryClientV2 {
 	public void requestJoin(JsonArray joinRequest, Handler<AsyncResult<JsonObject>> handler) {
 		final HttpClient httpClient;
 		try {
-			httpClient = new HttpClient(getContext(), getHttpClientConfig());
+			httpClient = createClient();
 			HttpClientRequest req = httpClient.post(getDiscoveryURL().getPort(), getDiscoveryURL().getHost(),
 					buildPath(HttpDiscoveryControllersV2.ROUTE_DISCOVERY_JOIN_REQUEST));
 			req.headers().add(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);

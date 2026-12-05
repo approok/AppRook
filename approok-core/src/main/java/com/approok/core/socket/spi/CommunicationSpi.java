@@ -12,6 +12,7 @@ import com.approok.core.Context;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Future;
 import com.approok.core.async.Handler;
+import com.approok.core.async.Promise;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.Cluster;
 import com.approok.core.cluster.ClusterNode;
@@ -42,7 +43,10 @@ public class CommunicationSpi {
 	/** Request queue processer running. */
 	protected AtomicBoolean mRequestQueueProcesserRunning = new AtomicBoolean(false);
 	/** Client closed. */
-	protected Handler<TCPMessageSocket> clientClosed;
+	protected volatile Handler<TCPMessageSocket> clientClosed;
+    private long requestExpiryTimer = -1;
+    private Future<Void> shutdown;
+    private volatile boolean stopping;
     private final Map<Integer, Handler<AbstractInteractMessage>> systemHandlers = new ConcurrentHashMap<>();
 
     /**
@@ -140,7 +144,10 @@ public class CommunicationSpi {
 					TCPServer.Kind.CLUSTER_COMMUNICATION);
 
 			mTcpServer.onClientConnected(handlerClientConnected -> {
-
+				if (stopping) {
+					handlerClientConnected.close();
+					return;
+				}
 				try {
 					handlerClientConnected.onExceptionCaught(hndlrExc -> {
 						if (getCluster().getOnExceptionCaught() != null) {
@@ -171,20 +178,17 @@ public class CommunicationSpi {
 									.setCode(TcpMessageCode.TCP_CLUSTER_NODE_COM_SOCKET_CREATED_OK)
 									.setPayload(Buffer.buffer(""));
 
-							ChannelFuture f = discMessage.getSocket().writeAndFlush(discMessage.serialize().toComBuff())
-									.sync();
-
-							if (f.isSuccess()) {
-								handlerClientConnected.handler(message -> {
-									mComMessageHandler.handle(message);
-								});
-                                Optional.ofNullable(cluster.getNodes().get(senderId)).filter(node -> node.getComSocket() == handlerClientConnected)
-                                    .ifPresent(node -> cluster.getTopologyChangeHandler().topologyChanged(
-                                        com.approok.core.type.TopologyChangeEventType.NODE_RECONNECTED, node));
-
-							} else {
-								handler.handle(Future.failedFuture(f.cause()));
-							}
+							handlerClientConnected.handler(mComMessageHandler::handle);
+							discMessage.getSocket().writeAndFlush(discMessage.serialize().toComBuff()).addListener(written -> {
+								if (!written.isSuccess()) {
+									handlerClientConnected.close();
+									return;
+								}
+								Optional.ofNullable(cluster.getNodes().get(senderId))
+										.filter(node -> node.getComSocket() == handlerClientConnected && handlerClientConnected.isActive())
+										.ifPresent(node -> cluster.getTopologyChangeHandler().topologyChanged(
+												com.approok.core.type.TopologyChangeEventType.NODE_RECONNECTED, node));
+							});
 
 						} catch (Exception e) {
 							handler.handle(Future.failedFuture(e));
@@ -207,9 +211,7 @@ public class CommunicationSpi {
 							"Communication socket connection was closed -> " + handlerClientClosed.remoteAddress());
 				}
 
-				if (onClientClosed() != null) {
-					onClientClosed().handle(handlerClientClosed);
-				}
+				notifyClientClosed(handlerClientClosed);
 			});
 
 			startRequestQueueWrapperProcesser();
@@ -228,7 +230,7 @@ public class CommunicationSpi {
 	}
 
     private void startRequestQueueWrapperProcesser() {
-        getContext().periodic(ignored -> expireRequests(), 100, 100);
+        requestExpiryTimer = getContext().periodic(ignored -> expireRequests(), 100, 100);
     }
 
     void expireRequests() {
@@ -242,18 +244,37 @@ public class CommunicationSpi {
         } finally { mRequestQueueProcesserRunning.set(false); }
     }
 
-	/** Stops this communication spi. */
+	/** Starts shutdown of the cluster communication listener. */
 	public void stop() {
-		getContext().logger().info("TcpDiscoverySpi stoping");
-		mTcpServer.stop();
-		getCluster().getNodes().values().forEach(n -> {
-			if (n.getDiscoverySocket() != null) {
-				n.getDiscoverySocket().close();
-			}
+		stopAsync().onFailure(failure -> context.logger().error(failure));
+	}
 
+	/** Stops the listener, its clients, and pending request processing. */
+	public synchronized Future<Void> stopAsync() {
+		if (shutdown != null) return shutdown;
+		var stopped = Promise.<Void>promise();
+		shutdown = stopped.future();
+		stopping = true;
+		if (requestExpiryTimer >= 0) context.cancel(requestExpiryTimer);
+		if (mTcpServer != null) mTcpServer.stop();
+		getCommClients().values().forEach(socket -> socket.close());
+		getCommClients().clear();
+		getCluster().getNodes().values().forEach(node -> {
+			if (node.getDiscoverySocket() != null) node.getDiscoverySocket().close();
+			if (node.getComSocket() != null) node.getComSocket().close();
 		});
 		getCluster().getNodes().clear();
-		getContext().logger().info("TcpDiscoverySpi stopped");
+		for (var entry : mRequestQueue.entrySet()) {
+			if (mRequestQueue.remove(entry.getKey(), entry.getValue())) {
+				entry.getValue().handle(new TCPMessage(new IllegalStateException("Cluster communication stopped")));
+			}
+		}
+		if (mTcpServer == null) stopped.tryComplete();
+		else mTcpServer.getEventLoopGroup().terminationFuture().addListener(done -> {
+			if (done.isSuccess()) stopped.tryComplete();
+			else stopped.tryFail(done.cause());
+		});
+		return shutdown;
 	}
 
 	/**
@@ -300,6 +321,7 @@ public class CommunicationSpi {
                 message == null ? "" : String.valueOf(message.getCode()), handler, timeout);
         boolean registered = false;
         try {
+            if (stopping) throw new IllegalStateException("Cluster communication stopped");
             if (targetNode == null) throw new NullPointerException("targetNode is null");
             if (message == null) throw new NullPointerException("message is null");
             message.setNodeId(context.id());
@@ -318,6 +340,7 @@ public class CommunicationSpi {
                 if (mRequestQueue.putIfAbsent(message.getId(), request) != null)
                     throw new IllegalStateException("Request already pending: " + message.getId());
                 registered = true;
+                if (stopping) throw new IllegalStateException("Cluster communication stopped");
             }
             ChannelFuture write = targetNode.getComSocket().writeAndFlush(message.serialize().toComBuff());
             write.addListener(result -> {
@@ -406,6 +429,19 @@ public class CommunicationSpi {
 	/** {@return the local address} */
 	public SocketAddress getLocalAddress() {
 		return mTcpServer.getAddress();
+	}
+
+	/**
+	 * Notifies the communication observer and processes membership for a closed channel.
+	 * @param socket the incoming or outgoing communication socket that closed
+	 */
+	public void notifyClientClosed(TCPMessageSocket socket) {
+		try {
+			var observer = onClientClosed();
+			if (observer != null) observer.handle(socket);
+		} finally {
+			if (cluster.getDiscoverySpi() != null) cluster.leaveClosedNodes(socket);
+		}
 	}
 
 	/** {@return the client closed} */

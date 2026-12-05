@@ -706,11 +706,12 @@ public class EventBus extends ClusterMessaging {
 			if (exclusive != null) {
 				removeExclusiveConsumer(topic, exclusive);
 			} else {
-				localConsumers.keySet().removeIf(consumer -> {
+				boolean removed = localConsumers.keySet().removeIf(consumer -> {
 					if (!consumer.getTopic().equals(topic)) return false;
 					consumer.stopPerformance();
 					return true;
 				});
+				if (removed) withdrawConsumer(topic);
 			}
 		}
 	}

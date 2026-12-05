@@ -1,0 +1,47 @@
+{
+  "change": "Keep console I/O off Netty loops and drain WEB logs on shutdown",
+  "owner": "AppRook maintainers",
+  "next": "Verify the Java 25 smoke test and delivery status on the pull request.",
+  "impact": "internal",
+  "semver": "minor",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Console writes use a bounded background queue from Netty. WEB output drains buffered batches and releases its worker during shutdown.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/log/ConsoleLogOutputProvider.java",
+        "approok-web/src/main/java/com/approok/web/log/WebLogOutputProvider.java",
+        "approok-core/src/main/java/com/approok/core/app/WiApplication.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Exercise a blocked console and its override, the existing synchronous shutdown callback, and WEB acknowledgement, rejected delivery, and bounded shutdown against loopback HTTP.",
+      "files": [
+        "approok-core/src/test/java/com/approok/core/app/StandaloneApplicationShutdownTest.java",
+        "approok-core/src/test/java/com/approok/core/log/ConsoleLogOutputProviderTest.java",
+        "approok-examples/src/test/java/com/approok/examples/log/WebLogShutdownExampleTest.java"
+      ]
+    },
+    "catalog": {"state": "not-needed", "note": "The existing Core, Web, and launcher artifacts ship the fix."},
+    "guide": {"state": "not-needed", "note": "The existing logging guide points readers to the output configuration reference."},
+    "how-to": {"state": "not-needed", "note": "Applications continue to configure the same console and WEB output types."},
+    "api": {
+      "state": "ready",
+      "note": "The additive drain interface documents admission, completion, and failure for buffered log outputs.",
+      "files": ["approok-core/src/main/java/com/approok/core/log/DrainableLogOutputProvider.java"]
+    },
+    "configs": {
+      "state": "ready",
+      "note": "Document console backpressure and WEB shutdown results for existing configurations.",
+      "files": ["docs/developer/configs/services.md"]
+    },
+    "example": {"state": "not-needed", "note": "The shutdown regression uses the existing standalone example launcher."},
+    "json": {"state": "not-needed", "note": "Provider names and JSON settings keep their existing spelling and values."},
+    "site": {"state": "not-needed", "note": "This change is a runtime reliability fix in the Java repository."},
+    "demo": {"state": "not-needed", "note": "The loopback HTTP regression provides a repeatable shutdown scenario."},
+    "notes": {"state": "not-needed", "note": "The reliability change and additive drain interface are recorded here for the next release."},
+    "migration": {"state": "not-needed", "note": "Existing logger configuration, output hooks, and transport payloads remain compatible."}
+  }
+}

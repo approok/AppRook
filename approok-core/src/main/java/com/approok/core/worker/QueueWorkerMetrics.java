@@ -6,7 +6,6 @@ import com.approok.core.async.Handler;
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonObject;
 import com.approok.core.type.CacheEventType;
-import com.approok.core.type.QueueEntryStatus;
 
 
 import java.io.Serializable;
@@ -27,7 +26,7 @@ public class QueueWorkerMetrics<T extends AbstractQueueEntry> implements Seriali
 	private QueueWorkerLoadInfo loadInfo;
 	/** Total from start. */
 	private AtomicLong totalFromStart = new AtomicLong();
-	/** Avarage. */
+	/** Average queue admissions per second. */
 	private double avarage = 0;
 	/** Maximum. */
 	private long max = 0;
@@ -67,26 +66,26 @@ public class QueueWorkerMetrics<T extends AbstractQueueEntry> implements Seriali
 			}
 		});
 
-		getQueueCache().getContext().periodic(metricHandler -> {
+		getQueueCache().getContext().periodic(ignored -> sample(System.currentTimeMillis()), 100, 1000);
+	}
 
-			long time = System.currentTimeMillis();
+	void sample(long time) {
+		var queue = getQueueCache();
+		var load = queue.sampleLoad();
+		var nextLoad = QueueWorkerLoadInfo.create(load.waiting(), load.running(),
+				queue.getNumberOfFinished().get(), queue.getNumberOfFailed().get(), time);
 
-			long inProcess = getQueueCache().getSize(QueueEntryStatus.IN_PROCESS);
-			long news = getQueueCache().getSize(QueueEntryStatus.NEW);
+		synchronized (this) {
+			max = Math.max(max, load.waiting() + load.running());
+			setLoadInfo(nextLoad);
+			long elapsedMs = time - getStartTime();
+			// In-flight entries and restored backlog are represented by the load gauges.
+			avarage = elapsedMs < 1000 ? 0.0
+					: Math.round(getTotalFromStart().get() * 100_000.0 / elapsedMs) / 100.0;
+		}
 
-			this.max = inProcess + news > max ? inProcess + news : max;
-
-			setLoadInfo(QueueWorkerLoadInfo.create(news, inProcess, getQueueCache().getNumberOfFinished().get(),
-					getQueueCache().getNumberOfFailed().get(), time));
-
-			this.avarage = Math.round((double) (getTotalFromStart().get() + inProcess + news)
-					/ (double) ((System.currentTimeMillis() - getStartTime()) / 1000) * 100.0) / 100.0;
-
-			if (getOnMetricsChanged() != null) {
-				getOnMetricsChanged().handle(this);
-			}
-
-		}, 100, 1000);
+		var onChange = getOnMetricsChanged();
+		if (onChange != null) onChange.handle(this);
 	}
 
 	/**
@@ -121,7 +120,7 @@ public class QueueWorkerMetrics<T extends AbstractQueueEntry> implements Seriali
 		this.totalFromStart = totalFromStart;
 	}
 
-	/** {@return the avarage} */
+	/** {@return the observed admissions per second, or zero before one second has elapsed} */
 	public double getAvarage() {
 		return avarage;
 	}

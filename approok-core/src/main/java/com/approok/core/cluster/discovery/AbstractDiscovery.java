@@ -4,12 +4,16 @@ import com.approok.core.Context;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Future;
 import com.approok.core.async.Handler;
+import com.approok.core.async.Promise;
 import com.approok.core.cluster.Cluster;
 import com.approok.core.message.AbstractInteractMessage;
 import com.approok.core.socket.SocketAddress;
+import com.approok.core.socket.tcp.NetworkClientConfig;
 import com.approok.core.socket.tcp.TCPClient;
 import com.approok.core.socket.tcp.TCPMessageSocket;
-import com.approok.core.type.TcpMessageCode;
+import io.netty.channel.nio.NioEventLoopGroup;
+
+import java.util.concurrent.TimeUnit;
 
 /**
  * Provides the shared state and lifecycle for cluster discovery. Extend it to add another
@@ -20,6 +24,8 @@ public abstract class AbstractDiscovery implements Discovery {
 
 	private final Context context;
 	private final DiscoveryConfig config;
+	private NioEventLoopGroup clientGroup;
+	private Future<Void> clientShutdown;
 
 	/**
 	 * Creates a discovery with the supplied context and configuration.
@@ -33,46 +39,58 @@ public abstract class AbstractDiscovery implements Discovery {
 		init();
 	}
 
+	/** Returns the event loop owned by this discovery instance for outgoing connections. */
+	protected synchronized NioEventLoopGroup discoveryClientGroup() {
+		if (clientShutdown != null) throw new IllegalStateException("Discovery stopped");
+		if (clientGroup == null) clientGroup = new NioEventLoopGroup(1);
+		return clientGroup;
+	}
+
+	/** Stops outgoing connections and work scheduled on their event loop. */
+	protected synchronized Future<Void> stopDiscoveryClients() {
+		if (clientShutdown != null) return clientShutdown;
+		var stopped = Promise.<Void>promise();
+		clientShutdown = stopped.future();
+		if (clientGroup == null) stopped.tryComplete();
+		else clientGroup.shutdownGracefully(0, 2, TimeUnit.SECONDS).addListener(done -> {
+			if (done.isSuccess()) stopped.tryComplete();
+			else stopped.tryFail(done.cause());
+		});
+		return clientShutdown;
+	}
+
+	@Override
+	public void stop(Handler<AsyncResult<Void>> handler) {
+		stopDiscoveryClients().onComplete(handler);
+	}
+
+	protected TCPClient discoveryTcpClient(SocketAddress address, NetworkClientConfig settings) {
+		return new TCPClient(context, settings, discoveryClientGroup()).setRemoteAddress(address);
+	}
+
 	@Override
 	public void createComSocket(SocketAddress comAddress, Handler<AsyncResult<TCPMessageSocket>> handler) {
-        com.approok.core.async.Promise<TCPMessageSocket> completion = com.approok.core.async.Promise.promise();
-        completion.onComplete(handler);
-        try {
-			TCPClient client = new TCPClient(getContext(), getConfig().getClientConfig()).setRemoteAddress(comAddress);
-			client.connect().onSuccess(clientSocket -> {
-				try {
-
-					clientSocket.handler(hndlrMessage -> {
-						cluster().getCommunicationSpi().getMessageReceiveHandler().handle(hndlrMessage);
-					});
-
-					// If the socket closes, forward to CommunicationSpi onClientClosed so Cluster.leaveClosedNodes can run.
-					try {
-						clientSocket.onConnectionClosed(hndlrClose -> {
-							try {
-								Handler<TCPMessageSocket> h = cluster().getCommunicationSpi().onClientClosed();
-								if (h != null) {
-									h.handle((TCPMessageSocket) hndlrClose);
-								}
-							} catch (Exception ignore) {
-							}
-						});
-					} catch (Exception ignore) {
-					}
-
-					completion.tryComplete((TCPMessageSocket) clientSocket);
-				} catch (Exception e) {
-					completion.tryFail(e);
+		var completion = Promise.<TCPMessageSocket>promise();
+		completion.onComplete(handler);
+		try {
+			var settings = new NetworkClientConfig(getConfig().getClientConfig());
+			settings.setReconnectAttempts(0);
+			TCPClient client = discoveryTcpClient(comAddress, settings);
+			client.connect().onComplete(result -> {
+				if (result.failed()) {
+					completion.tryFail(result.cause());
+					return;
 				}
-			}).onFailure(handleFail -> {
-				completion.tryFail(handleFail);
+				TCPMessageSocket socket = result.result();
+				socket.handler(cluster().getCommunicationSpi().getMessageReceiveHandler()::handle);
+				socket.closeFuture().addListener(closed -> cluster().getCommunicationSpi().notifyClientClosed(socket));
+				completion.tryComplete(socket);
 			});
-		} catch (Exception e) {
-			e.printStackTrace();
-			completion.tryFail(e);
+		} catch (Exception failure) {
+			completion.tryFail(failure);
 		}
 	}
-	
+
 	@Override
 	public void processMeshStatus(AbstractInteractMessage message) {
 		// no-op by default

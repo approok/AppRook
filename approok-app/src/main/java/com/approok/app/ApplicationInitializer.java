@@ -494,7 +494,11 @@ public class ApplicationInitializer {
 		try {
 			if (stopTracing != null) stopTracing.run();
 		} finally {
-			FileLogOutputProvider.closeJsonOutputs(outputs, ignored -> getApplication().onBuildException(failure));
+			Runnable closeFiles = () -> FileLogOutputProvider.closeJsonOutputs(outputs,
+					ignored -> getApplication().onBuildException(failure));
+			var runtime = getApplication().getApplication();
+			if (runtime == null) closeFiles.run();
+			else runtime.drainLogOutputs(ignored -> closeFiles.run());
 		}
 	}
 

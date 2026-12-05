@@ -198,6 +198,34 @@ public class QueueWorkerCache<T extends AbstractQueueEntry> {
 
 	}
 
+	LocalLoad sampleLoad() {
+		// Custom caches can define their own counts or filter the local query.
+		if (getClass() == QueueWorkerCache.class) {
+			var local = getCache();
+			if (local.getClass() == Cache.class) {
+				return localLoad(local);
+			}
+		}
+		long running = getSize(QueueEntryStatus.IN_PROCESS);
+		return new LocalLoad(getSize(QueueEntryStatus.NEW), running);
+	}
+
+	/** Samples both active states in a single pass over this node's store. */
+	static LocalLoad localLoad(Cache<?> cache) {
+		long waiting = 0;
+		long running = 0;
+		for (Object value : cache.store().values()) {
+			if (value instanceof AbstractQueueEntry entry) {
+				var status = entry.getStatus();
+				if (status == QueueEntryStatus.NEW) waiting++;
+				else if (status == QueueEntryStatus.IN_PROCESS) running++;
+			}
+		}
+		return new LocalLoad(waiting, running);
+	}
+
+	record LocalLoad(long waiting, long running) {}
+
 	/**
 	 * Sets the entry status.
 	 *
