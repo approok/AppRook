@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.Future;
 import com.approok.core.async.Promise;
@@ -367,8 +367,8 @@ class RabbitMqInvoiceIT {
     private EventBus deployedEventBus() throws Exception {
         app.setClusterConfig(new ClusterConfig("local"));
         app.setClustered(false);
-        var ready = Promise.<WiApplication>promise();
-        app.<WiApplication>deploy(outcome -> {
+        var ready = Promise.<AppRookApplication>promise();
+        app.<AppRookApplication>deploy(outcome -> {
             if (outcome.succeeded()) {
                 ready.tryComplete(outcome.result());
             } else {

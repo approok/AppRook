@@ -17,6 +17,35 @@ import com.approok.core.traffic.TrafficTrendCounters.Count;
 import com.approok.core.traffic.TrafficTrendCounters.Range;
 
 class PerformanceTrendCountersTest {
+	@Test void recordsAcrossBucketBoundariesAndRecreatesAnExpiredBucketAfterClockRollback() {
+		var clock = new AtomicLong(8000);
+		var storage = new TrendConfig(true, "unused", 65536, 3, 250, 20,
+				List.of(new TrendConfig.Tier(1, 5, 65536), new TrendConfig.Tier(3, 10, 65536), new TrendConfig.Tier(12, 12, 65536)));
+		var counters = new PerformanceTrendCounters(new PerformanceHistoryConfig(true, false, 3, 8, storage),
+				new PerformanceTrendCounters.Settings(true, false), clock::get);
+		clock.set(8200);
+		counters.record(Protocol.HTTP, false, 1_000_000);
+		clock.set(9000);
+		counters.record(Protocol.HTTP, false, 2_000_000);
+		clock.set(8100);
+		counters.record(Protocol.HTTP, true, 3_000_000);
+
+		clock.set(10_000);
+		var range = new Range(8000, 10_000);
+		var buckets = counters.report("node", range).history().buckets();
+		assertEquals(List.of(2L, 1L), buckets.stream().map(TrafficTrendCounters.Bucket::revision).toList());
+
+		clock.set(13_000);
+		assertTrue(counters.report("node", range).history().buckets().isEmpty());
+		clock.set(8300);
+		counters.record(Protocol.HTTP, false, 4_000_000);
+		clock.set(10_000);
+		var restored = counters.report("node", range).history().buckets().getFirst();
+		assertEquals(1, restored.revision());
+		assertEquals(List.of(PerformanceTrendCounters.COVERAGE, PerformanceTrendCounters.OBSERVATIONS, 2),
+				restored.counts().stream().map(count -> count.series().component()).toList());
+	}
+
 	@Test void preservesLastObservationAndSeparatesTheLatencyAndErrorDenominators() {
 		var clock = new AtomicLong(8000);
 		var storage = new TrendConfig(true, "unused", 65536, 3, 250, 20,

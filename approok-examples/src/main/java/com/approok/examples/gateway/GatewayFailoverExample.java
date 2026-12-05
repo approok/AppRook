@@ -26,7 +26,7 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
 import com.approok.core.json.JsonObject;
 import com.approok.examples.support.ExampleSupport;
@@ -157,7 +157,7 @@ public final class GatewayFailoverExample {
         System.out.printf("Failover verified: %d HTTP 200 responses from orders-b while orders-a was stopped.%n",
                 OUTAGE_REQUESTS);
 
-        ExampleSupport.<WiApplication>await(first::initEndPoint);
+        ExampleSupport.<AppRookApplication>await(first::initEndPoint);
         if (first.getEndPointConfig().getPort() != firstPort) {
             throw new IllegalStateException("orders-a did not restart on its original HTTP port");
         }

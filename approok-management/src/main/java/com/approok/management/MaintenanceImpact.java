@@ -10,7 +10,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.eventbus.EventBus;
 import com.approok.core.json.Json;
@@ -30,10 +30,10 @@ final class MaintenanceImpact {
 	private static final Set<String> GATEWAY_STATUSES = Set.of("observed", "partial", "not_applicable");
 	private static final Set<String> ROUTE_STATES = Set.of("ready", "probe_eligible", "circuit_blocked", "stale",
 			"withdrawn", "unknown", "listening", "not_listening");
-	private final WiApplication app;
+	private final AppRookApplication app;
 	private final ClusterInspection cluster;
 
-	MaintenanceImpact(WiApplication app) {
+	MaintenanceImpact(AppRookApplication app) {
 		this.app = app;
 		cluster = new ClusterInspection(app);
 	}

@@ -53,6 +53,28 @@ class ResourcePerformanceCountersTest {
 				.flatMap(bucket -> bucket.counts().stream()).noneMatch(count -> count.series().component() == PerformanceTrendCounters.OBSERVATIONS));
 	}
 
+	@Test void retainsNewResourceObservationsAfterAReportEvictsTheActiveBucket() {
+		var time = new AtomicLong(10_000);
+		var resources = new PerformanceTrendCounters(policy(1), new Settings(true, true), time::get).resources();
+		var listener = resources.registerHttp("listener", null);
+		listener.record(true, 2_000_000);
+		time.set(15_000);
+		var firstReport = resources.report("node", new Range(12_000, 15_000));
+		assertTrue(firstReport.resources().getFirst().buckets().stream().allMatch(bucket -> bucket.observations() == 0));
+
+		time.set(10_250);
+		listener.abort();
+		listener.record(false, 1_000_000);
+		time.set(11_000);
+		var bucket = resources.report("node", new Range(10_000, 11_000)).resources().getFirst().buckets().getFirst();
+		assertEquals(2, bucket.revision());
+		assertEquals(1, bucket.observations());
+		assertEquals(0, bucket.errors());
+		assertEquals(1, bucket.aborted());
+		assertEquals(1, bucket.histogram()[0]);
+		assertEquals(10_250L, bucket.lastObservedAt());
+	}
+
 	@Test void retainsClosedResourcesUntilTheirFineBucketsExpireAndEnforcesReportBound() {
 		var time = new AtomicLong(10_000);
 		var counters = new PerformanceTrendCounters(policy(1), new Settings(true, true), time::get);

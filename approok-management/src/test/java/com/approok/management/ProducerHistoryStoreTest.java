@@ -22,7 +22,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.approok.cache.InfrastructureHistorySampler.Kind;
 import com.approok.cache.InfrastructureHistorySampler.Placement;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.json.JsonObject;
@@ -49,7 +49,7 @@ class ProducerHistoryStoreTest {
 		runtime.setWorkerThreadCount(1);
 		var app = new EventBusApplication("producer-replacement-test", runtime);
 		try {
-			var started = new CompletableFuture<AsyncResult<WiApplication>>();
+			var started = new CompletableFuture<AsyncResult<AppRookApplication>>();
 			app.deploy(started::complete);
 			assertTrue(started.get(5, SECONDS).succeeded());
 			try (var service = new InfrastructureHistoryService(app, runtime.getTelemetryConfig().infrastructureHistory())) {

@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.json.JsonObject;
@@ -25,7 +25,7 @@ class WiTelemetryPoolSnapshotTest {
 		var runtime = AppRookConfig.of(new JsonObject().put("contextThreadCount", 1).put("workerThreadCount", 1));
 		var app = new EventBusApplication("telemetry-snapshot-test", runtime);
 		try {
-			var deployed = new CompletableFuture<AsyncResult<WiApplication>>();
+			var deployed = new CompletableFuture<AsyncResult<AppRookApplication>>();
 			app.deploy(deployed::complete);
 			var deployment = deployed.get(5, SECONDS);
 			assertTrue(deployment.succeeded(), () -> String.valueOf(deployment.cause()));

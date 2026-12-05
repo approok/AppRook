@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonObject;
@@ -25,7 +25,7 @@ import com.approok.core.traffic.TrafficTrendCounters.Series;
 
 /** Pulls bounded closed intervals independently from the live snapshot and event cache. */
 final class TrafficTrendService implements AutoCloseable {
-	private final WiApplication app;
+	private final AppRookApplication app;
 	private final TrendConfig config;
 	private final ClusterInspection cluster;
 	private final TrafficTrendStore store;
@@ -37,15 +37,15 @@ final class TrafficTrendService implements AutoCloseable {
 	private volatile boolean closed;
 	private long timer = -1;
 
-	TrafficTrendService(WiApplication app, TrendConfig config) throws IOException {
+	TrafficTrendService(AppRookApplication app, TrendConfig config) throws IOException {
 		this(app, config, null);
 	}
 
-	TrafficTrendService(WiApplication app, PerformanceHistoryConfig config) throws IOException {
+	TrafficTrendService(AppRookApplication app, PerformanceHistoryConfig config) throws IOException {
 		this(app, config.storage(), config);
 	}
 
-	private TrafficTrendService(WiApplication app, TrendConfig config, PerformanceHistoryConfig performance) throws IOException {
+	private TrafficTrendService(AppRookApplication app, TrendConfig config, PerformanceHistoryConfig performance) throws IOException {
 		this.app = app;
 		this.config = config;
 		this.performance = performance;

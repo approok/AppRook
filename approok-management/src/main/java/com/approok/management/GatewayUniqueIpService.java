@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonObject;
@@ -26,7 +26,7 @@ import com.approok.core.type.NodeType;
 /** Polls Gateway sketches and exposes only estimates derived from committed data. */
 final class GatewayUniqueIpService implements AutoCloseable {
 	private static final int MAX_GATEWAYS_PER_POLL = 64;
-	private final WiApplication app;
+	private final AppRookApplication app;
 	private final GatewayUniqueIpConfig config;
 	private final Clock clock;
 	private final ClusterInspection cluster;
@@ -41,7 +41,7 @@ final class GatewayUniqueIpService implements AutoCloseable {
 	private int nextGateway;
 	private long timer = -1;
 
-	GatewayUniqueIpService(WiApplication app, GatewayUniqueIpConfig config) throws IOException {
+	GatewayUniqueIpService(AppRookApplication app, GatewayUniqueIpConfig config) throws IOException {
 		this.app = app;
 		this.config = config;
 		clock = app.telemetryCalendarClock();
