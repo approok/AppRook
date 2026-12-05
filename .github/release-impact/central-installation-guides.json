@@ -1,0 +1,23 @@
+{
+  "change": "Document installation from Maven Central for AppRook 0.1.0",
+  "owner": "AppRook documentation maintainers",
+  "next": "Keep the versioned website guides in sync with the source guides.",
+  "impact": "process",
+  "semver": "none",
+  "target": "0.1.0",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "This change updates documentation."},
+    "tests": {"state": "not-needed", "note": "The existing guide checker and documented consumer commands exercise the changes."},
+    "catalog": {"state": "not-needed", "note": "The published module coordinates stay the same."},
+    "guide": {"state": "ready", "note": "Start a standalone Maven project or choose a bundled source example.", "files": ["docs/developer/README.md", "docs/developer/user-guide/first-application.md", "docs/developer/user-guide/start-a-maven-project.md"]},
+    "how-to": {"state": "ready", "note": "Use the Web and BigQuery modules from Maven Central.", "files": ["docs/developer/how-to/serve-a-greeting.md", "providers/provider-bigquery/README.md"]},
+    "api": {"state": "not-needed", "note": "The Java APIs stay the same."},
+    "configs": {"state": "not-needed", "note": "Installation uses the existing configuration schema."},
+    "example": {"state": "not-needed", "note": "The guide uses the existing standalone examples."},
+    "json": {"state": "not-needed", "note": "No example configuration changes."},
+    "site": {"state": "pending", "owner": "AppRook website maintainers", "note": "Publish and verify the corresponding versioned guides."},
+    "demo": {"state": "not-needed", "note": "The demo launchers stay the same."},
+    "notes": {"state": "ready", "note": "Record the public packages and the scope of consumer and provider verification.", "files": ["docs/developer/release-notes.md"]},
+    "migration": {"state": "not-needed", "note": "Existing application dependencies remain compatible."}
+  }
+}

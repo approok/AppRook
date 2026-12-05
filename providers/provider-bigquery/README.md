@@ -1,6 +1,6 @@
 # BigQuery provider
 
-Add `com.approok.provider:provider-bigquery` alongside `com.approok.provider:provider` at version `0.1.0` for this candidate. Applications that depend on `com.approok:approok-all:0.1.0` already receive the adapter. The adapter uses Google's JDBC driver through the existing AppRook `sqlProvider()` builder.
+Add `com.approok.provider:provider-bigquery` alongside `com.approok.provider:provider` at version `0.1.0` from Maven Central. Applications that depend on `com.approok:approok-all:0.1.0` already receive the adapter. The adapter uses Google's JDBC driver through the existing AppRook `sqlProvider()` builder. [BigQuery provider on Maven Central](https://repo.maven.apache.org/maven2/com/approok/provider/provider-bigquery/0.1.0/)
 
 The adapter bundles the Google JDBC driver and loads it on demand in a separate class loader. This keeps the driver’s Google HTTP libraries separate from Gmail and other application dependencies. The JVM needs a writable temporary directory for the bundled driver.
 
