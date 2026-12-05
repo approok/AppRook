@@ -6,10 +6,15 @@ import com.approok.core.socket.AbstractNetworkSocket;
 import com.approok.core.socket.AbstractServer;
 import com.approok.core.socket.AbstractServerHandlerAdapter;
 import io.netty.channel.ChannelHandlerContext;
+import io.netty.handler.ssl.SslHandler;
+import io.netty.handler.ssl.SslHandshakeCompletionEvent;
+
+import javax.net.ssl.SSLPeerUnverifiedException;
 
 /** Handles byte frames and connection events for an accepted TCP channel. */
 public class TCPServerHandlerAdapter extends AbstractServerHandlerAdapter<TCPMessageSocket, AbstractInteractMessage,byte[]> {
 	private final TCPConnectionMeter meter;
+	private boolean authenticated;
 
 	/**
 	 * Creates a TCP server handler adapter with the supplied server and socket.
@@ -29,11 +34,42 @@ public class TCPServerHandlerAdapter extends AbstractServerHandlerAdapter<TCPMes
 	}
 
 	@Override
-	public void channelRead0(ChannelHandlerContext ctx, byte[] msg) throws Exception {
+	public void channelActive(ChannelHandlerContext ctx) throws Exception {
+		if (!getSocket().requiresClusterPeerAuthentication()) super.channelActive(ctx);
+	}
+
+	@Override
+	public void channelInactive(ChannelHandlerContext ctx) throws Exception {
+		if (!getSocket().requiresClusterPeerAuthentication() || authenticated) super.channelInactive(ctx);
+	}
+
+	@Override
+	public void userEventTriggered(ChannelHandlerContext ctx, Object event) throws Exception {
+		if (getSocket().requiresClusterPeerAuthentication() && event instanceof SslHandshakeCompletionEvent handshake
+				&& handshake.isSuccess() && !authenticated) {
+			try {
+				ctx.pipeline().get(SslHandler.class).engine().getSession().getPeerPrincipal();
+			} catch (SSLPeerUnverifiedException failure) {
+				ctx.close();
+				throw failure;
+			}
+			authenticated = true;
+			super.channelActive(ctx);
+		}
+		super.userEventTriggered(ctx, event);
+	}
+
+	@Override
+	public void channelRead0(ChannelHandlerContext ctx, byte[] msg) {
+		if (getSocket().requiresClusterPeerAuthentication() && !authenticated) {
+			ctx.close();
+			return;
+		}
+		Buffer chunk = Buffer.buffer(msg);
 		try {
-			getSocket().internalInboundHandler.handle(Buffer.buffer(msg), ctx.channel().hashCode());
-		} catch (Exception e) {
-			throw e;
+			getSocket().internalInboundHandler.handle(chunk, ctx.channel().hashCode());
+		} finally {
+			chunk.release();
 		}
 	}
 

@@ -81,15 +81,24 @@ public abstract class AbstractDiscovery implements Discovery {
 		return new TCPClient(context, settings, discoveryClientGroup()).setRemoteAddress(address);
 	}
 
+	/** {@return client settings for connecting to the cluster communication listener} */
+	protected NetworkClientConfig communicationClientSettings() {
+		var communication = cluster().getCommunicationSpi().getConfig();
+		boolean authenticate = communication.isRequirePeerAuthentication();
+		var base = authenticate ? communication.getClientConfig() : getConfig().getClientConfig();
+		var settings = base.withClusterMessagePolicy(authenticate, communication.getAllowedSerializedTypes());
+		settings.setReconnectAttempts(0);
+		if (authenticate) settings.setHostnameVerification(true);
+		return settings;
+	}
+
 	@Override
 	public void createComSocket(SocketAddress comAddress, Handler<AsyncResult<TCPMessageSocket>> handler) {
 		var completion = Promise.<TCPMessageSocket>promise();
 		completion.onComplete(handler);
 		try {
-			var settings = new NetworkClientConfig(getConfig().getClientConfig());
-			settings.setReconnectAttempts(0);
-			TCPClient client = discoveryTcpClient(comAddress, settings);
-			client.connect().onComplete(result -> {
+			var settings = communicationClientSettings();
+			discoveryTcpClient(comAddress, settings).connect().onComplete(result -> {
 				if (result.failed()) {
 					completion.tryFail(result.cause());
 					return;
