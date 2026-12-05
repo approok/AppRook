@@ -1,0 +1,23 @@
+{
+  "change": "Close the CRM REST fixture before its Gateway",
+  "owner": "AppRook maintainers",
+  "next": "Verify OAuth CRM tests under Java 21 and Java 25.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "The change is confined to the CRM integration fixture."},
+    "tests": {"state": "ready", "note": "The fixture checks REST listener and executor shutdown while its Gateway remains available.", "files": ["approok-examples/src/test/java/com/approok/examples/oauth/OAuthCrmIntegrationTest.java"]},
+    "catalog": {"state": "not-needed", "note": "The reactor module list stays the same."},
+    "guide": {"state": "not-needed", "note": "The existing guide covers CRM OAuth configuration."},
+    "how-to": {"state": "not-needed", "note": "The fixture runs through the existing Maven test command."},
+    "api": {"state": "not-needed", "note": "The test uses the existing HTTP and application lifecycle APIs."},
+    "configs": {"state": "not-needed", "note": "The test uses the existing CRM, Gateway and discovery settings."},
+    "example": {"state": "not-needed", "note": "The existing example exercises both CRM grants."},
+    "json": {"state": "not-needed", "note": "The existing examples supply the fixture configuration."},
+    "site": {"state": "not-needed", "note": "The change affects repository CI."},
+    "demo": {"state": "not-needed", "note": "The regression runs as an automated integration test."},
+    "notes": {"state": "not-needed", "note": "The change corrects the test fixture shutdown order."},
+    "migration": {"state": "not-needed", "note": "Existing application setup still applies."}
+  }
+}
