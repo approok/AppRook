@@ -1,0 +1,87 @@
+{
+  "change": "Add explicit CORS capabilities and optional static mount confinement",
+  "owner": "AppRook maintainers",
+  "next": "Validate the settings and both Java build checks on the pull request.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "0.2.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Adds configurable CORS capabilities and a default-off real-path check for static mounts.",
+      "files": [
+        "approok-web/src/main/java/com/approok/web/config/CorsConfig.java",
+        "approok-web/src/main/java/com/approok/web/config/HttpServerConfig.java",
+        "approok-web/src/main/java/com/approok/web/http/HttpStaticFileHandler.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "CORS response headers, existing defaults, raw path boundaries, symlink targets and legitimate HTTP static mounts.",
+      "files": [
+        "approok-web/src/test/java/com/approok/web/config/CorsConfigTest.java",
+        "approok-web/src/test/java/com/approok/web/http/HttpStaticFilePolicyTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The settings ship in the existing Web module."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "Documents defaults and where the policies apply.",
+      "files": [
+        "docs/developer/configs/network.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "Shows a named-origin example and static mount rollout.",
+      "files": [
+        "docs/developer/configs/network.md"
+      ]
+    },
+    "api": {
+      "state": "ready",
+      "note": "Javadoc explains the new CORS setters and static confinement option.",
+      "files": [
+        "approok-web/src/main/java/com/approok/web/config/CorsConfig.java",
+        "approok-web/src/main/java/com/approok/web/config/HttpServerConfig.java"
+      ]
+    },
+    "configs": {
+      "state": "ready",
+      "note": "Existing configurations retain previous behavior. The guide specifies the optional fields.",
+      "files": [
+        "docs/developer/configs/network.md"
+      ]
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "Existing launches keep their configurations. The configuration guide has a browser policy example."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The optional policy fields are demonstrated in the guide and exercised through JSON tests."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The product repository configuration guide covers the settings."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "Loopback tests verify legitimate static mounts."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "The source release notes record the 0.2.0 settings.",
+      "files": [
+        "docs/developer/release-notes.md"
+      ]
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Existing profiles continue to work. The guide explains opt-in rollout and restoration."
+    }
+  }
+}
