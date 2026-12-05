@@ -350,15 +350,18 @@ public class ComMessageHandler extends AbstractMessageHandler {
 		}
 
 		case TcpMessageCode.TCP_COM_EVENT_BUS_REGISTER_CONSUMER: {
-			getContext().cluster().getDiscoverySpi().getEventBusRegistryService()
-					.registerConsumer(message.getPayload().toString(), message.getNodeId());
+			if (Boolean.TRUE.equals(getContext().attribute("isHttpDiscoveryServer"))) {
+				getContext().cluster().getDiscoverySpi().getEventBusRegistryService()
+						.registerConsumer(message.getPayload().toString(), message.getNodeId());
+			}
 			break;
 		}
 
 		case TcpMessageCode.TCP_COM_EVENT_BUS_UNREGISTER_CONSUMER: {
-
-			getContext().cluster().getDiscoverySpi().getEventBusRegistryService()
-					.unregisterConsumer(message.getPayload().toString(), message.getNodeId());
+			if (Boolean.TRUE.equals(getContext().attribute("isHttpDiscoveryServer"))) {
+				getContext().cluster().getDiscoverySpi().getEventBusRegistryService()
+						.unregisterConsumer(message.getPayload().toString(), message.getNodeId());
+			}
 			break;
 		}
 		case TcpMessageCode.TCP_COM_EVENT_BUS_SELECT_CONSUMER_NODE: {

@@ -5,14 +5,16 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
 
 import com.approok.core.app.WiApplication;
@@ -31,16 +33,17 @@ public final class HealthCheckProvider implements AutoCloseable {
 
     private final WiApplication runtime;
     private final HttpServer server;
-    private final ThreadPoolExecutor workers;
+    private final ExecutorService workers;
+    private final Semaphore probeSlots = new Semaphore(BACKLOG + 1);
     private final BooleanSupplier endpointReady;
+    private final ReentrantLock endpointCheckLock = new ReentrantLock();
     private final Set<String> requiredTopics;
     private final int timeoutMs;
     private final AtomicBoolean closing = new AtomicBoolean();
     private volatile boolean deployed;
-    // Only the single probe worker reads or replaces this future.
     private CompletableFuture<Void> heartbeat;
 
-    private HealthCheckProvider(WiApplication runtime, HttpServer server, ThreadPoolExecutor workers,
+    private HealthCheckProvider(WiApplication runtime, HttpServer server, ExecutorService workers,
             BooleanSupplier endpointReady, Set<String> requiredTopics, int timeoutMs) {
         this.runtime = runtime;
         this.server = server;
@@ -68,11 +71,10 @@ public final class HealthCheckProvider implements AutoCloseable {
         if (timeoutMs < 1 || timeoutMs > 10_000) throw new IllegalArgumentException("healthConfig.timeoutMs must be between 1 and 10000");
         Set<String> topics = configuredTopics(settings);
         var server = HttpServer.create(new InetSocketAddress(host, port), BACKLOG);
-        var workers = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(BACKLOG),
-                Thread.ofPlatform().daemon().name("approok-health").factory());
+        var workers = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("approok-health-", 0).factory());
         var provider = new HealthCheckProvider(runtime, server, workers, endpointReady, topics, timeoutMs);
         try {
-            server.setExecutor(workers);
+            server.setExecutor(provider::executeProbe);
             server.createContext(LIVE_PATH, exchange -> provider.probe(exchange, LIVE_PATH));
             server.createContext(READY_PATH, exchange -> provider.probe(exchange, READY_PATH));
             server.start();
@@ -112,6 +114,23 @@ public final class HealthCheckProvider implements AutoCloseable {
         }
     }
 
+    private void executeProbe(Runnable request) {
+        // Keep the previous limit of one active probe plus the pending queue capacity.
+        if (!probeSlots.tryAcquire()) throw new RejectedExecutionException("Health probe capacity reached");
+        try {
+            workers.execute(() -> {
+                try {
+                    request.run();
+                } finally {
+                    probeSlots.release();
+                }
+            });
+        } catch (RuntimeException | Error failure) {
+            probeSlots.release();
+            throw failure;
+        }
+    }
+
     private void probe(HttpExchange exchange, String path) throws IOException {
         try (exchange) {
             if (!path.equals(exchange.getRequestURI().getRawPath())) {
@@ -135,12 +154,7 @@ public final class HealthCheckProvider implements AutoCloseable {
     private boolean responsive() {
         if (runtime.getContextEventLoopGroup().isShuttingDown()) return false;
         try {
-            if (heartbeat == null || heartbeat.isDone()) {
-                var pending = new CompletableFuture<Void>();
-                runtime.runOnContext(ignored -> pending.complete(null));
-                heartbeat = pending;
-            }
-            heartbeat.get(timeoutMs, TimeUnit.MILLISECONDS);
+            pendingHeartbeat().get(timeoutMs, TimeUnit.MILLISECONDS);
             return true;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -150,11 +164,35 @@ public final class HealthCheckProvider implements AutoCloseable {
         }
     }
 
+    private synchronized CompletableFuture<Void> pendingHeartbeat() {
+        if (heartbeat == null || heartbeat.isDone()) {
+            var pending = new CompletableFuture<Void>();
+            runtime.runOnContext(ignored -> pending.complete(null));
+            heartbeat = pending;
+        }
+        return heartbeat;
+    }
+
     private boolean ready() {
-        if (!deployed || closing.get() || !responsive() || closing.get() || !endpointReady.getAsBoolean()) return false;
+        if (!deployed || closing.get() || !responsive() || !checkEndpoint()) return false;
         if (requiredTopics.isEmpty()) return true;
         var eventBus = runtime.eventBus();
         return eventBus != null && requiredTopics.stream().allMatch(eventBus.getLocalConsumers()::containTopic);
+    }
+
+    private boolean checkEndpoint() {
+        // Keep supplied readiness callbacks serialized without serializing context waits or liveness.
+        try {
+            endpointCheckLock.lockInterruptibly();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+        try {
+            return !closing.get() && endpointReady.getAsBoolean();
+        } finally {
+            endpointCheckLock.unlock();
+        }
     }
 
     private static Set<String> configuredTopics(JsonObject settings) {

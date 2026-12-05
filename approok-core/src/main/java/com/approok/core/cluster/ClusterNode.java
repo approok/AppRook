@@ -84,11 +84,11 @@ public class ClusterNode implements Node {
 
 	/** Discovery socket. */
 	@JsonIgnore
-	private TCPMessageSocket discoverySocket;
+	private volatile TCPMessageSocket discoverySocket;
 
 	/** Cluster communication socket. */
 	@JsonIgnore
-	private TCPMessageSocket comSocket;
+	private volatile TCPMessageSocket comSocket;
 
 	/** Flag used while replacing the communication socket. */
 	public boolean comSocketLock = false;

@@ -1,0 +1,38 @@
+{
+  "change": "Reuse active performance history buckets on the recording path",
+  "owner": "AppRook maintainers",
+  "next": "Verify the Java 25 and delivery checks on the pull request.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Reuse the current aggregate and resource buckets for observations in the same interval. Invalidate the cached bucket when retention removes it.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/traffic/PerformanceTrendCounters.java",
+        "approok-core/src/main/java/com/approok/core/traffic/ResourcePerformanceCounters.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Check bucket boundaries, wall clock rollback, and new observations after report eviction. Existing tests cover completed requests, status codes, errors, latency bins, and aborts.",
+      "files": [
+        "approok-core/src/test/java/com/approok/core/traffic/PerformanceTrendCountersTest.java",
+        "approok-core/src/test/java/com/approok/core/traffic/ResourcePerformanceCountersTest.java",
+        "approok-management/src/test/java/com/approok/management/ManagementLocalAdminTest.java"
+      ]
+    },
+    "catalog": {"state": "not-needed", "note": "The existing Core artifact ships the change."},
+    "guide": {"state": "not-needed", "note": "The current performance history guide applies to the same recorded signals."},
+    "how-to": {"state": "not-needed", "note": "Operators continue to enable history with the existing configuration."},
+    "api": {"state": "not-needed", "note": "The change uses private bucket lookup logic with the existing data contracts."},
+    "configs": {"state": "not-needed", "note": "Configuration keys, retention settings, and defaults stay compatible."},
+    "example": {"state": "not-needed", "note": "The current HTTP example and Management tests exercise the existing counters."},
+    "json": {"state": "not-needed", "note": "Existing history event and report formats stay compatible."},
+    "site": {"state": "not-needed", "note": "The change is contained in the Java repository."},
+    "demo": {"state": "not-needed", "note": "The local HTTP load comparison and targeted tests cover the optimization."},
+    "notes": {"state": "not-needed", "note": "This delivery record captures the performance correction for the next release."},
+    "migration": {"state": "not-needed", "note": "Existing deployments retain the same persisted history representation."}
+  }
+}
