@@ -131,22 +131,26 @@ final class MqttConnection extends SimpleChannelInboundHandler<MqttMessage> {
         var code = Mqtt5Handshake.validate(message, Mqtt5ConnectProperties.invalid(channel));
         if (code == MqttConnectReturnCode.CONNECTION_ACCEPTED) {
             clientId = message.payload().clientIdentifier();
-            var attachment = broker.attach(clientId, true, this);
+            var header = message.variableHeader();
+            long expirySeconds = Mqtt5Handshake.sessionExpiry(header.properties());
+            var attachment = broker.attachMqtt5(clientId, header.isCleanSession(), expirySeconds, this);
             if (attachment != null) {
                 session = attachment.session();
                 mqtt5 = true;
                 mqtt5OutboundPacketLimit = (int) Math.min(maximumPacketSize, limits.maxPacketBytes());
                 mqtt5ReceiveMaximum = Mqtt5Handshake.receiveMaximum(message.variableHeader().properties());
                 configureKeepAlive(ctx, message.variableHeader().keepAliveTimeSeconds());
-                var reply = Mqtt5Handshake.accepted(limits.maxPacketBytes());
+                var reply = Mqtt5Handshake.accepted(limits.maxPacketBytes(), attachment.present());
                 afterCommit(() -> {
                     if (closing || broker.unavailable()) return;
                     mqtt5ConnAckQueued = true;
                     writeResponse(reply);
                 });
+                outgoing.addAll(session.pending());
+                sendNext();
                 return;
             }
-            code = MqttConnectReturnCode.CONNECTION_REFUSED_SERVER_UNAVAILABLE_5;
+            code = MqttConnectReturnCode.CONNECTION_REFUSED_QUOTA_EXCEEDED;
         }
         closing = true;
         if (maximumPacketSize != 0 && maximumPacketSize < Mqtt5Handshake.REFUSAL_PACKET_BYTES) {
@@ -204,12 +208,13 @@ final class MqttConnection extends SimpleChannelInboundHandler<MqttMessage> {
                 return;
             }
             if (!acknowledgementFits(topics.size())) return;
+            long before = broker.journalRevision();
             for (String topic : topics) {
                 var code = session.unsubscribe(topic) ? MqttReasonCodes.UnsubAck.SUCCESS
                         : MqttReasonCodes.UnsubAck.NO_SUBSCRIPTION_EXISTED;
                 response.addReasonCode((short) Byte.toUnsignedInt(code.byteValue()));
             }
-            if (broker.journalPending(requiredCommit)) broker.flushJournal();
+            if (before != broker.journalRevision() || broker.journalPending(requiredCommit)) broker.flushJournal();
             writeResponse(response.build());
         } else {
             topics.forEach(session::unsubscribe);
@@ -268,12 +273,11 @@ final class MqttConnection extends SimpleChannelInboundHandler<MqttMessage> {
             disconnectMqtt5(MqttReasonCodes.Disconnect.PROTOCOL_ERROR);
             return;
         }
-        if (!session.acknowledge(header.messageId())) return;
+        if (!session.acknowledge(header.messageId(), mqtt5)) return;
+        if (session.stored()) requiredCommit = broker.journalRevision();
         if (mqtt5) {
             mqtt5InFlight--;
             sendNext();
-        } else if (session.stored()) {
-            requiredCommit = broker.journalRevision();
         }
     }
 
@@ -284,9 +288,12 @@ final class MqttConnection extends SimpleChannelInboundHandler<MqttMessage> {
 
     int deliveryBytes(MqttPublishMessage message, boolean reliable, int admittedBytes) {
         if (!mqtt5) return admittedBytes;
-        int topicBytes = ByteBufUtil.utf8Bytes(message.variableHeader().topicName());
-        int packetBytes = wireBytes(3 + topicBytes + (reliable ? 2 : 0) + message.payload().readableBytes());
-        return packetBytes <= mqtt5OutboundPacketLimit ? packetBytes : 0;
+        int bytes = mqtt5PublishBytes(message.variableHeader().topicName(), message.payload().readableBytes(), reliable);
+        return bytes <= mqtt5OutboundPacketLimit ? bytes : 0;
+    }
+
+    private static int mqtt5PublishBytes(String topic, int payloadBytes, boolean reliable) {
+        return wireBytes(3 + ByteBufUtil.utf8Bytes(topic) + (reliable ? 2 : 0) + payloadBytes);
     }
 
     void sendAtMostOnce(MqttPublishMessage message) {
@@ -313,6 +320,11 @@ final class MqttConnection extends SimpleChannelInboundHandler<MqttMessage> {
         while (!outgoing.isEmpty()) {
             var delivery = outgoing.removeFirst();
             if (!delivery.hasPayload()) continue;
+            if (mqtt5 && mqtt5PublishBytes(delivery.topic(), delivery.payloadBytes(), true) > mqtt5OutboundPacketLimit) {
+                session.complete(delivery);
+                if (session.stored()) requiredCommit = broker.journalRevision();
+                continue;
+            }
             writing = true;
             try {
                 session.markSending(delivery);
@@ -351,28 +363,44 @@ final class MqttConnection extends SimpleChannelInboundHandler<MqttMessage> {
         super.channelWritabilityChanged(ctx);
     }
 
-    private void detach() {
+    private void detach(boolean takeover, Long expiryOverride) {
         if (session == null) return;
-        session.detach(this);
-        broker.detach(clientId, this);
+        var departing = session;
         session = null;
         outgoing.clear();
+        departing.detach(this);
+        broker.detach(clientId, this, departing, takeover, expiryOverride);
     }
 
     void replaced() {
-        if (mqtt5) disconnectMqtt5(MqttReasonCodes.Disconnect.SESSION_TAKEN_OVER);
-        else disconnect();
+        closing = true;
+        detach(true, null);
+        if (mqtt5 && mqtt5ConnAckQueued) writeClosingReason(MqttReasonCodes.Disconnect.SESSION_TAKEN_OVER);
+        else channel.close();
     }
 
     private void handleMqtt5Disconnect(MqttMessage message) {
-        if (message.variableHeader() instanceof MqttReasonCodeAndPropertiesVariableHeader header
-                && header.properties().getProperty(MqttProperties.SESSION_EXPIRY_INTERVAL)
-                        instanceof MqttProperties.IntegerProperty expiry
-                && expiry.value() != 0) {
-            disconnectMqtt5(MqttReasonCodes.Disconnect.PROTOCOL_ERROR);
-            return;
+        Long expiryOverride = null;
+        if (message.variableHeader() instanceof MqttReasonCodeAndPropertiesVariableHeader header) {
+            var properties = header.properties();
+            if (!Mqtt5Handshake.validDisconnectProperties(properties, message.fixedHeader().remainingLength())) {
+                disconnectMqtt5(MqttReasonCodes.Disconnect.PROTOCOL_ERROR);
+                return;
+            }
+            if (properties.getProperty(MqttProperties.SESSION_EXPIRY_INTERVAL)
+                    instanceof MqttProperties.IntegerProperty expiry) {
+                expiryOverride = Integer.toUnsignedLong(expiry.value());
+                if (session.expirySeconds() == 0 && expiryOverride != 0) {
+                    disconnectMqtt5(MqttReasonCodes.Disconnect.PROTOCOL_ERROR);
+                    return;
+                }
+            }
         }
-        disconnect();
+        closing = true;
+        long before = broker.journalRevision();
+        detach(false, expiryOverride);
+        if (broker.journalRevision() == before) channel.close();
+        else broker.afterJournalCommit(channel::close);
     }
 
     private void disconnectMqtt5(MqttReasonCodes.Disconnect code) {
@@ -381,20 +409,27 @@ final class MqttConnection extends SimpleChannelInboundHandler<MqttMessage> {
             return;
         }
         closing = true;
-        detach();
+        detach(false, null);
+        writeClosingReason(code);
+    }
+
+    private void writeClosingReason(MqttReasonCodes.Disconnect code) {
         context.writeAndFlush(MqttMessageBuilders.disconnect().reasonCode(code.byteValue()).build())
                 .addListener(ChannelFutureListener.CLOSE);
     }
 
-    void disconnect() {
+    void endSessionOnShutdown() {
         closing = true;
-        detach();
+        detach(false, null);
+    }
+
+    void disconnect() {
+        endSessionOnShutdown();
         channel.close();
     }
 
     @Override public void channelInactive(ChannelHandlerContext ctx) throws Exception {
-        closing = true;
-        detach();
+        endSessionOnShutdown();
         super.channelInactive(ctx);
     }
 

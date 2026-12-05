@@ -3,6 +3,7 @@ package com.approok.mqtt.broker;
 import static io.netty.handler.codec.mqtt.MqttConnectReturnCode.*;
 import static io.netty.handler.codec.mqtt.MqttProperties.*;
 
+import io.netty.buffer.ByteBufUtil;
 import io.netty.handler.codec.mqtt.MqttConnAckMessage;
 import io.netty.handler.codec.mqtt.MqttConnectMessage;
 import io.netty.handler.codec.mqtt.MqttConnectReturnCode;
@@ -34,8 +35,7 @@ final class Mqtt5Handshake {
         if (connect.payload().clientIdentifier().isEmpty()) return CONNECTION_REFUSED_CLIENT_IDENTIFIER_NOT_VALID;
         if (header.isWillFlag() && header.isWillRetain()) return CONNECTION_REFUSED_RETAIN_NOT_SUPPORTED;
         if (header.isWillFlag() && header.willQos() > 1) return CONNECTION_REFUSED_QOS_NOT_SUPPORTED;
-        if (!header.isCleanSession() || integer(properties, SESSION_EXPIRY_INTERVAL, 0) != 0 || header.isWillFlag()
-                || maximumPacketSize(properties) < SUCCESS_PACKET_BYTES) {
+        if (header.isWillFlag() || maximumPacketSize(properties) < SUCCESS_PACKET_BYTES) {
             return CONNECTION_REFUSED_IMPLEMENTATION_SPECIFIC;
         }
         return CONNECTION_ACCEPTED;
@@ -43,6 +43,32 @@ final class Mqtt5Handshake {
 
     static int receiveMaximum(MqttProperties properties) {
         return integer(properties, RECEIVE_MAXIMUM, 65535);
+    }
+
+    static long sessionExpiry(MqttProperties properties) {
+        return Integer.toUnsignedLong(integer(properties, SESSION_EXPIRY_INTERVAL, 0));
+    }
+
+    static boolean validDisconnectProperties(MqttProperties properties, int remainingLength) {
+        if (remainingLength < 2) return properties.isEmpty();
+        int bytes = 0;
+        for (var property : properties.listAll()) {
+            switch (property.propertyId()) {
+                case SESSION_EXPIRY_INTERVAL -> bytes += 5;
+                case REASON_STRING, SERVER_REFERENCE ->
+                    bytes += 3 + ByteBufUtil.utf8Bytes(((MqttProperties.StringProperty) property).value());
+                case USER_PROPERTY -> {
+                    for (var pair : ((MqttProperties.UserProperties) property).value()) {
+                        bytes += 5 + ByteBufUtil.utf8Bytes(pair.key) + ByteBufUtil.utf8Bytes(pair.value);
+                    }
+                }
+                default -> { return false; }
+            }
+        }
+        // Netty collapses singleton duplicates. Each collapsed occurrence leaves extra bytes on the wire.
+        int lengthBytes = 1;
+        for (int remaining = bytes; remaining >= 128; remaining /= 128) lengthBytes++;
+        return remainingLength == 1 + lengthBytes + bytes;
     }
 
     static long maximumPacketSize(MqttProperties properties) {
@@ -54,7 +80,7 @@ final class Mqtt5Handshake {
         return property == null ? defaultValue : property.value();
     }
 
-    static MqttConnAckMessage accepted(int maxPacketBytes) {
+    static MqttConnAckMessage accepted(int maxPacketBytes, boolean sessionPresent) {
         var properties = new MqttProperties();
         properties.add(new MqttProperties.IntegerProperty(MAXIMUM_QOS, 1));
         for (int id : new int[]{RETAIN_AVAILABLE, WILDCARD_SUBSCRIPTION_AVAILABLE,
@@ -62,7 +88,7 @@ final class Mqtt5Handshake {
             properties.add(new MqttProperties.IntegerProperty(id, 0));
         }
         properties.add(new MqttProperties.IntegerProperty(MAXIMUM_PACKET_SIZE, maxPacketBytes));
-        return MqttMessageBuilders.connAck().returnCode(CONNECTION_ACCEPTED).sessionPresent(false)
+        return MqttMessageBuilders.connAck().returnCode(CONNECTION_ACCEPTED).sessionPresent(sessionPresent)
                 .properties(properties).build();
     }
 }

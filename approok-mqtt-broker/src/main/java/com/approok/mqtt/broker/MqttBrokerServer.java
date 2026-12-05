@@ -78,8 +78,9 @@ final class MqttBrokerServer {
         if (state != loop) {
             var store = MqttJournal.open(Path.of(config.store().directory()), state, this::journalFailed);
             try {
-                store.recover(this, config.limits());
+                store.recover(this, config.limits(), System.currentTimeMillis(), mqtt5Enabled());
                 journal = store;
+                state.execute(() -> persistentSessions.forEach(this::scheduleExpiry));
             } catch (Exception | Error failure) {
                 store.close();
                 throw failure;
@@ -222,6 +223,8 @@ final class MqttBrokerServer {
                     state.submit(() -> {
                         fanout.close();
                         try {
+                            // The channel close future can complete before the worker sees channelInactive.
+                            new ArrayList<>(clients.values()).forEach(MqttConnection::endSessionOnShutdown);
                             if (store != null) store.finish();
                         } finally {
                             persistentSessions.values().forEach(MqttSession::discard);
@@ -286,38 +289,99 @@ final class MqttBrokerServer {
 
     MqttSession storedSession(String client) { return persistentSessions.get(client); }
 
-    void restoreSession(String client) {
+    void restoreSession(String client, long expirySeconds, long deadline) {
         if (persistentSessions.size() >= config.limits().maxPersistentSessions())
             throw new IllegalStateException("Recovered session count exceeds MQTT limit");
-        persistentSessions.put(client, new MqttSession(this, config.limits(), client));
+        var session = new MqttSession(this, config.limits(), client);
+        session.updateExpiry(expirySeconds, deadline);
+        persistentSessions.put(client, session);
     }
 
     boolean mqtt5Enabled() { return config.protocols().contains("5"); }
 
     Attachment attach(String id, boolean clean, MqttConnection connection) {
+        return attach(id, clean, clean ? 0 : MqttSession.NO_EXPIRY, connection, false);
+    }
+
+    Attachment attachMqtt5(String id, boolean cleanStart, long expirySeconds, MqttConnection connection) {
+        return attach(id, cleanStart, expirySeconds, connection, true);
+    }
+
+    private Attachment attach(String id, boolean cleanStart, long expirySeconds, MqttConnection connection,
+                              boolean resumeActiveTransient) {
         var existing = persistentSessions.get(id);
-        if (!clean && existing == null && persistentSessions.size() >= config.limits().maxPersistentSessions()) return null;
-        var previous = clients.get(id);
-        if (previous != null) previous.replaced();
-        if (clean && existing != null) {
-            if (journal != null) journal.deleteSession(id);
-            persistentSessions.remove(id);
-            existing.discard();
+        if (existing != null && existing.expired(System.currentTimeMillis())) {
+            removePersistentSession(id, existing);
+            existing = null;
         }
-        boolean present = !clean && existing != null;
-        var session = present ? existing : new MqttSession(this, config.limits(), clean ? null : id);
-        if (!clean && !present) {
-            if (journal != null) journal.createSession(id);
+        var previous = clients.get(id);
+        var previousSession = previous == null ? null : previous.session();
+        var session = cleanStart ? null : existing;
+        if (session == null && !cleanStart && resumeActiveTransient) session = previousSession;
+        boolean present = session != null;
+        if (expirySeconds != 0 && existing == null
+                && persistentSessions.size() >= config.limits().maxPersistentSessions()) return null;
+        boolean promoted = present && expirySeconds != 0 && !session.retained();
+        if (promoted && !session.retain(id, expirySeconds)) return null;
+
+        if (previous != null) previous.replaced();
+        if (previousSession != null && previousSession != session && previousSession != existing)
+            previousSession.discard();
+        if (existing != null && existing != session) removePersistentSession(id, existing);
+
+        if (session == null) {
+            session = new MqttSession(this, config.limits(), expirySeconds == 0 ? null : id);
+            if (session.retained() && journal != null) journal.createSession(id, expirySeconds);
+        } else if (session.retained() && !promoted && journal != null
+                && (session.expirySeconds() != expirySeconds || session.expiresAt() != 0)) {
+            journal.updateSessionExpiry(id, expirySeconds, 0);
+        }
+        session.updateExpiry(expirySeconds, 0);
+        if (session.retained()) {
             persistentSessions.put(id, session);
+            connectedPersistent++;
         }
         clients.put(id, connection);
-        if (!clean) connectedPersistent++;
         session.attach(connection);
         return new Attachment(session, present);
     }
 
-    void detach(String id, MqttConnection connection) {
-        if (clients.remove(id, connection) && persistentSessions.containsKey(id)) connectedPersistent--;
+    void detach(String id, MqttConnection connection, MqttSession session, boolean takeover, Long expiryOverride) {
+        if (!clients.remove(id, connection)) return;
+        if (persistentSessions.get(id) != session) {
+            if (!takeover) session.discard();
+            return;
+        }
+        connectedPersistent--;
+        if (takeover || (journal != null && journal.failed())) return;
+        long seconds = expiryOverride == null ? session.expirySeconds() : expiryOverride;
+        if (seconds == 0) {
+            removePersistentSession(id, session);
+        } else if (seconds != MqttSession.NO_EXPIRY) {
+            long deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(seconds);
+            if (journal != null) journal.updateSessionExpiry(id, seconds, deadline);
+            session.updateExpiry(seconds, deadline);
+            scheduleExpiry(id, session);
+        } else if (session.expirySeconds() != seconds) {
+            if (journal != null) journal.updateSessionExpiry(id, seconds, 0);
+            session.updateExpiry(seconds, 0);
+        }
+    }
+
+    private void scheduleExpiry(String id, MqttSession session) {
+        if (session.expiresAt() == 0 || unavailable) return;
+        long delay = Math.max(0, session.expiresAt() - System.currentTimeMillis());
+        session.expiration(state.schedule(() -> {
+            if (unavailable || session.connected() || persistentSessions.get(id) != session) return;
+            if (session.expired(System.currentTimeMillis())) removePersistentSession(id, session);
+            else scheduleExpiry(id, session);
+        }, delay, TimeUnit.MILLISECONDS));
+    }
+
+    private void removePersistentSession(String id, MqttSession session) {
+        if (journal != null && !journal.failed()) journal.deleteSession(id);
+        persistentSessions.remove(id, session);
+        session.discard();
     }
 
     /** A queued publication keeps the immutable recipient list in effect when it arrived. */
@@ -343,19 +407,26 @@ final class MqttBrokerServer {
         fanout.offer(message, bytes, routes.subscribers(message.variableHeader().topicName()), completion);
     }
 
-    private static long subscriptionBytes(String topic) {
+    static long subscriptionBytes(String topic) {
         return 256L + (long) Character.BYTES * topic.length();
     }
 
     boolean reservePersistentSubscription(String topic) {
-        long bytes = subscriptionBytes(topic);
+        return reservePersistentSubscriptionBytes(subscriptionBytes(topic));
+    }
+
+    boolean reservePersistentSubscriptionBytes(long bytes) {
         if (bytes > config.limits().maxPersistentSubscriptionBytesTotal() - persistentSubscriptionBytes) return false;
         persistentSubscriptionBytes += bytes;
         return true;
     }
 
     void releasePersistentSubscription(String topic) {
-        persistentSubscriptionBytes -= subscriptionBytes(topic);
+        releasePersistentSubscriptionBytes(subscriptionBytes(topic));
+    }
+
+    void releasePersistentSubscriptionBytes(long bytes) {
+        persistentSubscriptionBytes -= bytes;
     }
 
     boolean reserveInflight(int bytes) {

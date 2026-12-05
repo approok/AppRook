@@ -10,7 +10,9 @@ Aynı dinleyicide MQTT 3.1.1 ile birlikte MQTT 5 bağlantılarını denemek içi
 }
 ```
 
-MQTT 5 önizlemesi, açık bir Client ID, `Clean Start=1` ve `Session Expiry=0` ile `CONNECT/CONNACK`, `PING` ve normal `DISCONNECT` akışını kapsar. `Session Expiry` alanı atlandığında 0 kullanılır. Aynı dinleyicide iki protokol sürümü arasında tam konu adıyla QoS 0 ve QoS 1 yayın ve abonelikleri kullanılabilir. MQTT 5 istemcisinin bildirdiği Receive Maximum ve Maximum Packet Size giden teslimatlarda uygulanır. Bu dilim MQTT 5 PUBLISH paketlerinde boş özellik kümesini ve standart tam konu aboneliklerini kabul eder. Varsayılan protokol profili 3.1.1’dir.
+MQTT 5 istemcisi bir `Client ID` gönderir. `Clean Start=1` önceki oturumu siler. `Clean Start=0` ile süre dolmadan aynı kimlikle bağlanan istemci `Session Present=1` alır ve abonelikleriyle bekleyen QoS 1 teslimatlarına devam eder. `Session Expiry` atlanırsa veya `0` ise oturum bağlantı kapanınca sona erer. Pozitif değer kapanıştan sonraki saklama süresini saniye olarak belirtir. `0xFFFFFFFF` süre sonu olmayan oturumdur. Pozitif süreyle açılan bir bağlantı `DISCONNECT` sırasında süreyi değiştirebilir.
+
+Aynı dinleyicide iki protokol sürümü arasında tam konu adıyla QoS 0 ve QoS 1 yayın ve abonelikleri kullanılabilir. MQTT 5 istemcisinin bildirdiği Receive Maximum ve Maximum Packet Size giden teslimatlarda uygulanır. Bu dilim MQTT 5 PUBLISH paketlerinde boş özellik kümesini ve standart tam konu aboneliklerini kabul eder. Varsayılan protokol profili 3.1.1’dir.
 
 QoS 1 fan-out sırasında kota dolarsa MQTT 5 yayıncı bağlantısı Quota Exceeded koduyla kapanır. Yayıncı bu paket için PUBACK almaz. Kota hatasından önce diğer alıcılara yapılan teslimatlar geçerlidir.
 
@@ -30,6 +32,10 @@ QoS 1 fan-out sırasında kota dolarsa MQTT 5 yayıncı bağlantısı Quota Exce
 Journal dağıtımının çalışma zamanı sınıf yoluna `org.xerial:sqlite-jdbc:3.54.1.0` ekleyin. Aynı sürücüyü sağlayan AppRook SQLite provider bağımlılığı da yeterlidir. Bu bağımlılık broker modülünde opsiyoneldir. Java 25 sınıf yolu dağıtımında sürücünün yerel kütüphanesi için `--enable-native-access=ALL-UNNAMED` kullanılabilir.
 
 Klasör yazılabilir yerel diskte olmalıdır. Bir broker klasörü aynı anda tek başına kullanır. AppRook, sürümlü oturum, abonelik ve teslimat tablolarını SQLite WAL üzerinde tutar. Başlangıçta kurtarma ve kota kontrolleri tamamlanınca dinleyicileri açar.
+
+Yalnız MQTT 3.1.1 kullanan kurulum journal şema sürümü 1 ile çalışır. MQTT 5 etkinleştirildiğinde broker journal’ı sürüm 2’ye yükseltir ve önceki oturumları süresiz olarak korur. Sürüm 2, saklama süresini ve gözlemlenen bağlantı kapanışı için mutlak sona erme zamanını saklar. Yeniden açılışta süresi dolmuş kayıtlar kota hesabından önce temizlenir. Broker çökme anında açık olan bağlantının kapanış zamanını kaydedemediyse süre kurtarmada başlar.
+
+Eski broker’a dönmek için önce bu sürümü yalnız MQTT 3.1.1 etkin olacak şekilde aynı journal ile başlatın. Broker, hâlâ süreli oturum varsa şema sürümü 2’yi korur. Bu oturumlar süreleri dolduğunda veya MQTT 5 bağlantıları üzerinden `Session Expiry=0` ile kapatıldığında, sonraki 3.1.1 açılışı journal’ı sürüm 1’e döndürür. Bu broker’ı durdurduktan sonra `broker.db` üzerinde `PRAGMA user_version;` sonucunun `1` olduğunu doğrulayın ve eski broker’ı başlatın.
 
 Journal, aynı iş parçacığındaki yazımları kısa ve sınırlı gruplarda SQLite WAL `synchronous=FULL` ile commit eder. Yayıncı PUBACK'i, kalıcı alıcılara ait bekleyen teslimatların commit'i tamamlanınca gönderilir. İlk gönderim durumu da paket sokete yazılmadan önce commit edilir. Böylece yeniden başlatıldığında broker aynı Paket Kimliğiyle tekrar gönderebilir. Abone PUBACK'inin ardından aynı bağlantıdaki PINGRESP, teslimat kaydının silinmesine ilişkin commit tamamlanınca döner. Bu son sıralama AppRook'un kurtarma garantisidir.
 

@@ -110,7 +110,6 @@ class Mqtt5HandshakeTest {
             "1702, 130",                 // Request Problem Information outside 0/1
             "16000161, 130",             // Authentication Data without Authentication Method
             "15000161, 140",             // Unsupported Authentication Method
-            "1100000001, 131",           // Session expiry beyond this preview
             "2700000013, 131"            // Client cap permits refusal but not the success CONNACK
     })
     void refusesInvalidOrUnsupportedConnectProperties(String properties, int reason) throws Exception {
