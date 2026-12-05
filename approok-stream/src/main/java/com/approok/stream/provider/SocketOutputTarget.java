@@ -105,6 +105,23 @@ public class SocketOutputTarget extends AbstractOutputTarget<SocketChannel> {
 		this.streamClient.setRemoteAddress(remoteAddress);
 	}
 
+	/** {@return the inbound reply frame limit for the next connection, in bytes} */
+	public int getMaxFrameBytes() {
+		return streamClient.getMaxFrameBytes();
+	}
+
+	/**
+	 * Sets the inbound serialized reply frame limit, excluding the TCP delimiter.
+	 * Set this before initializing the target. The default is 4 MiB.
+	 *
+	 * @param maxFrameBytes positive maximum serialized frame size
+	 * @return this target
+	 */
+	public SocketOutputTarget setMaxFrameBytes(int maxFrameBytes) {
+		streamClient.setMaxFrameBytes(maxFrameBytes);
+		return this;
+	}
+
 	@Override
 	public Future<SocketChannel> init() throws Exception {
 		return initializeOnce(promise -> {

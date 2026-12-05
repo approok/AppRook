@@ -534,6 +534,8 @@ The launcher starts a fresh sender and receiver JVM for each scenario. The recei
 
 The printed run directory retains the sample, the complete destination and per-process logs. The destination path is chosen locally by the receiver. The example uses plain TCP on loopback.
 
+Each Stream connection accepts inbound serialized frames of up to 4 MiB (4,194,304 bytes) by default. The limit includes the payload, metadata, and message envelope. It excludes the TCP delimiter and TLS records. Set `setMaxFrameBytes(int)` on the `StreamServer` before listening, or on a `SocketOutputTarget` before initialization. Applications that use `StreamClient` directly can set it before connecting. A receiver closes the connection when a frame exceeds its limit. Choose a chunk size that leaves room for metadata and any Base64 expansion.
+
 The launcher also transfers an empty file and checks its final acknowledgement at byte zero. To check compatibility with a previous build, supply its examples classpath. The launcher sends an empty file with the current sender to the previous receiver, then a non-empty file with the previous sender to the current receiver.
 
 ```powershell

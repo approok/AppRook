@@ -1,0 +1,81 @@
+{
+  "change": "Bound inbound TCP frames in AppRook Stream",
+  "owner": "AppRook maintainers",
+  "next": "Verify the pull request checks and assign the Stream frame limit and upgrade guidance to a future release.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Stream clients and servers accept serialized frames up to 4 MiB by default. An oversized frame closes the connection before deserialization. The TCP delimiter and serialized message format are unchanged.",
+      "files": [
+        "approok-stream/src/main/java/com/approok/stream/socket/StreamFrameDecoder.java",
+        "approok-stream/src/main/java/com/approok/stream/socket/StreamClient.java",
+        "approok-stream/src/main/java/com/approok/stream/socket/StreamServerChannelInitializer.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "JUnit covers byte limits, every split of the TCP delimiter, and transfer cleanup. Separate old and new JVMs verify empty and nonempty transfers and final ACKs in both directions.",
+      "files": [
+        "approok-stream/src/test/java/com/approok/stream/socket/StreamFrameDecoderTest.java",
+        "approok-stream/src/test/java/com/approok/stream/chain/SingleTargetTransferTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The change ships in the existing Stream artifact."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The Stream example guide explains what the limit counts and what happens when a frame exceeds it.",
+      "files": ["approok-examples/README.md"]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "The guide shows where to set the limit before opening a connection and how to allow for metadata and Base64 expansion when choosing a chunk size.",
+      "files": ["approok-examples/README.md"]
+    },
+    "api": {
+      "state": "ready",
+      "note": "The Java API exposes the inbound limit on the Stream server, Stream client, and socket output target.",
+      "files": [
+        "approok-stream/src/main/java/com/approok/stream/socket/StreamServer.java",
+        "approok-stream/src/main/java/com/approok/stream/socket/StreamClient.java",
+        "approok-stream/src/main/java/com/approok/stream/provider/SocketOutputTarget.java"
+      ]
+    },
+    "configs": {
+      "state": "ready",
+      "note": "Each connection captures its configured inbound byte limit. Existing deployments use the default when they leave the setting unset.",
+      "files": ["approok-examples/README.md"]
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "The existing TCP file example exercises complete, empty, and interrupted transfers with the bounded receiver."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "Applications configure the frame limit through Java setters."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The Stream artifact and module listing remain the same."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The existing TCP file example supports testing against an earlier version."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "Stream now caps each inbound serialized frame at 4 MiB by default, with a per-connection override.",
+      "files": ["approok-examples/README.md"]
+    },
+    "migration": {
+      "state": "ready",
+      "note": "For existing frames above 4 MiB, raise the limit on the receiving endpoint before opening connections, or reduce the sender's chunk size and leave room for encoding and metadata.",
+      "files": ["approok-examples/README.md"]
+    }
+  }
+}

@@ -12,12 +12,14 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import com.approok.core.Context;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.Future;
 import com.approok.core.async.Futures;
 import com.approok.core.async.Promise;
+import com.approok.core.json.JsonObject;
 import com.approok.core.socket.SocketAddress;
 import com.approok.core.socket.spi.CommTimeoutException;
 import com.approok.core.socket.tcp.NetworkClientConfig;
@@ -27,11 +29,14 @@ import com.approok.stream.provider.FileOutputTarget;
 import com.approok.stream.provider.OutputProvider;
 import com.approok.stream.provider.OutputProviderImpl;
 import com.approok.stream.provider.SocketOutputTarget;
+import com.approok.stream.socket.ChainLinkSocket;
 import com.approok.stream.socket.StreamServer;
 import com.approok.stream.socket.StreamTransferException;
+import com.approok.stream.type.SendDataMode;
 
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
+import io.netty.handler.codec.TooLongFrameException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -436,6 +441,60 @@ class SingleTargetTransferTest {
         }
     }
 
+    @Test void oversizedSecondFrameClosesTheReceiverAndReleasesTheTransfer() throws Exception {
+        try (var loopback = new Loopback(server -> server.setMaxFrameBytes(2048))) {
+            var rejection = new CompletableFuture<Throwable>();
+            loopback.server.onExceptionCaught(rejection::complete);
+            var sender = loopback.sender(new byte[8], 5000);
+            sender.chain.setSendDataMode(SendDataMode.LAST_PART);
+            sender.chain.setData(new JsonObject().put("data", "x".repeat(4096)));
+            sender.chain.send();
+            ChainLink first = await(loopback.first);
+            loopback.server.setMaxFrameBytes(4 * 1024 * 1024);
+            first.nextChainLink();
+
+            assertTrue(await(rejection) instanceof TooLongFrameException);
+            assertTrue(sender.outcome.result().cause() instanceof EOFException);
+            assertEquals(0, sender.outcome.successes.get());
+            assertEquals(1, sender.outcome.failures.get());
+            assertFalse(sender.chain.getFileInputSource().getChannel().isOpen());
+            first.getSocket().closeFuture().get(5, TimeUnit.SECONDS);
+            loopback.checkNoTransfers();
+            assertFalse(loopback.received.getChannel().isOpen());
+            assertEquals(1, loopback.receivedLinks.get());
+            assertEquals(4, Files.size(loopback.received.getFile()));
+        }
+    }
+
+    @Test void clientLimitRejectsAnOversizedReplyAndIsCapturedAtConnect() throws Exception {
+        try (var loopback = new Loopback()) {
+            var sender = loopback.sender(new byte[1], 5000);
+            assertEquals(4 * 1024 * 1024, loopback.server.getMaxFrameBytes());
+            assertEquals(4 * 1024 * 1024, sender.target.getMaxFrameBytes());
+            assertThrows(IllegalArgumentException.class, () -> sender.target.setMaxFrameBytes(0));
+            sender.target.setMaxFrameBytes(2048);
+            sender.chain.setData(new JsonObject().put("data", "x".repeat(4096)));
+            var connected = new CompletableFuture<Void>();
+            sender.chain.getOutputProvider().initOutputs(sender.chain.getId()).onSuccess(connected::complete)
+                    .onFailure(connected::completeExceptionally);
+            await(connected);
+            var rejection = new CompletableFuture<Throwable>();
+            ((ChainLinkSocket) sender.target.getChannel()).onExceptionCaught(rejection::complete);
+            sender.target.setMaxFrameBytes(4 * 1024 * 1024);
+
+            sender.chain.send();
+            loopback.acknowledge(await(loopback.first));
+
+            assertTrue(await(rejection) instanceof TooLongFrameException);
+            assertTrue(sender.outcome.result().cause() instanceof EOFException);
+            assertEquals(0, sender.outcome.successes.get());
+            assertEquals(1, sender.outcome.failures.get());
+            assertFalse(sender.target.getChannel().isOpen());
+            assertFalse(sender.chain.getFileInputSource().getChannel().isOpen());
+            loopback.checkNoTransfers();
+        }
+    }
+
     private static <T> T await(CompletableFuture<T> future) throws Exception {
         return future.get(8, TimeUnit.SECONDS);
     }
@@ -467,14 +526,20 @@ class SingleTargetTransferTest {
         private final Context context;
         private final Listener server;
         private final CompletableFuture<ChainLink> first = new CompletableFuture<>();
+        private final AtomicInteger receivedLinks = new AtomicInteger();
         private FileOutputTarget received;
 
         Loopback() throws Exception {
+            this(server -> {});
+        }
+
+        Loopback(Consumer<StreamServer> configure) throws Exception {
             var config = new AppRookConfig();
             config.setContextThreadCount(1);
             config.setWorkerThreadCount(1);
             context = new Context(config) {};
             server = new Listener(context);
+            configure.accept(server);
             server.onNewChainTransferRequest(request -> {
                 var chain = request.getChain();
                 received = new FileOutputTarget(directory.resolve("received"), chain.getId(), false);
@@ -482,8 +547,10 @@ class SingleTargetTransferTest {
                 chain.setOutputProvider(output);
                 output.initOutputs(chain.getId()).onComplete(request.onComplate());
             });
-            server.addChainLinkReceivedListener((link, output) ->
-                    output.write(link).onSuccess(first::complete).onFailure(first::completeExceptionally));
+            server.addChainLinkReceivedListener((link, output) -> {
+                receivedLinks.incrementAndGet();
+                output.write(link).onSuccess(first::complete).onFailure(first::completeExceptionally);
+            });
             var listening = new CompletableFuture<Void>();
             server.listen(result -> {
                 if (result.succeeded()) listening.complete(null);
