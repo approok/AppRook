@@ -103,7 +103,10 @@ final class MqttBrokerServer {
                             connections.add(channel);
                             var pipeline = channel.pipeline();
                             if (tls != null) pipeline.addLast("tls", tls.newHandler(channel.alloc()));
+                            if (mqtt5Enabled()) pipeline.addLast("connect-properties",
+                                    new Mqtt5ConnectProperties(config.limits().maxPacketBytes()));
                             pipeline.addLast("decoder", new MqttDecoder(config.limits().maxPacketBytes(), 65535, true));
+                            if (mqtt5Enabled()) pipeline.addLast("connect-once", new Mqtt5ConnectProperties.SingleConnect());
                             pipeline.addLast("encoder", MqttEncoder.INSTANCE);
                             pipeline.addLast("deadline", new ReadTimeoutHandler(10, TimeUnit.SECONDS));
                             var mqtt = new MqttConnection(MqttBrokerServer.this, config.limits());
@@ -289,11 +292,13 @@ final class MqttBrokerServer {
         persistentSessions.put(client, new MqttSession(this, config.limits(), client));
     }
 
+    boolean mqtt5Enabled() { return config.protocols().contains("5"); }
+
     Attachment attach(String id, boolean clean, MqttConnection connection) {
         var existing = persistentSessions.get(id);
         if (!clean && existing == null && persistentSessions.size() >= config.limits().maxPersistentSessions()) return null;
         var previous = clients.get(id);
-        if (previous != null) previous.disconnect();
+        if (previous != null) previous.replaced();
         if (clean && existing != null) {
             if (journal != null) journal.deleteSession(id);
             persistentSessions.remove(id);
