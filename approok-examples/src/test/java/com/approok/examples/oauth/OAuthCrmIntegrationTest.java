@@ -574,20 +574,27 @@ class OAuthCrmIntegrationTest {
                     var client = HttpClient.newBuilder().sslContext(trust).proxy(HttpClient.Builder.NO_PROXY)
                             .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(5)).build();
                     AutoCloseable stopDiscovery = () -> stopRuntime(discovery);
-                    var apiLaunch = new Launch(writeConfig("crm-api.json", api));
                     AutoCloseable stopGateway = () -> stopRuntime(gateway)) {
-                assertInstanceOf(OAuthAuthorizationServerApplication.class, authLaunch.start());
-                ExampleSupport.deploy(discovery);
-                var rest = assertInstanceOf(RestAPIApplication.class, apiLaunch.start());
-                ExampleSupport.deploy(gateway);
-                awaitPublishedRoutes(gateway, rest.id());
+                RestAPIApplication rest;
+                // The Gateway must acknowledge REST route withdrawal before either cluster peer stops.
+                try (var apiLaunch = new Launch(writeConfig("crm-api.json", api))) {
+                    assertInstanceOf(OAuthAuthorizationServerApplication.class, authLaunch.start());
+                    ExampleSupport.deploy(discovery);
+                    rest = assertInstanceOf(RestAPIApplication.class, apiLaunch.start());
+                    ExampleSupport.deploy(gateway);
+                    awaitPublishedRoutes(gateway, rest.id());
 
-                JsonObject metadata = new JsonObject(client.send(HttpRequest.newBuilder(
-                        URI.create(issuer + "/.well-known/oauth-authorization-server")).GET().build(),
-                        HttpResponse.BodyHandlers.ofString()).body());
-                assertEquals(issuer, metadata.getString("issuer"));
-                String direct = "https://" + HOST + ":" + rest.getEndPointConfig().getPort() + "/customers";
-                check.run(client, metadata, direct, "https://" + HOST + ":" + gatewayPort + "/api/customers");
+                    JsonObject metadata = new JsonObject(client.send(HttpRequest.newBuilder(
+                            URI.create(issuer + "/.well-known/oauth-authorization-server")).GET().build(),
+                            HttpResponse.BodyHandlers.ofString()).body());
+                    assertEquals(issuer, metadata.getString("issuer"));
+                    String direct = "https://" + HOST + ":" + rest.getEndPointConfig().getPort() + "/customers";
+                    check.run(client, metadata, direct, "https://" + HOST + ":" + gatewayPort + "/api/customers");
+                }
+                assertFalse(rest.webServer().isListening(), "REST listener must close before the Gateway");
+                assertTrue(rest.getContextEventLoopGroup().isTerminated(), "CRM REST context must be released");
+                assertTrue(rest.getWorkerEventLoopGroup().isTerminated(), "CRM REST workers must be released");
+                assertTrue(gateway.webServer().isAcceptingTraffic(), "Gateway must remain available through REST shutdown");
             }
         } finally {
             SSLContext.setDefault(previousTls);

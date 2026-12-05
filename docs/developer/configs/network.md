@@ -10,6 +10,7 @@ Omit `clusterConfig` for a standalone application. When you include it, the init
 | --- | --- |
 | `discoverySpiConfig.discoveryType` | `TCP` (default) or `HTTP`. TCP discovery has `ips` and `subnets` for locating candidates. HTTP discovery uses a discovery server. |
 | `discoverySpiConfig.httpDiscoveryServerConfig` | Configures the discovery HTTP listener on the server node. Its `host`, `port` and `rootPath` identify the discovery service. |
+| `discoverySpiConfig.httpDiscoveryServerConfig.joinTimeoutMillis` | Positive time limit for an active join to finish its TCP mesh. Defaults to `60000` ms. An expired attempt is removed and the next waiting node can join. |
 | `discoverySpiConfig.discoveryServerAddress` | URL used by an HTTP discovery client. `httpDiscoveryClientConfig` holds its connection options. Use the server's discovery URL, including its root path. |
 | `discoverySpiConfig.documentation` | Controls the Discovery documentation catalog, including whether it is enabled, listener, path, access and links to the Gateway's documentation. |
 | `communicationSpiConfig.localAddress` | Peer transport bind address for this node. Each node on the same host needs a distinct listening socket. |

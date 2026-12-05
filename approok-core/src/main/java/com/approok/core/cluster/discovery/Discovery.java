@@ -90,6 +90,20 @@ public interface Discovery {
 	 */
 	void leaveNode(Node node);
 
+	/** Optional support for coordinators that validate a mesh report before owning a join socket. */
+	interface JoinSocketTracker {
+		/** {@return whether this instance is the active Discovery coordinator} */
+		boolean isActiveServer();
+
+		/**
+		 * Tracks a socket awaiting the first mesh status.
+		 * @param nodeId peer identified by the communication handshake
+		 * @param socket channel to track while the join is in progress
+		 * @return whether this channel can proceed to the mesh status exchange
+		 */
+		boolean trackPendingJoinSocket(String nodeId, TCPMessageSocket socket);
+	}
+
 	/** {@return the configuration} */
 	DiscoveryConfig getConfig();
 

@@ -2,12 +2,12 @@ package com.approok.web.http.discoveryV2;
 
 import com.approok.core.Context;
 import com.approok.core.buffer.Buffer;
+import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonObject;
 import com.approok.web.HttpUtil;
 import com.approok.web.http.HttpRoutingContext;
 import com.approok.web.http.route.HttpRouter;
 
-import com.approok.core.cluster.ClusterNode;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
 
@@ -79,7 +79,7 @@ public final class HttpDiscoveryControllersV2 {
 					try {
 						Buffer bodyBuff = routing.getBody();
 						String raw = bodyBuff != null ? bodyBuff.toString() : "[]";
-						com.approok.core.json.JsonArray req = new com.approok.core.json.JsonArray(raw);
+						JsonArray req = new JsonArray(raw);
 
 						if (req.size() == 0) {
 							HttpUtil.endResponse(routing.response(), HttpResponseStatus.BAD_REQUEST,
@@ -95,84 +95,11 @@ public final class HttpDiscoveryControllersV2 {
 							return;
 						}
 
-						// Detect reconnect hint from join entry
-						boolean reconnect = false;
-						try {
-							reconnect = entry != null && Boolean.TRUE.equals(entry.getBoolean("reconnect"));
-						} catch (Exception ignore) {
-						}
-
-						if (reconnect) {
-							// Reconnect path: skip join queue entirely.
-							// Refresh membership, return FULL member list (so client can re-mesh all nodes),
-							// then broadcast the reconnecting node to all existing peers.
-							String nodeId = entry != null ? entry.getString("id") : null;
-
-							ClusterNode joiningNode = null;
-							try {
-								joiningNode = ClusterNode.fromJson(entry);
-							} catch (Exception ignore) {
-							}
-							if (joiningNode != null) {
-								final ClusterNode jn = joiningNode;
-								discovery.joinCluster(jn, false, jr -> {
-									// best-effort membership refresh
-								});
-							}
-
-							// Full member list — client will mesh to all nodes, not just discovery.
-							com.approok.core.json.JsonArray members;
-							try {
-								members = discovery.generateJoinRequest(false);
-							} catch (Exception e) {
-								members = new com.approok.core.json.JsonArray();
-							}
-
-							// Synthetic token — not queued, client won't poll joinStatus.
-							String syntheticToken = "reconnect-" + (nodeId != null ? nodeId : "unknown")
-									+ "-" + System.currentTimeMillis();
-							JsonObject resp = new JsonObject()
-									.put("status", "accepted")
-									.put("token", syntheticToken)
-									.put("members", members);
-							HttpUtil.endResponse(routing.response(), HttpResponseStatus.ACCEPTED, resp);
-							return;
-						}
-
-						// Normal join path: mark entry, register membership, enqueue token
-						try {
-							if (entry != null) {
-								entry.put("_reconnect", false);
-							}
-						} catch (Exception ignore) {
-						}
-
-						// Register joining node into cluster membership (server-side only)
-						ClusterNode joiningNode = null;
-						try {
-							joiningNode = ClusterNode.fromJson(entry);
-						} catch (Exception ignore) {
-						}
-						if (joiningNode != null) {
-							final ClusterNode jn = joiningNode;
-							discovery.joinCluster(jn, false, jr -> {
-								// even if joinCluster fails, continue token flow (it will fail later anyway)
-							});
-						}
-
-						String token = discovery.enqueueJoinRequest(entry);
-
-						JsonObject resp = new JsonObject().put("status", "accepted").put("token", token);
-						// If it's this node's turn immediately, also return member list so it can start mesh
-						if (discovery.isJoinActive(token)) {
-							try {
-								resp.put("members", discovery.generateJoinRequest(false));
-							} catch (Exception e) {
-								resp.put("membersError", e.getMessage());
-							}
-						}
-
-						HttpUtil.endResponse(routing.response(), HttpResponseStatus.ACCEPTED, resp);
+						JsonObject response = discovery.acceptJoinRequest(entry);
+						HttpUtil.endResponse(routing.response(), HttpResponseStatus.ACCEPTED, response);
+					} catch (IllegalArgumentException invalid) {
+						HttpUtil.endResponse(routing.response(), HttpResponseStatus.BAD_REQUEST,
+								new JsonObject().put("status", "failed").put("cause", invalid.getMessage()));
 					} catch (Exception e) {
 						HttpUtil.endResponse(routing.response(), HttpResponseStatus.INTERNAL_SERVER_ERROR,
 								new JsonObject().put("status", "failed").put("cause", e.getMessage()));
