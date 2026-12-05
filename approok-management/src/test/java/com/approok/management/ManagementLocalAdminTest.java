@@ -435,6 +435,14 @@ class ManagementLocalAdminTest {
 					assertEquals(app.id(), topology.getString("localNodeId"));
 					assertEquals(1, topology.getJsonArray("nodes").size());
 					assertEquals(0, topology.getJsonArray("links").size());
+					assertEquals(401, get(https, port, "stream/transfers", null).statusCode());
+					var stream = get(https, port, "stream/transfers", basic(USER_NAME, PASSWORD));
+					var sample = json(stream, 200);
+					assertEquals("no-store", stream.headers().firstValue("Cache-Control").orElseThrow());
+					assertTrue(sample.getLong("observedAt") > 0);
+					assertTrue(sample.getInteger("refreshIntervalMs") > 0);
+					assertEquals(0L, sample.getLong("startedLinks"));
+					assertEquals(0, sample.getJsonArray("recent").size());
 					assertEquals(401, get(https, port, "traffic/snapshot", null).statusCode());
 					var traffic = json(get(https, port, "traffic/snapshot", basic(USER_NAME, PASSWORD)), 200);
 					assertEquals(300, traffic.getInteger("windowSeconds"));

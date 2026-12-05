@@ -135,8 +135,10 @@ public class ManagementApplication extends RestAPIApplication {
 		addRestController(new ControllerTraffic());
 		var telemetry = getAppRookConfig().getTelemetryConfig();
 		var health = telemetry == null ? null : telemetry.health();
-		addRestController(new ControllerMqtt(health == null ? com.approok.core.telemetry.TelemetryConfig.Health.DEFAULT.pollIntervalMs()
-				: health.pollIntervalMs()));
+		int refreshIntervalMs = health == null ? com.approok.core.telemetry.TelemetryConfig.Health.DEFAULT.pollIntervalMs()
+				: health.pollIntervalMs();
+		addRestController(new ControllerMqtt(refreshIntervalMs));
+		addRestController(new ControllerStream(refreshIntervalMs));
 		addRestController(new ControllerTrafficHistory(trendService, uniqueIpService));
 		addRestController(new ControllerPerformanceHistory(performanceHistory));
 		addRestController(new ControllerInfrastructureHistory(infrastructureHistory));

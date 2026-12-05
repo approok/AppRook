@@ -51,6 +51,16 @@ The Management API exposes cluster membership through `/mgt/nodes/list`, topolog
 
 **Consumers** lists the `demo.events.process` topic on the EventBus node. Recurring gateway dispatches generate deliveries. Order submissions also generate deliveries on the queue worker's add-entry topic. The end-to-end setup test verifies queue list and detail counters, plus consumer list and detail traffic.
 
+## Stream socket acknowledgements
+
+Open **Runtime → Stream** to inspect socket senders in the Management JVM. Set `APPROOK_DEMO_STREAM_TRAFFIC=true` before running `ManagementDemoLauncher` to exercise two real loopback transfers. The receiver verifies one 12,305-byte file and interrupts the other after reading 8,192 bytes. Its last acknowledged position is 4,096 bytes. The demo repeats both transfers with paced acknowledgements so in-flight parts are visible.
+
+Each admitted link increments **Started**. It stays under **Awaiting ACK** until the sender accepts an acknowledgement or records a failure. **Acknowledged** includes final chain acknowledgements. **Failed** counts links that failed before the sender accepted an acknowledgement. All counters restart with the process.
+
+**Transfer details** shows the source range, local write timestamp and peer outcome for recent parts. **Message flow** replays the observed phases of one part. **Activity timeline** combines file counts, declared size, acknowledged source bytes, part rates, and serialized socket write rate. The serialized write counter measures frame bytes passed to the socket on successful local writes. **Pause updates** stops polling. Timeline replay holds its observation until **Follow latest** is selected.
+
+Administrators can read the same data using `GET /mgt/stream/transfers` when the API root is `/mgt`. Counters reset with the JVM. The endpoint retains 48 transfers, 24 parts per transfer, and up to ten minutes of 500 ms metric buckets. Transfer IDs are local to the JVM. Payloads, filenames, and target addresses are excluded. Separate sender JVMs keep independent counters.
+
 ## Traffic history
 
 Open **Traffic**, then **History**. The reference cluster records real requests through Gateway, EventBus deliveries, and cluster TCP traffic. The first 1-minute bucket becomes available after it closes and Management collects it. Recent charts refresh automatically. **Pause updates** freezes the view and **Resume updates** returns to the rolling window. Enter UTC dates and select **Apply filters** for a fixed range, or select **Show recent** to follow new traffic again.
