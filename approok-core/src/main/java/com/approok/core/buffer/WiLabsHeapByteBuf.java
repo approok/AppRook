@@ -5,8 +5,7 @@ import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.UnpooledHeapByteBuf;
 
 /**
- * WiLabs un-releasable, un-pooled, un-instrumented heap {@link ByteBuf}
- * implementation
+ * Unpooled heap {@link ByteBuf} with reference counting disabled.
  * 
  * @author muharrem ugurelli
  *

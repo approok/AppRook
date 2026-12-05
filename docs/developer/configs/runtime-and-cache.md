@@ -4,7 +4,7 @@ A worker pool belongs to the node. A queue's overflow policy belongs to the queu
 
 ## Size the runtime
 
-Use this fragment inside a startup file. One context thread runs callbacks. Two worker threads are available for work submitted to the worker pool. The invoice lesson separately reads its own `application.concurrency` to choose how many jobs its worker can process concurrently. [Runtime settings](../../../approok-core/src/main/java/com/approok/core/app/WiLabsConfig.java) · [Invoice worker profile](../../../approok-examples/src/main/resources/examples/queue/invoice-worker.json)
+Use this fragment inside a startup file. One context thread runs callbacks. Two worker threads are available for work submitted to the worker pool. The invoice lesson separately reads its own `application.concurrency` to choose how many jobs its worker can process concurrently. [Runtime settings](../../../approok-core/src/main/java/com/approok/core/app/AppRookConfig.java) · [Invoice worker profile](../../../approok-examples/src/main/resources/examples/queue/invoice-worker.json)
 
 ```json
 {
