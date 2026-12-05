@@ -6,6 +6,7 @@ import com.approok.core.message.AbstractInteractMessage;
 import com.approok.core.socket.SocketAddress;
 import com.approok.core.socket.tcp.AbstractNetworkClient;
 import com.approok.core.socket.tcp.NetworkClientConfig;
+import com.approok.stream.provider.SocketOutputTarget;
 
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
@@ -39,7 +40,9 @@ public final class StreamClient extends AbstractNetworkClient<ChainLinkSocket, A
 				ChannelPipeline p = ch.pipeline();
 
 				ch.onConnectionClosed(hndlrClose -> {
-					if (getConfig().getReconnectAttempts() > 0) {
+					if (ch.mSocketOutputTarget instanceof SocketOutputTarget target && target.isChainManaged()) {
+						close();
+					} else if (getConfig().getReconnectAttempts() > 0) {
 						startReconnectCycle(getConfig().getReconnectAttempts());
 					} else {
 						close();

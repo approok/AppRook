@@ -2,6 +2,7 @@ package com.approok.stream.chain;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.approok.core.Context;
+import com.approok.core.async.Future;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.json.Json;
@@ -24,6 +25,22 @@ public class ChainLink extends AbstractInteractMessage {
 
 	/** Metadata describing the transfer chain. */
 	private JsonObject chainInfo;
+	private transient volatile Future<Void> targetCleanup;
+
+	/** Returns the shared local target cleanup while the provider's close hook runs. */
+	@JsonIgnore
+	public final Future<Void> targetCleanup() {
+		return targetCleanup;
+	}
+
+	/**
+	 * Shares the local cleanup with provider delegates. This state never travels over the wire.
+	 * @param cleanup shared local target cleanup, or null after cleanup has settled
+	 */
+	@JsonIgnore
+	public final void shareTargetCleanup(Future<Void> cleanup) {
+		targetCleanup = cleanup;
+	}
 
 	/** Creates a link with an empty payload. */
 	public ChainLink() {
@@ -171,7 +188,8 @@ public class ChainLink extends AbstractInteractMessage {
 	/** {@return the completion rate} */
 	@JsonIgnore
 	public double getCompletionRate() {
-		return (double) chainPosition() / (double) getChainSize() * 100;
+		return getChainSize() == 0 ? (Boolean.TRUE.equals(isChainComplated()) ? 100 : 0)
+				: (double) chainPosition() / (double) getChainSize() * 100;
 	}
 
 	/** {@return the chain link number} */
@@ -183,7 +201,7 @@ public class ChainLink extends AbstractInteractMessage {
 	/** {@return whether first chain link is set} */
 	@JsonIgnore
 	public boolean isFirstChainLink() {
-		return chainLinkNumber() == 1;
+		return getChainSize() == 0 ? Boolean.TRUE.equals(isChainComplated()) : chainLinkNumber() == 1;
 	}
 
 	/** {@return whether last chain link is set} */

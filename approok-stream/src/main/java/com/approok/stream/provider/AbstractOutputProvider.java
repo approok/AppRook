@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.IvParameterSpec;
@@ -143,15 +144,79 @@ public abstract class AbstractOutputProvider implements OutputProvider {
 
 	}
 
+	/**
+	 * Runs the provider's close hook for the destination selected at transfer start.
+	 * The built-in close implementations expose their own outcomes, so their cleanup can run
+	 * alongside the provider hook. For a custom close implementation, the provider owns cleanup under
+	 * {@link OutputProvider#close(ChainLink)}. Delegating to {@link #close(ChainLink)}
+	 * lets the provider use the selected target's cleanup even after removing it from its list.
+	 *
+	 * @param provider output provider whose hook should be called
+	 * @param target the originally selected destination, or null if initialization found none
+	 * @param link the terminal link or metadata for a failure before the first link
+	 * @return the combined cleanup outcome
+	 */
+	public static Future<Void> closeTransfer(OutputProvider provider, OutputTarget<?> target, ChainLink link) {
+		Future<Void> providerClose = deferredClose(() -> provider.close(link));
+		if (target == null) return providerClose;
+		Future<Void> targetClose = deferredClose(() -> startTargetClose(target));
+		return Future.future(result -> {
+			link.shareTargetCleanup(targetClose);
+			Futures cleanup = hasObservableClose(target)
+					? Futures.join(providerClose, targetClose) : Futures.join(providerClose);
+			cleanup.onComplete(ignored -> {
+				link.shareTargetCleanup(null);
+				Throwable providerError = providerClose.cause();
+				Throwable targetError = targetClose.cause();
+				if (providerError != null) {
+					if (targetError != null && targetError != providerError) providerError.addSuppressed(targetError);
+					result.tryFail(providerError);
+				} else if (targetError != null) {
+					result.tryFail(targetError);
+				} else {
+					result.tryComplete();
+				}
+			});
+		});
+	}
+
+	private static boolean hasObservableClose(OutputTarget<?> target) {
+		if (!(target instanceof FileOutputTarget || target instanceof SocketOutputTarget)) return false;
+		// An override can defer calling super.close(), leaving its close future invisible to us.
+		try {
+			Class<?> implementation = target.getClass().getMethod("close").getDeclaringClass();
+			return implementation == FileOutputTarget.class || implementation == SocketOutputTarget.class;
+		} catch (NoSuchMethodException | SecurityException ignored) {
+			return false;
+		}
+	}
+
+	private static Future<Void> deferredClose(Supplier<Future<Void>> close) {
+		return Future.future(result -> Futures.join(close.get()).onComplete(done -> {
+			if (done.succeeded()) result.tryComplete();
+			else result.tryFail(done.cause());
+		}));
+	}
+
+	private static Future<Void> startTargetClose(OutputTarget<?> target) {
+		Future<Void> closing = target instanceof AbstractOutputTarget<?> managed ? managed.closingFuture() : null;
+		return closing == null ? target.close() : closing;
+	}
+
 	@Override
 	public Future<Void> close(ChainLink chainLink) {
+		Future<Void> managedClose = chainLink == null ? null : chainLink.targetCleanup();
+		if (managedClose != null) {
+			Futures.join(managedClose);
+			return managedClose;
+		}
 		Promise<Void> promise = Promise.promise();
         try {
 		@SuppressWarnings("rawtypes")
 		ArrayList<Future> closeFutures = new ArrayList<>();
 		for (OutputTarget<?> outputTarget : outputs) {
 			if (chainLink!= null && outputTarget.getStatus() == OutputTargetStatus.READY && chainLink.getChainId().equals(outputTarget.getChainId())) {
-				closeFutures.add(outputTarget.close());
+				closeFutures.add(startTargetClose(outputTarget));
 			}
 		}
 		Futures.join(closeFutures.toArray(new Future[0])).onSuccess(h -> {

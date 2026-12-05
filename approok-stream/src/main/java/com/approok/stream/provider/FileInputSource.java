@@ -4,7 +4,6 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
-import java.nio.channels.ClosedChannelException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 
@@ -90,6 +89,7 @@ public class FileInputSource extends AbstractInputSource<FileChannel> {
 	 */
 	@Override
 	public boolean readNextBuffer() {
+		readFailure = null;
 		try {
 			if (readOffset > 0 && channel.position() == 0) {
 				channel.position(readOffset);
@@ -123,10 +123,8 @@ public class FileInputSource extends AbstractInputSource<FileChannel> {
 				return false;
 			}
 
-		} catch (ClosedChannelException e) {
-			return false;
 		} catch (Exception e) {
-			e.printStackTrace();
+			readFailure = e;
 			return false;
 		}
 	}

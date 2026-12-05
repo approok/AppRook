@@ -138,6 +138,21 @@ class SocketOutputCompletionTest {
         assertTrue(cancelled.contains(1L));
     }
 
+    @Test void ackMatchesSubmittedMetadataAfterTheCallerMutatesItsLink() {
+        var link = OutputCompletionTest.link();
+        link.getChainInfo().put("position", 7L);
+        var ack = new com.approok.core.message.TCPMessage().setPayload(link.getChainInfo().toBuffer());
+        Future<Void> result = target.write(link);
+        Futures.join(result);
+        write.setSuccess();
+        link.getChainInfo().put("id", "observer-changed");
+        link.getChainInfo().put("position", 25L);
+
+        assertTrue(target.acknowledgeTransfer(ack));
+        assertTrue(result.succeeded());
+        assertTrue(cancelled.contains(1L));
+    }
+
     @Test void duplicateAckDoesNotReachChainOrCancelNextLinksTimer() {
         AtomicInteger chainReplies = new AtomicInteger();
         socket.setChain((com.approok.stream.chain.Chain) java.lang.reflect.Proxy.newProxyInstance(

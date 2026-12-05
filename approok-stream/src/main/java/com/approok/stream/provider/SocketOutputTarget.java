@@ -1,18 +1,29 @@
 package com.approok.stream.provider;
 
+import java.io.EOFException;
+import java.io.IOException;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
+
 import com.approok.core.Context;
 import com.approok.core.async.Future;
+import com.approok.core.async.Promise;
+import com.approok.core.json.JsonObject;
+import com.approok.core.message.AbstractInteractMessage;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.socket.SocketAddress;
 import com.approok.core.socket.spi.CommTimeoutException;
 import com.approok.core.socket.tcp.NetworkClientConfig;
 import com.approok.core.utils.WiUUID;
+import com.approok.stream.chain.AbstractChain;
 import com.approok.stream.chain.ChainLink;
 import com.approok.stream.socket.ChainLinkSocket;
 import com.approok.stream.socket.StreamClient;
 import com.approok.stream.type.OutputTargetStatus;
 import com.approok.stream.type.OutputType;
+import com.approok.stream.type.StreamTCPMessageCode;
 
+import io.netty.channel.ChannelFuture;
 import io.netty.channel.socket.SocketChannel;
 
 /**
@@ -96,10 +107,16 @@ public class SocketOutputTarget extends AbstractOutputTarget<SocketChannel> {
 
 	@Override
 	public Future<SocketChannel> init() throws Exception {
-		return Future.future(promise -> {
+		return initializeOnce(promise -> {
 			streamClient.connect().onSuccess(hndlrConn -> {
 				setChannel(hndlrConn);
 				channel.mSocketOutputTarget = this;
+				channel.closeFuture().addListener(ignored -> {
+					EOFException cause = new EOFException("Stream socket closed before the transfer completed");
+					Transfer pending = activeTransfer.get();
+					if (pending != null) pending.fail(cause);
+					else notifyTransferEnd(cause);
+				});
 				SocketOutputTarget.this.setStatus(OutputTargetStatus.READY);
 				promise.tryComplete(hndlrConn);
 			}).onFailure(hndlrFail -> {
@@ -110,17 +127,21 @@ public class SocketOutputTarget extends AbstractOutputTarget<SocketChannel> {
 
 	}
 
-    private final java.util.concurrent.atomic.AtomicReference<Transfer> activeTransfer =
-            new java.util.concurrent.atomic.AtomicReference<>();
+    private final AtomicReference<Transfer> activeTransfer = new AtomicReference<>();
 
     /** Tracks the one in-flight link, its write result and its acknowledgement deadline. */
     private final class Transfer {
         final ChainLink link;
-        final com.approok.core.async.Promise<Void> write;
+        final String chainId;
+        final Long position;
+        final Promise<Void> write;
         volatile long timer = -1;
 
-        Transfer(ChainLink link, com.approok.core.async.Promise<Void> write) {
+        Transfer(ChainLink link, Promise<Void> write) {
             this.link = link;
+            JsonObject info = link.getChainInfo();
+            this.chainId = info == null ? null : info.getString("id");
+            this.position = info == null ? null : info.getLong("position");
             this.write = write;
         }
 
@@ -135,6 +156,7 @@ public class SocketOutputTarget extends AbstractOutputTarget<SocketChannel> {
                 activeTransfer.set(null);
             }
             cancelTimer();
+            notifyTransferEnd(error);
             write.tryFail(error);
             if (onTransferException() != null) {
                 try { onTransferException().handle(error); }
@@ -152,23 +174,37 @@ public class SocketOutputTarget extends AbstractOutputTarget<SocketChannel> {
      * @param reply reply for this operation
      * @return whether the operation succeeded
      */
-    public boolean acknowledgeTransfer(com.approok.core.message.AbstractInteractMessage reply) {
+    public boolean acknowledgeTransfer(AbstractInteractMessage reply) {
         Transfer transfer = activeTransfer.get();
         if (transfer == null) return false;
         Buffer payload = reply.getPayload();
         if (payload == null) return false;
+        Long position;
         try {
-            com.approok.core.json.JsonObject info = payload.toJsonObject();
-            if (!java.util.Objects.equals(info.getString("id"), transfer.link.getChainInfo().getString("id"))
-                    || !java.util.Objects.equals(info.getLong("position"), transfer.link.getChainInfo().getLong("position")))
+            JsonObject info = payload.toJsonObject();
+            position = info.getLong("position");
+            if (!Objects.equals(info.getString("id"), transfer.chainId) || !Objects.equals(position, transfer.position))
                 return false;
         } finally { payload.release(); }
         synchronized (activeTransfer) {
-            if (!activeTransfer.compareAndSet(transfer, null)) return false;
+            if (activeTransfer.get() != transfer) return false;
+            if (isChainManaged() && (position == null || !acceptManagedReply(reply, transfer.link, position)))
+                return false;
+            activeTransfer.set(null);
         }
         transfer.cancelTimer();
         transfer.write.tryComplete(); // Receiving the ACK also proves the link was flushed.
         return true;
+    }
+
+    private boolean acceptManagedReply(AbstractInteractMessage reply, ChainLink link, long position) {
+        boolean finalAck = reply.getCode() == StreamTCPMessageCode.STREAM_CHAIN_TRANSFER_COMPLATE;
+        return !(channel.getChain() instanceof AbstractChain chain) || chain.acceptAcknowledgement(link, finalAck, position);
+    }
+
+    /** Indicates that closure is coordinated by the sending chain. */
+    public final boolean isChainManaged() {
+        return isTrackedByChain();
     }
 
     @Override
@@ -177,7 +213,8 @@ public class SocketOutputTarget extends AbstractOutputTarget<SocketChannel> {
             Transfer transfer = new Transfer(chainLink, promise);
             String rejection = null;
             synchronized (activeTransfer) {
-                if (getStatus() == OutputTargetStatus.FAILED) rejection = "Transfer target has failed";
+                if (isClosing()) rejection = "Transfer target is closed";
+                else if (getStatus() == OutputTargetStatus.FAILED) rejection = "Transfer target has failed";
                 else if (!activeTransfer.compareAndSet(null, transfer)) rejection = "Previous link is still awaiting its ACK";
             }
             if (rejection != null) { promise.tryFail(new IllegalStateException(rejection)); return; }
@@ -206,20 +243,27 @@ public class SocketOutputTarget extends AbstractOutputTarget<SocketChannel> {
 
 	@Override
 	public Future<Void> close() {
-        return Future.future(promise -> {
+        return closeOnce(promise -> {
             Transfer pending = activeTransfer.get();
-            if (pending != null) pending.fail(new java.io.IOException("Transfer target closed before ACK"));
-            SocketOutputTarget.this.streamClient.close();
-			channel.close().addListener(h -> {
-				if (h.isSuccess()) {
-					promise.tryComplete();
-				} else {
-					promise.tryFail(h.cause());
-				}
-			});
-		});
+            if (pending != null) pending.fail(new IOException("Transfer target closed before ACK"));
+            ChainLinkSocket socket = channel;
+            if (socket == null || socket.closeFuture().isDone()) {
+                streamClient.close();
+                promise.tryComplete();
+                return;
+            }
+            ChannelFuture closed = socket.close();
+            if (closed.isDone()) finishClose(closed, promise);
+            else closed.addListener(ignored -> finishClose(closed, promise));
+        });
 
 	}
+
+    private void finishClose(ChannelFuture closed, Promise<Void> result) {
+        streamClient.close();
+        if (closed.isSuccess()) result.tryComplete();
+        else result.tryFail(closed.cause());
+    }
 
 	@Override
 	public OutputType getType() {

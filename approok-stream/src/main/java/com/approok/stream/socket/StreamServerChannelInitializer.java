@@ -5,11 +5,7 @@ import com.approok.core.socket.AbstractNetworkSocket;
 import com.approok.core.socket.AbstractServer;
 import com.approok.core.socket.AbstractServerChannelInitializer;
 import com.approok.core.socket.tcp.AbstractTCPServerConfig;
-import com.approok.stream.chain.BufferChain;
-import com.approok.stream.chain.Chain;
 import com.approok.stream.chain.ChainLink;
-import com.approok.stream.chain.FileChain;
-import com.approok.stream.chain.NewChainTransferRequest;
 
 import io.netty.handler.codec.bytes.ByteArrayDecoder;
 import io.netty.handler.codec.bytes.ByteArrayEncoder;
@@ -42,67 +38,14 @@ public class StreamServerChannelInitializer
 			}
 		});
 
-		((ChainLinkSocket) ch).onChainTransferException(f -> {
-			if (((ChainLinkSocket) ch).onChainTransferException() != null) {
-				getServer().onChainTransferException().handle(f);
-			}
-
+		ChainLinkSocket socket = (ChainLinkSocket) ch;
+		StreamReceiver receiver = new StreamReceiver(getServer(), socket);
+		socket.onChainTransferException(link -> {
+			if (getServer().onChainTransferException() != null) getServer().onChainTransferException().handle(link);
 		});
-
-		ch.handler(hndlrChainLink -> {
-			ChainLink chainLink = (ChainLink) hndlrChainLink;
-			if (!getServer().getChains().containsKey(chainLink.getChainId())) {
-				Chain chain = null;
-				switch (chainLink.getChainType()) {
-				case BUFFER:
-					chain = BufferChain.fromJson(chainLink.getChainInfo());
-					break;
-				case FILE:
-					chain = FileChain.fromJson(chainLink.getChainInfo());
-					break;
-				case SOCKET:
-					// chain = FileChain.fromJson(hndlrReceive.getChainInfo());
-					break;
-				default:
-					break;
-				}
-				chain.setContext(getServer().getContext());
-				getServer().getChains().put(chainLink.getChainId(), chain);
-
-				if (getServer().onNewChainTransferRequest() != null) {
-					getServer().onNewChainTransferRequest()
-							.handle(NewChainTransferRequest.create(chain, chainLink, hndlrNewReq -> {
-								if (hndlrNewReq.succeeded()) {
-									if (getServer().chainLinkReceivedListeners() != null) {
-										try {
-											getServer().invokeChainLinkReceived((ChainLink) hndlrChainLink, getServer()
-													.getChains().get(chainLink.getChainId()).getOutputProvider());
-										} catch (Exception e) {
-											e.printStackTrace();
-											chainLink.sendTransferException(e);
-										}
-
-									}
-								} else {
-									hndlrNewReq.cause().printStackTrace();
-									chainLink.sendTransferException(hndlrNewReq.cause());
-								}
-							}));
-				}
-			} else {
-				getServer().invokeChainLinkReceived(chainLink,
-						getServer().getChains().get(chainLink.getChainId()).getOutputProvider());
-				if (chainLink.isChainComplated()) {
-					if (getServer().getChains().get(chainLink.getChainId()).onChainTransferComplated() != null) {
-						getServer().getChains().get(chainLink.getChainId()).onChainTransferComplated()
-								.handle(chainLink);
-					}
-					getServer().getChains().remove(chainLink.getChainId());
-
-				}
-			}
-
-		});
+		socket.handler(message -> receiver.receive((ChainLink) message));
+		socket.observeFinalReply(receiver::finalReply);
+		socket.closeFuture().addListener(ignored -> receiver.close());
 
 		if (getServerConfig().isSsl()) {
 
