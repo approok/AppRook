@@ -141,8 +141,14 @@ public class CommunicationSpi {
 
 		try {
 
+			getConfig().validatePeerAuthentication();
 			mTcpServer = new TCPServer(context, getConfig().getServerConfig(), new NioEventLoopGroup(),
 					TCPServer.Kind.CLUSTER_COMMUNICATION);
+			if (getConfig().isRequirePeerAuthentication()) {
+				mTcpServer.requireClusterPeerAuthentication(getConfig().getAllowedSerializedTypes());
+			} else {
+				getContext().logger().warn("Cluster TCP allows legacy peers. Enable requirePeerAuthentication for mutual TLS.");
+			}
 
 			mTcpServer.onClientConnected(handlerClientConnected -> {
 				if (stopping) {
@@ -233,9 +239,9 @@ public class CommunicationSpi {
 				notifyClientClosed(handlerClientClosed);
 			});
 
-			startRequestQueueWrapperProcesser();
 			mTcpServer.listen(handlerStart -> {
 				if (handlerStart.succeeded()) {
+					startRequestQueueWrapperProcesser();
 					getContext().setComAddress(getLocalAddress());
 					handler.handle(Future.succeededFuture());
 				} else {

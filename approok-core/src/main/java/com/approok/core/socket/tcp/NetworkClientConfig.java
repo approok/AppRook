@@ -66,6 +66,7 @@ public class NetworkClientConfig extends SSLNetworkConfig {
 
 	/** Proxy configuration. */
 	private ProxyConfig proxyConfig;
+	private final transient ClusterMessageDecoder clusterMessages;
 
 	/**
 	 * Creates a network client configuration from the supplied instance.
@@ -73,7 +74,12 @@ public class NetworkClientConfig extends SSLNetworkConfig {
 	 * @param other source instance
 	 */
 	public NetworkClientConfig(SSLNetworkConfig other) {
+		this(other, other instanceof NetworkClientConfig client ? client.clusterMessages : null);
+	}
+
+	private NetworkClientConfig(SSLNetworkConfig other, ClusterMessageDecoder clusterMessages) {
 		super(other);
+		this.clusterMessages = clusterMessages;
 		if (other instanceof NetworkClientConfig client) {
 			connectTimeout = client.connectTimeout;
 			responseTimeout = client.responseTimeout;
@@ -90,6 +96,24 @@ public class NetworkClientConfig extends SSLNetworkConfig {
 
 	/** Creates a network client configuration with its default settings. */
 	public NetworkClientConfig() {
+		clusterMessages = null;
+	}
+
+	/**
+	 * Copies the settings for a cluster communication client. The copy retains its
+	 * inbound message policy for the lifetime of any client constructed from it.
+	 *
+	 * @param requirePeerAuthentication whether to require mutual TLS and restrict serialized fields
+	 * @param allowedSerializedTypes additional trusted class names for authenticated messages
+	 * @return independently configured cluster client settings
+	 */
+	public NetworkClientConfig withClusterMessagePolicy(boolean requirePeerAuthentication, Set<String> allowedSerializedTypes) {
+		return new NetworkClientConfig(this, requirePeerAuthentication
+				? new ClusterMessageDecoder(Set.copyOf(allowedSerializedTypes)) : ClusterMessageDecoder.LEGACY);
+	}
+
+	ClusterMessageDecoder clusterMessages() {
+		return clusterMessages;
 	}
 
 	@Override
