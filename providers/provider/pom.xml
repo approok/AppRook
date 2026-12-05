@@ -24,7 +24,6 @@
 			</plugin>
 			<plugin>
 				<artifactId>maven-compiler-plugin</artifactId>
-				<version>3.14.0</version>
 				<configuration>
 					<release>21</release>
 				</configuration>
@@ -45,13 +44,6 @@
 				<groupId>org.apache.logging.log4j</groupId>
 				<artifactId>log4j-bom</artifactId>
 				<version>2.26.1</version>
-				<type>pom</type>
-				<scope>import</scope>
-			</dependency>
-			<dependency>
-				<groupId>io.netty</groupId>
-				<artifactId>netty-bom</artifactId>
-				<version>4.2.19.Final</version>
 				<type>pom</type>
 				<scope>import</scope>
 			</dependency>
@@ -174,7 +166,6 @@
 		<dependency>
 			<groupId>org.junit.jupiter</groupId>
 			<artifactId>junit-jupiter</artifactId>
-			<version>5.12.2</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
