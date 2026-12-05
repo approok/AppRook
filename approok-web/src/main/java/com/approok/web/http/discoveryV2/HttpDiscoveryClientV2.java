@@ -255,43 +255,32 @@ public class HttpDiscoveryClientV2 {
 			HttpClientRequest req = httpClient.post(getDiscoveryURL().getPort(), getDiscoveryURL().getHost(),
 					buildPath(HttpDiscoveryControllersV2.ROUTE_DISCOVERY_JOIN_STATUS));
 			req.headers().add(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
-
-			req.go(new JsonObject().put("token", token)).onComplete(ar -> {
-				try {
-					if (ar.succeeded()) {
-						ar.result().bodyHandler(new DefaultHttpResponseBodyHandler() {
-							@Override
-							public void handle(Buffer event) {
-								try {
-									httpClient.close();
-									JsonObject body = event != null ? event.toJsonObject() : new JsonObject();
-									handler.handle(Future.succeededFuture(body));
-								} catch (Exception e) {
-									try {
-										httpClient.close();
-									} catch (Exception ignore) {
-									}
-									handler.handle(Future.failedFuture(e));
-								}
-							}
-						});
-					} else {
-						try {
-							httpClient.close();
-						} catch (Exception ignore) {
-						}
-						handler.handle(Future.failedFuture(ar.cause()));
-					}
-				} catch (Exception e) {
-					try {
-						httpClient.close();
-					} catch (Exception ignore) {
-					}
-					handler.handle(Future.failedFuture(e));
+			req.go(new JsonObject().put("token", token)).onComplete(response -> {
+				if (response.failed()) {
+					httpClient.close();
+					handler.handle(Future.failedFuture(response.cause()));
+					return;
 				}
+				int status = response.result().status().code();
+				response.result().bodyHandler(new DefaultHttpResponseBodyHandler() {
+					@Override public void handle(Buffer event) {
+						AsyncResult<JsonObject> result;
+						try {
+							JsonObject body = event == null ? new JsonObject() : event.toJsonObject();
+							result = status == HttpResponseStatus.OK.code() || status == HttpResponseStatus.ACCEPTED.code()
+									? Future.succeededFuture(body)
+									: Future.failedFuture(body.getString("cause", "Discovery join status returned HTTP " + status));
+						} catch (RuntimeException failure) {
+							result = Future.failedFuture(failure);
+						} finally {
+							httpClient.close();
+						}
+						handler.handle(result);
+					}
+				});
 			});
-		} catch (Exception e) {
-			handler.handle(Future.failedFuture(e));
+		} catch (Exception failure) {
+			handler.handle(Future.failedFuture(failure));
 		}
 	}
 
@@ -305,41 +294,42 @@ public class HttpDiscoveryClientV2 {
 	 */
 	public void waitForJoinResult(String token, long intervalMs, long timeoutMs,
 			Handler<AsyncResult<JsonArray>> handler) {
-		long start = System.currentTimeMillis();
-		waitForJoinResult0(token, intervalMs, timeoutMs, start, handler);
+		long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+		waitForJoinResult0(token, intervalMs, deadline, handler);
 	}
 
-	private void waitForJoinResult0(String token, long intervalMs, long timeoutMs, long start,
-			Handler<AsyncResult<JsonArray>> handler) {
-		requestJoinStatus(token, st -> {
-			if (st.failed()) {
-				handler.handle(Future.failedFuture(st.cause()));
+	private void waitForJoinResult0(String token, long intervalMs, long deadline, Handler<AsyncResult<JsonArray>> handler) {
+		if (System.nanoTime() - deadline >= 0) {
+			handler.handle(Future.failedFuture("Join status timeout"));
+			return;
+		}
+		requestJoinStatus(token, status -> {
+			if (status.failed()) {
+				handler.handle(Future.failedFuture(status.cause()));
 				return;
 			}
-
-			JsonObject body = st.result();
-			Object r = body.getValue("result");
-			if (r != null) {
-				try {
-					JsonArray arr = body.getJsonArray("result");
-					handler.handle(Future.succeededFuture(arr != null ? arr : new JsonArray()));
-					return;
-				} catch (Exception e) {
-					handler.handle(Future.failedFuture(e));
-					return;
-				}
-			}
-
-			if (System.currentTimeMillis() - start > timeoutMs) {
-				handler.handle(Future.failedFuture(new RuntimeException("Join status timeout")));
+			long remaining = deadline - System.nanoTime();
+			if (remaining <= 0) {
+				handler.handle(Future.failedFuture("Join status timeout"));
 				return;
 			}
-
+			JsonArray members;
+			try {
+				members = status.result().getJsonArray("result");
+			} catch (RuntimeException failure) {
+				handler.handle(Future.failedFuture(failure));
+				return;
+			}
+			if (members != null) {
+				handler.handle(Future.succeededFuture(members));
+				return;
+			}
+			long delay = Math.min(intervalMs, Math.max(1, java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(remaining)));
 			try {
 				var group = clientGroup;
-				if (group == null) getContext().timer(v -> waitForJoinResult0(token, intervalMs, timeoutMs, start, handler), intervalMs);
-				else group.schedule(() -> waitForJoinResult0(token, intervalMs, timeoutMs, start, handler),
-						intervalMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+				if (group == null) getContext().timer(ignored -> waitForJoinResult0(token, intervalMs, deadline, handler), delay);
+				else group.schedule(() -> waitForJoinResult0(token, intervalMs, deadline, handler),
+						delay, java.util.concurrent.TimeUnit.MILLISECONDS);
 			} catch (java.util.concurrent.RejectedExecutionException stopped) {
 				handler.handle(Future.failedFuture(stopped));
 			}

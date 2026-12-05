@@ -16,6 +16,7 @@ import com.approok.core.async.Promise;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.Cluster;
 import com.approok.core.cluster.ClusterNode;
+import com.approok.core.cluster.discovery.Discovery.JoinSocketTracker;
 import com.approok.core.message.AbstractInteractMessage;
 import com.approok.core.message.TCPMessage;
 import com.approok.core.socket.AbstractNetworkSocket;
@@ -163,27 +164,45 @@ public class CommunicationSpi {
 						try {
 							
 							String senderId = discMessage.getNodeId();
-                            if (discMessage.getCode() == TcpMessageCode.TCP_CLUSTER_NODE_COM_SOCKET_CREATED) {
-								getCommClients().put(discMessage.getNodeId(), discMessage.getSocket());
-							
-								Optional<ClusterNode> opClusterNode = Optional.ofNullable(cluster.getNodes().get(discMessage.getNodeId()));
-
-								if (opClusterNode.isPresent()) {
-									opClusterNode.get().setComSocket((TCPMessageSocket) discMessage.getSocket());
+							var tracker = cluster.getDiscoverySpi() instanceof JoinSocketTracker candidate
+									&& candidate.isActiveServer() ? candidate : null;
+							if (discMessage.getCode() == TcpMessageCode.TCP_CLUSTER_NODE_COM_SOCKET_CREATED) {
+								if (tracker != null) {
+									if (!tracker.trackPendingJoinSocket(senderId, handlerClientConnected)) {
+										handlerClientConnected.close();
+										return;
+									}
+									// HTTP Discovery associates this channel only after accepting its mesh token.
+									handlerClientConnected.observeClusterPeer(senderId);
+								} else {
+									getCommClients().put(senderId, handlerClientConnected);
+									var peer = cluster.getNodes().get(senderId);
+									if (peer != null) peer.setComSocket(handlerClientConnected);
 								}
-
+							} else if (tracker != null) {
+								handlerClientConnected.close();
+								return;
 							}
 
 							discMessage.setNodeId(getContext().id())
 									.setCode(TcpMessageCode.TCP_CLUSTER_NODE_COM_SOCKET_CREATED_OK)
 									.setPayload(Buffer.buffer(""));
 
-							handlerClientConnected.handler(mComMessageHandler::handle);
+							if (tracker != null) {
+								handlerClientConnected.handler(message -> {
+									if (message.getCode() == TcpMessageCode.TCP_DISCOVERY_MESH_STATUS) {
+										mComMessageHandler.handle(message);
+									}
+								});
+							} else {
+								handlerClientConnected.handler(mComMessageHandler::handle);
+							}
 							discMessage.getSocket().writeAndFlush(discMessage.serialize().toComBuff()).addListener(written -> {
 								if (!written.isSuccess()) {
 									handlerClientConnected.close();
 									return;
 								}
+								if (tracker != null) return;
 								Optional.ofNullable(cluster.getNodes().get(senderId))
 										.filter(node -> node.getComSocket() == handlerClientConnected && handlerClientConnected.isActive())
 										.ifPresent(node -> cluster.getTopologyChangeHandler().topologyChanged(

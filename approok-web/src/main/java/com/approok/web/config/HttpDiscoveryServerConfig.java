@@ -35,6 +35,26 @@ public class HttpDiscoveryServerConfig extends HttpServerConfig {
 	/** Number of lost heartbeats to left node. */
 	private int numberOfLostHeartbeatsToLeftNode = DEFAULT_NUMBER_OF_LOST_HEARTBEAT_TO_LEFT_NODE;
 
+	/** Default time allowed for an active join to complete its communication mesh. */
+	public static final long DEFAULT_JOIN_TIMEOUT_MILLIS = 60_000;
+	private long joinTimeoutMillis = DEFAULT_JOIN_TIMEOUT_MILLIS;
+
+	/** {@return the time allowed for an active join, in milliseconds} */
+	public long getJoinTimeoutMillis() {
+		return joinTimeoutMillis;
+	}
+
+	/**
+	 * Sets the time allowed after a join begins connecting to the mesh.
+	 * @param joinTimeoutMillis positive timeout in milliseconds
+	 * @return this configuration
+	 */
+	public HttpDiscoveryServerConfig setJoinTimeoutMillis(long joinTimeoutMillis) {
+		if (joinTimeoutMillis <= 0) throw new IllegalArgumentException("joinTimeoutMillis must be positive");
+		this.joinTimeoutMillis = joinTimeoutMillis;
+		return this;
+	}
+
 	/**
 	 * Gets the HTTP discovery server host
 	 *
