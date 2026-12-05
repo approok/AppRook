@@ -124,7 +124,7 @@ public abstract class WiApplication extends Context {
 			handler.handle(result);
 		};
 		try {
-			if (eventBus != null) eventBus.closeResourceHistory();
+			if (eventBus != null) eventBus.close();
 			AppRookConfig runtime = getAppRookConfig();
 			WiTelemetryConfig telemetry = runtime.resolveTelemetryProducer();
 			boolean configuredProducer = runtime.getWiTelemetryConfig() != null
@@ -148,18 +148,18 @@ public abstract class WiApplication extends Context {
 	}
 
 	/**
-	 * Releases the current deployment's telemetry sources before reporting a failed startup step.
-	 * Capture the handler before starting asynchronous work so a late failure cannot close a newer bus.
+	 * Releases the current deployment's event bus resources before reporting a failed startup step.
+	 * Capture the bus before starting asynchronous work so a late failure cannot close a newer bus.
 	 *
 	 * @param <T> deployment result type
 	 * @param handler the original deployment completion callback
-	 * @return a callback that closes this deployment's resource history on failure before forwarding the result
+	 * @return a callback that closes this deployment's bus on failure before forwarding the result
 	 */
 	protected final <T> Handler<AsyncResult<T>> closeHistoryOnFailedDeploy(Handler<AsyncResult<T>> handler) {
 		var owner = eventBus;
 		return result -> {
 			if (result.failed() && owner != null) {
-				try { owner.closeResourceHistory(); }
+				try { owner.close(); }
 				catch (RuntimeException failure) { result.cause().addSuppressed(failure); }
 			}
 			handler.handle(result);
@@ -462,7 +462,7 @@ public abstract class WiApplication extends Context {
 		var currentCluster = cluster();
 		Future<Void> cacheClosed = null;
 		try {
-			if (eventBus() != null) eventBus().closeResourceHistory();
+			if (eventBus() != null) eventBus().close();
 			if (clusterTelemetryTimerId >= 0) cancel(clusterTelemetryTimerId);
 			var pool = WiTelemetry.get(this);
 			if (pool != null) pool.stop();
