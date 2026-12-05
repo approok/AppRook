@@ -167,7 +167,7 @@ public class EventBusConfig implements Serializable {
 	}
 
 	/**
-	 * Gets the response timeout
+	 * Gets the response timeout in milliseconds, including the wait for the first local reply.
 	 *
 	 * @return the timeout
 	 */
@@ -176,7 +176,7 @@ public class EventBusConfig implements Serializable {
 	}
 
 	/**
-	 * Sets the response timeout
+	 * Sets the response timeout in milliseconds, including the wait for the first local reply.
 	 *
 	 * @param timeout new timeout
 	 */
