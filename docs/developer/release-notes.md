@@ -1,6 +1,6 @@
-# AppRook 0.1.0 release notes · local preview
+# AppRook 0.1.0 release notes
 
-The first public release candidate includes 37 runtime and aggregate JAR modules and the build parent. The signed packages passed local verification. Maven Central availability and a public release tag are pending.
+AppRook 0.1.0 is available from Maven Central. The release includes 37 JAR modules and the build parent. To use it in your own project, declare the modules you need at version `0.1.0`. [Core on Maven Central](https://repo.maven.apache.org/maven2/com/approok/approok-core/0.1.0/) · [Source revision](https://github.com/approok/AppRook/commit/cefaea7b5e12fb8491c3951165e6aff16d28dd48)
 
 ## Authentication demo migration
 
@@ -14,4 +14,4 @@ Version 0.1.0 removes the legacy demo user repositories and the launchers that d
 
 Add `com.approok.provider:provider-bigquery:0.1.0` alongside `com.approok.provider:provider:0.1.0`, or use `com.approok:approok-all:0.1.0`. The bundled Google JDBC driver loads in isolation from application libraries. [BigQuery setup and query](../../providers/provider-bigquery/README.md)
 
-Nine provider tests passed against the local Jobs API fixture. Google Cloud and Storage Read verification remain pending. Core, the DuckDB adapter and the aggregate passed independent local consumer checks.
+Nine local provider tests passed. They cover queries against a loopback Jobs API fixture, configuration errors and driver loading. Live Google Cloud queries and Storage Read still need verification. Separate consumer checks resolved Core, the DuckDB adapter and `approok-all` from Maven Central using an initially empty Maven cache.
