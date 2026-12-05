@@ -88,6 +88,7 @@ public abstract class AbstractDiscovery implements Discovery {
 		var base = authenticate ? communication.getClientConfig() : getConfig().getClientConfig();
 		var settings = base.withClusterMessagePolicy(authenticate, communication.getAllowedSerializedTypes());
 		settings.setReconnectAttempts(0);
+		settings.setMaxInboundFrameBytes(communication.getMaxInboundFrameBytes());
 		if (authenticate) settings.setHostnameVerification(true);
 		return settings;
 	}

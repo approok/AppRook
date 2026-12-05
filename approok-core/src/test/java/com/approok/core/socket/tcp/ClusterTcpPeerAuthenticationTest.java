@@ -92,10 +92,11 @@ class ClusterTcpPeerAuthenticationTest {
         runtime.setId("local");
         var listenerGroup = new NioEventLoopGroup(1);
         var clientGroup = new NioEventLoopGroup(1);
-        var serverSettings = new TCPServerConfig().setHost(HOST).setPort(freePort());
+        var serverSettings = new TCPServerConfig().setMaxInboundFrameBytes(4096);
+        serverSettings.setHost(HOST).setPort(freePort());
         serverSettings.setSsl(true).setKeyStoreConfig(serverIdentity).setTrustStoreConfig(trustedPeers)
                 .setEnabledSecureTransportProtocols(TLS_PROTOCOLS);
-        var clientSettings = new NetworkClientConfig();
+        var clientSettings = new NetworkClientConfig().setMaxInboundFrameBytes(4096);
         clientSettings.setSsl(true).setKeyStoreConfig(clientIdentity).setTrustStoreConfig(trustedPeers)
                 .setHostnameVerification(true).setEnabledSecureTransportProtocols(TLS_PROTOCOLS);
         var server = new TCPServer(runtime, serverSettings, listenerGroup, TCPServer.Kind.CLUSTER_COMMUNICATION);
