@@ -5,6 +5,7 @@ import com.approok.core.Context;
 import com.approok.core.SslConfig;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Future;
+import com.approok.core.async.Futures;
 import com.approok.core.async.Handler;
 import com.approok.core.cluster.Cluster;
 import com.approok.core.cluster.ClusterConfig;
@@ -12,6 +13,7 @@ import com.approok.core.cluster.ClusterMessaging;
 import com.approok.core.eventbus.EventBus;
 import com.approok.core.eventbus.EventBusConfig;
 import com.approok.core.json.JsonObject;
+import com.approok.core.log.DrainableLogOutputProvider;
 import com.approok.core.log.FileLogOutputProvider;
 import com.approok.core.tls.JksConfig;
 import com.approok.core.tls.KeyStoreConfig;
@@ -29,7 +31,9 @@ import com.approok.core.telemetry.WiTelemetryType;
 import io.netty.handler.ssl.ClientAuth;
 import io.netty.handler.ssl.OpenSsl;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -371,17 +375,43 @@ public abstract class WiApplication extends Context {
 	}
 
 	/**
-	 * Requests runtime shutdown and reports its result after the tracing adapter stops.
+	 * Requests runtime shutdown and waits for configured outputs and tracing to finish.
+	 * A failed log drain is reported after stopping runtime services.
 	 * @param handler callback for shutdown success or failure
 	 */
 	public void stopApplication(Handler<AsyncResult<Void>> handler) {
-		var outputs = configuredJsonLogOutputs;
-		if (outputs == null || outputs.isEmpty()) {
-			stopRuntime(handler);
-		} else {
-			stopRuntime(stopped -> FileLogOutputProvider.closeJsonOutputs(outputs, failure ->
-					handler.handle(failure == null || stopped.failed() ? stopped : Future.failedFuture(failure))));
+		stoppingSignal().complete(null);
+		var files = configuredJsonLogOutputs;
+		drainLogOutputs(drained -> stopRuntime(stopped -> {
+			var outcome = stopped.failed() || drained.succeeded() ? stopped : drained;
+			if (files == null || files.isEmpty()) handler.handle(outcome);
+			else FileLogOutputProvider.closeJsonOutputs(files, failure ->
+					handler.handle(failure == null || outcome.failed() ? outcome : Future.failedFuture(failure)));
+		}));
+	}
+
+	/**
+	 * Drains the regular and audit outputs that need the running transport.
+	 * Called before runtime teardown and when a partially configured application fails to start.
+	 *
+	 * @param handler the aggregate outcome of the drains
+	 */
+	public void drainLogOutputs(Handler<AsyncResult<Void>> handler) {
+		var logger = logger();
+		var outputs = new LinkedHashSet<>(logger.logOutputProviders());
+		if (logger.auditLogger() != null) outputs.addAll(logger.auditLogger().logOutputProviders());
+		var pending = new ArrayList<Future<Void>>();
+		for (var output : outputs) {
+			if (output instanceof DrainableLogOutputProvider drainable) {
+				try {
+					pending.add(drainable.closeAsync());
+				} catch (RuntimeException failure) {
+					pending.add(Future.failedFuture(failure));
+				}
+			}
 		}
+		Futures.join(pending.toArray(Future<?>[]::new)).onComplete(result ->
+				handler.handle(result.succeeded() ? Future.succeededFuture() : Future.failedFuture(result.cause())));
 	}
 
 	/**
@@ -394,7 +424,6 @@ public abstract class WiApplication extends Context {
 	}
 
 	private void stopRuntime(Handler<AsyncResult<Void>> handler) {
-		stoppingSignal().complete(null);
 		RuntimeTracer tracing = null;
 		CompletableFuture<AsyncResult<Void>> completion;
 		synchronized (this) {
