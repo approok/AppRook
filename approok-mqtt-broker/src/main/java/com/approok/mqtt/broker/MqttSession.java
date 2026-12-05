@@ -7,12 +7,18 @@ import java.util.Map;
 
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.mqtt.*;
+import io.netty.util.concurrent.ScheduledFuture;
 
 /** Subscription and outbound handshake state for one Client ID, confined to the broker loop. */
 final class MqttSession {
     private final MqttBrokerServer broker;
     private final MqttBrokerConfig.Limits limits;
-    private final String persistentId;
+    static final long NO_EXPIRY = 0xffff_ffffL;
+
+    private String persistentId;
+    private long expirySeconds;
+    private long expiresAt;
+    private ScheduledFuture<?> expiration;
     private final Map<String, Subscription> subscriptions = new HashMap<>();
     private final Map<Integer, Delivery> pending = new LinkedHashMap<>();
     private MqttConnection owner;
@@ -23,10 +29,57 @@ final class MqttSession {
         this.broker = broker;
         this.limits = limits;
         this.persistentId = persistentId;
+        expirySeconds = persistentId == null ? 0 : NO_EXPIRY;
+    }
+
+    boolean retained() { return persistentId != null; }
+    long expirySeconds() { return expirySeconds; }
+    long expiresAt() { return expiresAt; }
+    boolean expired(long now) { return expiresAt != 0 && expiresAt <= now; }
+
+    void updateExpiry(long seconds, long deadline) {
+        cancelExpiration();
+        expirySeconds = seconds;
+        expiresAt = deadline;
+    }
+
+    void expiration(ScheduledFuture<?> timer) { expiration = timer; }
+
+    private void cancelExpiration() {
+        if (expiration == null) return;
+        expiration.cancel(false);
+        expiration = null;
+    }
+
+    boolean retain(String clientId, long seconds) {
+        long metadataBytes = 0;
+        for (String topic : subscriptions.keySet()) metadataBytes += MqttBrokerServer.subscriptionBytes(topic);
+        if (!broker.reservePersistentSubscriptionBytes(metadataBytes)) return false;
+        try {
+            var journal = broker.journal();
+            if (journal != null) {
+                // Finish any writes on the old connection before copying the pending delivery flags.
+                journal.flush();
+                // A crash during promotion can leave a zero-expiry row which recovery discards.
+                journal.createSession(clientId, 0);
+                for (var sub : subscriptions.values()) journal.subscribe(clientId, sub.topic, sub.grant);
+                for (var delivery : pending.values()) {
+                    journal.enqueue(clientId, delivery.id, delivery.topic, delivery.payload, delivery.bytes);
+                    if (delivery.sent) journal.markSent(clientId, delivery.id);
+                }
+                journal.updateSessionExpiry(clientId, seconds, 0);
+            }
+            persistentId = clientId;
+            return true;
+        } catch (IllegalStateException failure) {
+            broker.releasePersistentSubscriptionBytes(metadataBytes);
+            throw failure;
+        }
     }
 
     void attach(MqttConnection connection) {
         owner = connection;
+        pending.values().forEach(delivery -> delivery.sentOnConnection = false);
         subscriptions.values().forEach(subscription -> subscription.routeWhileConnected(true));
     }
 
@@ -34,10 +87,10 @@ final class MqttSession {
         if (owner != connection) return;
         owner = null;
         subscriptions.values().forEach(subscription -> subscription.routeWhileConnected(false));
-        if (persistentId == null) discard();
     }
 
     void discard() {
+        cancelExpiration();
         discarded = true;
         subscriptions.values().forEach(this::removeSubscription);
         subscriptions.clear();
@@ -69,13 +122,13 @@ final class MqttSession {
         return true;
     }
 
-    void unsubscribe(String topic) {
+    boolean unsubscribe(String topic) {
         var removed = subscriptions.get(topic);
-        if (removed != null) {
-            if (stored()) broker.journal().unsubscribe(persistentId, topic);
-            subscriptions.remove(topic);
-            removeSubscription(removed);
-        }
+        if (removed == null) return false;
+        if (stored()) broker.journal().unsubscribe(persistentId, topic);
+        subscriptions.remove(topic);
+        removeSubscription(removed);
+        return true;
     }
 
     private void removeSubscription(Subscription subscription) {
@@ -113,11 +166,13 @@ final class MqttSession {
         if (broker.unavailable()) return false;
         if (discarded) return true; // A clean start ended the original target session.
         var message = publication.message;
-        if (grant == MqttQoS.AT_MOST_ONCE || message.fixedHeader().qosLevel() == MqttQoS.AT_MOST_ONCE) {
+        boolean reliable = grant == MqttQoS.AT_LEAST_ONCE && message.fixedHeader().qosLevel() == MqttQoS.AT_LEAST_ONCE;
+        int bytes = owner == null ? publication.wireBytes : owner.deliveryBytes(message, reliable, publication.wireBytes);
+        if (bytes == 0) return true; // The negotiated packet limit excludes this recipient.
+        if (!reliable) {
             if (owner != null) owner.sendAtMostOnce(message);
             return true;
         }
-        int bytes = publication.wireBytes;
         if (pending.size() >= limits.maxInflightPerSession() || !broker.reserveInflight(bytes)) return false;
         do {
             lastId = lastId % 65535 + 1;
@@ -141,7 +196,7 @@ final class MqttSession {
     Collection<Delivery> pending() { return pending.values(); }
     boolean connected() { return owner != null; }
 
-    private boolean stored() { return persistentId != null && broker.journal() != null; }
+    boolean stored() { return persistentId != null && broker.journal() != null; }
 
     void restoreDelivery(int id, String topic, byte[] payload, int bytes, boolean sent) {
         if (pending.size() >= limits.maxInflightPerSession() || !broker.reserveInflight(bytes))
@@ -156,15 +211,18 @@ final class MqttSession {
         if (!delivery.sent && stored()) broker.journal().markSent(persistentId, delivery.id);
     }
 
-    /** Returns whether this acknowledgement changed durable state. */
-    boolean acknowledge(int id) {
+    /** Returns whether this acknowledgement completed a sent delivery. */
+    boolean acknowledge(int id, boolean currentConnectionOnly) {
         var delivery = pending.get(id);
-        if (delivery == null || !delivery.sent) return false;
-        boolean durable = stored();
-        if (durable) broker.journal().acknowledge(persistentId, id);
-        pending.remove(id);
+        if (delivery == null || !delivery.sent || (currentConnectionOnly && !delivery.sentOnConnection)) return false;
+        complete(delivery);
+        return true;
+    }
+
+    void complete(Delivery delivery) {
+        if (stored()) broker.journal().acknowledge(persistentId, delivery.id);
+        pending.remove(delivery.id);
         releaseDelivery(delivery);
-        return durable;
     }
 
     private void releaseDelivery(Delivery delivery) {
@@ -180,6 +238,7 @@ final class MqttSession {
         private byte[] payload;
         private final int bytes;
         private boolean sent;
+        private boolean sentOnConnection;
 
         Delivery(int id, String topic, byte[] payload, int bytes) {
             this.id = id;
@@ -189,10 +248,13 @@ final class MqttSession {
         }
 
         boolean hasPayload() { return payload != null; }
+        String topic() { return topic; }
+        int payloadBytes() { return payload.length; }
 
         MqttPublishMessage nextPacket() {
             var header = new MqttFixedHeader(MqttMessageType.PUBLISH, sent, MqttQoS.AT_LEAST_ONCE, false, 0);
             sent = true;
+            sentOnConnection = true;
             return new MqttPublishMessage(header, new MqttPublishVariableHeader(topic, id), Unpooled.wrappedBuffer(payload));
         }
     }

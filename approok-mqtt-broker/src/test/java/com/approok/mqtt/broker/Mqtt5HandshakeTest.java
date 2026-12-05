@@ -24,7 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class Mqtt5HandshakeTest {
     @TempDir Path temporary;
     private static final Map<Integer, Integer> CAPABILITIES =
-            Map.of(0x24, 0, 0x25, 0, 0x27, 4096, 0x28, 0, 0x29, 0, 0x2a, 0);
+            Map.of(0x24, 1, 0x25, 0, 0x27, 4096, 0x28, 0, 0x29, 0, 0x2a, 0);
 
     @ParameterizedTest @ValueSource(booleans = {false, true})
     void cleanStartConnectsAndPingsOverTcp(boolean journal) throws Exception {
@@ -110,7 +110,6 @@ class Mqtt5HandshakeTest {
             "1702, 130",                 // Request Problem Information outside 0/1
             "16000161, 130",             // Authentication Data without Authentication Method
             "15000161, 140",             // Unsupported Authentication Method
-            "1100000001, 131",           // Session expiry beyond this preview
             "2700000013, 131"            // Client cap permits refusal but not the success CONNACK
     })
     void refusesInvalidOrUnsupportedConnectProperties(String properties, int reason) throws Exception {
@@ -229,7 +228,7 @@ class Mqtt5HandshakeTest {
         }
     }
 
-    @Test void rejectsApplicationPacketsDuringTheConnectionPreview() throws Exception {
+    @Test void rejectsRetainedMqtt5Publications() throws Exception {
         var app = app(false);
         try {
             MqttBrokerTest.deploy(app);
@@ -237,8 +236,8 @@ class Mqtt5HandshakeTest {
                 socket.getOutputStream().write(connect(5, 2, "handshake-only", new byte[0]));
                 var input = new DataInputStream(socket.getInputStream());
                 assertEquals(CAPABILITIES, connAck(input, 0));
-                socket.getOutputStream().write(bytes("300400016100"));
-                assertArrayEquals(bytes("e0028300"), input.readNBytes(4));
+                socket.getOutputStream().write(bytes("310400016100"));
+                assertArrayEquals(bytes("e0029a00"), input.readNBytes(4));
                 assertEquals(-1, input.read());
             }
         } finally {

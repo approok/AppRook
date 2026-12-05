@@ -1,0 +1,76 @@
+{
+  "change": "Bridge MQTT 5 and MQTT 3.1.1 exact-topic QoS 0 and 1 delivery",
+  "owner": "AppRook maintainers",
+  "next": "Verify the Java 25 and delivery checks on the pull request.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Use the existing router, session and journal paths for both protocol versions. Apply MQTT 5 acknowledgements and negotiated send limits.",
+      "files": [
+        "approok-mqtt-broker/src/main/java/com/approok/mqtt/broker/MqttConnection.java",
+        "approok-mqtt-broker/src/main/java/com/approok/mqtt/broker/MqttSession.java",
+        "approok-mqtt-broker/src/main/java/com/approok/mqtt/broker/Mqtt5Delivery.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Exercise both protocol directions, negotiated send limits, and connection closure when fan-out partially succeeds under quota pressure.",
+      "files": [
+        "approok-mqtt-broker/src/test/java/com/approok/mqtt/broker/MqttCrossVersionDeliveryTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The existing MQTT broker module provides both protocol versions."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The broker README specifies the exact-topic delivery profile.",
+      "files": [
+        "approok-mqtt-broker/README.md"
+      ]
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The existing opt-in profile enables both sides of the bridge."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The existing broker application and configuration entry points provide this profile."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The existing protocol profile enables the new delivery path."
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "The interoperability tests exercise both versions using independent clients."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The opt-in profile uses the existing protocols configuration field."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The broker module documents the additional behavior."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "Loopback tests demonstrate both delivery directions."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "The opt-in MQTT 5 profile supports exact-topic QoS 0 and 1 delivery with MQTT 3.1.1 clients.",
+      "files": [
+        "approok-mqtt-broker/README.md"
+      ]
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Existing MQTT 3.1.1 deployments keep the default profile and journal layout."
+    }
+  }
+}

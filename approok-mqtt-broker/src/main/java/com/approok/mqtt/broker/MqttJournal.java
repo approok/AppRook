@@ -22,7 +22,7 @@ import io.netty.handler.codec.mqtt.MqttQoS;
 import io.netty.util.concurrent.EventExecutor;
 import io.netty.util.concurrent.ScheduledFuture;
 
-/** Version 1 of the single-writer MQTT store. Responses wait for a FULL WAL commit. */
+/** Single-writer MQTT store. Responses wait for a FULL WAL commit. */
 final class MqttJournal implements AutoCloseable {
     private static final int APPLICATION_ID = 0x41524d51; // ARMQ
     private static final String SESSION_KEY = "(SELECT key FROM sessions WHERE client=?)";
@@ -40,6 +40,7 @@ final class MqttJournal implements AutoCloseable {
     private int batchMutations;
     private long revision;
     private long committedRevision;
+    private boolean hasExpiry;
     private boolean failed;
     private SQLException commitFailure;
 
@@ -87,7 +88,8 @@ final class MqttJournal implements AutoCloseable {
             int application = Integer.parseInt(scalar("PRAGMA application_id"));
             int version = Integer.parseInt(scalar("PRAGMA user_version"));
             boolean fresh = application == 0 && version == 0 && "0".equals(scalar("SELECT count(*) FROM sqlite_schema"));
-            if (!fresh && (application != APPLICATION_ID || version != 1)) throw new SQLException("Unknown MQTT journal format");
+            if (!fresh && (application != APPLICATION_ID || (version != 1 && version != 2))) throw new SQLException("Unknown MQTT journal format");
+            hasExpiry = version == 2;
             if (!"wal".equalsIgnoreCase(scalar("PRAGMA journal_mode=WAL"))) throw new SQLException("WAL mode unavailable");
             sql.execute("PRAGMA synchronous=FULL");
             sql.execute("PRAGMA busy_timeout=3000");
@@ -128,10 +130,21 @@ final class MqttJournal implements AutoCloseable {
         }
     }
 
-    void recover(MqttBrokerServer broker, MqttBrokerConfig.Limits limits) throws SQLException {
+    void recover(MqttBrokerServer broker, MqttBrokerConfig.Limits limits, long now, boolean mqtt5) throws SQLException {
+        if (mqtt5 && !hasExpiry) changeExpirySchema(true);
+        if (hasExpiry) {
+            expireBeforeRecovery(now);
+            if (!mqtt5 && "0".equals(scalar("""
+                    SELECT EXISTS (SELECT 1 FROM sessions WHERE expiry_seconds<>4294967295 OR expires_at IS NOT NULL)
+                    """))) changeExpirySchema(false);
+        }
         try (var sql = database.createStatement()) {
-            try (var rows = sql.executeQuery("SELECT client FROM sessions")) {
-                while (rows.next()) broker.restoreSession(rows.getString(1));
+            try (var rows = sql.executeQuery(hasExpiry ? "SELECT client,expiry_seconds,expires_at FROM sessions"
+                    : "SELECT client FROM sessions")) {
+                while (rows.next()) {
+                    broker.restoreSession(rows.getString(1), hasExpiry ? rows.getLong(2) : MqttSession.NO_EXPIRY,
+                            hasExpiry ? rows.getLong(3) : 0);
+                }
             }
             try (var rows = sql.executeQuery("SELECT client,topic,qos FROM subscriptions JOIN sessions ON key=session")) {
                 while (rows.next()) {
@@ -152,6 +165,53 @@ final class MqttJournal implements AutoCloseable {
                             rows.getBytes(7), (int) bytes, rows.getBoolean(5));
                 }
             }
+        }
+    }
+
+    private void changeExpirySchema(boolean enable) throws SQLException {
+        database.setAutoCommit(false);
+        try (var sql = database.createStatement()) {
+            if (enable) {
+                sql.execute("""
+                        ALTER TABLE sessions ADD COLUMN expiry_seconds INTEGER NOT NULL DEFAULT 4294967295
+                        CHECK(expiry_seconds BETWEEN 0 AND 4294967295)
+                        """);
+                sql.execute("ALTER TABLE sessions ADD COLUMN expires_at INTEGER CHECK(expires_at > 0)");
+                sql.execute("PRAGMA user_version=2");
+            } else {
+                sql.execute("ALTER TABLE sessions DROP COLUMN expires_at");
+                sql.execute("ALTER TABLE sessions DROP COLUMN expiry_seconds");
+                sql.execute("PRAGMA user_version=1");
+            }
+            database.commit();
+        } catch (SQLException error) {
+            database.rollback();
+            throw error;
+        } finally {
+            database.setAutoCommit(true);
+        }
+        hasExpiry = enable;
+    }
+
+    private void expireBeforeRecovery(long now) throws SQLException {
+        database.setAutoCommit(false);
+        try (var startAbandonedExpiry = database.prepareStatement("""
+                     UPDATE sessions SET expires_at=? + expiry_seconds * 1000
+                     WHERE expiry_seconds > 0 AND expiry_seconds < ? AND expires_at IS NULL
+                     """);
+             var removeExpired = database.prepareStatement("DELETE FROM sessions WHERE expiry_seconds=0 OR expires_at<=?")) {
+            // A crash may leave an active session without an observed disconnect time.
+            startAbandonedExpiry.setLong(1, now);
+            startAbandonedExpiry.setLong(2, MqttSession.NO_EXPIRY);
+            startAbandonedExpiry.executeUpdate();
+            removeExpired.setLong(1, now);
+            removeExpired.executeUpdate();
+            database.commit();
+        } catch (SQLException error) {
+            database.rollback();
+            throw error;
+        } finally {
+            database.setAutoCommit(true);
         }
     }
 
@@ -239,7 +299,19 @@ final class MqttJournal implements AutoCloseable {
         onFailure.accept(error);
     }
 
-    void createSession(String client) { update("INSERT INTO sessions(client) VALUES(?)", client); }
+    boolean failed() { return failed; }
+
+    void createSession(String client) { createSession(client, MqttSession.NO_EXPIRY); }
+
+    void createSession(String client, long expirySeconds) {
+        if (expirySeconds == MqttSession.NO_EXPIRY) update("INSERT INTO sessions(client) VALUES(?)", client);
+        else update("INSERT INTO sessions(client,expiry_seconds) VALUES(?,?)", client, expirySeconds);
+    }
+
+    void updateSessionExpiry(String client, long expirySeconds, long deadline) {
+        update("UPDATE sessions SET expiry_seconds=?,expires_at=? WHERE client=?",
+                expirySeconds, deadline == 0 ? null : deadline, client);
+    }
     void deleteSession(String client) { update("DELETE FROM sessions WHERE client=?", client); }
 
     void subscribe(String client, String topic, MqttQoS qos) {
