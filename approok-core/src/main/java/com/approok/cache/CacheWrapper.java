@@ -618,12 +618,29 @@ public abstract class CacheWrapper<V> implements WiCache<V> {
     }
 
     private synchronized List<Object> removeLocal(CacheQuery query) {
+        requireLocalRemoval();
+        List<Object> keys = matchingRemovalKeys(query);
+        applyLocalRemoval(keys);
+        return keys;
+    }
+
+    final synchronized boolean removeLocalKey(Object key) {
+        recordCacheWrite();
+        requireLocalRemoval();
+        if (!store().containsKey(key)) return false;
+        applyLocalRemoval(List.of(key));
+        notifyChange(CacheEventType.REMOVED, key, null, null);
+        return true;
+    }
+
+    private void requireLocalRemoval() {
         if (replicationDisposed) throw new IllegalStateException("Cache is disposed: " + getName());
         requirePrimaryWritable();
-        List<Object> keys = matchingRemovalKeys(query);
+    }
+
+    private void applyLocalRemoval(List<Object> keys) {
         if (durableStore != null) durableStore.mutate(new CacheDurableStore.Mutation(null, null, keys, false, null, null));
         keys.forEach(store()::remove);
-        return keys;
     }
 
     private void removeToPrimary(CacheQuery query, Handler<AsyncResult<List<Object>>> handler) {
