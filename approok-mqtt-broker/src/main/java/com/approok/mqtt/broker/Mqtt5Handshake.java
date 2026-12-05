@@ -1,0 +1,63 @@
+package com.approok.mqtt.broker;
+
+import static io.netty.handler.codec.mqtt.MqttConnectReturnCode.*;
+import static io.netty.handler.codec.mqtt.MqttProperties.*;
+
+import io.netty.handler.codec.mqtt.MqttConnAckMessage;
+import io.netty.handler.codec.mqtt.MqttConnectMessage;
+import io.netty.handler.codec.mqtt.MqttConnectReturnCode;
+import io.netty.handler.codec.mqtt.MqttMessageBuilders;
+import io.netty.handler.codec.mqtt.MqttProperties;
+
+/** MQTT 5 negotiation for the opt-in connection-only preview. */
+final class Mqtt5Handshake {
+    // Fixed header, ACK flags, reason, property length, five byte properties and one four-byte property.
+    static final int SUCCESS_PACKET_BYTES = 20;
+    static final int REFUSAL_PACKET_BYTES = 5;
+
+    private Mqtt5Handshake() {}
+
+    static MqttConnectReturnCode validate(MqttConnectMessage connect, boolean invalidProperties) {
+        var header = connect.variableHeader();
+        var properties = header.properties();
+        var authenticationMethod = properties.getProperty(AUTHENTICATION_METHOD);
+        if (invalidProperties || (!header.isWillFlag() && (header.isWillRetain() || header.willQos() != 0))
+                || integer(properties, RECEIVE_MAXIMUM, 65535) == 0
+                || maximumPacketSize(properties) == 0
+                || integer(properties, REQUEST_PROBLEM_INFORMATION, 1) > 1
+                || integer(properties, REQUEST_RESPONSE_INFORMATION, 0) > 1
+                || (authenticationMethod == null && properties.getProperty(AUTHENTICATION_DATA) != null)) {
+            return CONNECTION_REFUSED_PROTOCOL_ERROR;
+        }
+        if (authenticationMethod != null) return CONNECTION_REFUSED_BAD_AUTHENTICATION_METHOD;
+        if (header.hasUserName() || header.hasPassword()) return CONNECTION_REFUSED_NOT_AUTHORIZED_5;
+        if (connect.payload().clientIdentifier().isEmpty()) return CONNECTION_REFUSED_CLIENT_IDENTIFIER_NOT_VALID;
+        if (header.isWillFlag() && header.isWillRetain()) return CONNECTION_REFUSED_RETAIN_NOT_SUPPORTED;
+        if (header.isWillFlag() && header.willQos() > 0) return CONNECTION_REFUSED_QOS_NOT_SUPPORTED;
+        if (!header.isCleanSession() || integer(properties, SESSION_EXPIRY_INTERVAL, 0) != 0 || header.isWillFlag()
+                || maximumPacketSize(properties) < SUCCESS_PACKET_BYTES) {
+            return CONNECTION_REFUSED_IMPLEMENTATION_SPECIFIC;
+        }
+        return CONNECTION_ACCEPTED;
+    }
+
+    static long maximumPacketSize(MqttProperties properties) {
+        return Integer.toUnsignedLong(integer(properties, MAXIMUM_PACKET_SIZE, -1));
+    }
+
+    private static int integer(MqttProperties properties, int id, int defaultValue) {
+        var property = (MqttProperties.IntegerProperty) properties.getProperty(id);
+        return property == null ? defaultValue : property.value();
+    }
+
+    static MqttConnAckMessage accepted(int maxPacketBytes) {
+        var properties = new MqttProperties();
+        for (int id : new int[]{MAXIMUM_QOS, RETAIN_AVAILABLE, WILDCARD_SUBSCRIPTION_AVAILABLE,
+                SUBSCRIPTION_IDENTIFIER_AVAILABLE, SHARED_SUBSCRIPTION_AVAILABLE}) {
+            properties.add(new MqttProperties.IntegerProperty(id, 0));
+        }
+        properties.add(new MqttProperties.IntegerProperty(MAXIMUM_PACKET_SIZE, maxPacketBytes));
+        return MqttMessageBuilders.connAck().returnCode(CONNECTION_ACCEPTED).sessionPresent(false)
+                .properties(properties).build();
+    }
+}

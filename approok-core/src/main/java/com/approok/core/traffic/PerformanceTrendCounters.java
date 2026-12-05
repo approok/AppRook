@@ -46,6 +46,8 @@ public final class PerformanceTrendCounters {
 	private final long width;
 	private final ResourcePerformanceCounters resources;
 	private final TreeMap<Long, Interval> pending = new TreeMap<>();
+	private long activeStart;
+	private Interval activeInterval;
 
 	/**
 	 * Starts collecting performance for the enabled protocols at the configured storage resolution.
@@ -100,9 +102,7 @@ public final class PerformanceTrendCounters {
 		if (!settings.enabled(protocol)) return;
 		long now = clock.getAsLong();
 		if (now < startedAt) return;
-		long start = bucketStart(now, width);
-		trim(start);
-		var interval = pending.computeIfAbsent(start, ignored -> new Interval());
+		var interval = intervalAt(now);
 		var tally = interval.protocols[protocol.ordinal()];
 		if (tally.observations == Long.MAX_VALUE || interval.revision == Long.MAX_VALUE) return;
 		interval.revision++;
@@ -110,6 +110,15 @@ public final class PerformanceTrendCounters {
 		if (failed) tally.errors++;
 		tally.lastObserved = Math.max(tally.lastObserved, now);
 		if (durationNanos >= 0) tally.bins[bin(durationNanos)]++;
+	}
+
+	private Interval intervalAt(long now) {
+		if (activeInterval != null && now >= activeStart && now - activeStart < width) return activeInterval;
+		long start = bucketStart(now, width);
+		trim(start);
+		activeStart = start;
+		activeInterval = pending.computeIfAbsent(start, ignored -> new Interval());
+		return activeInterval;
 	}
 
 	static int bin(long nanos) {
@@ -155,6 +164,7 @@ public final class PerformanceTrendCounters {
 	private long trim(long current) {
 		long earliest = current - (config.maxPendingBuckets() - 1L) * width;
 		pending.headMap(earliest, false).clear();
+		if (activeStart < earliest) activeInterval = null;
 		return earliest;
 	}
 

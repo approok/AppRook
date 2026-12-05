@@ -11,7 +11,7 @@ import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.handler.codec.mqtt.*;
 import io.netty.handler.timeout.ReadTimeoutHandler;
 
-/** MQTT 3.1.1 connection for exact subscriptions and QoS 0/1 delivery. */
+/** MQTT connection with 3.1.1 delivery and opt-in MQTT 5 negotiation. */
 final class MqttConnection extends SimpleChannelInboundHandler<MqttMessage> {
     private final MqttBrokerServer broker;
     private final MqttBrokerConfig.Limits limits;
@@ -22,6 +22,8 @@ final class MqttConnection extends SimpleChannelInboundHandler<MqttMessage> {
     private ChannelHandlerContext context;
     private String clientId;
     private boolean closing;
+    private boolean mqtt5;
+    private boolean mqtt5ConnAckQueued;
     private long requiredCommit;
 
     MqttSession session() { return session; }
@@ -65,6 +67,14 @@ final class MqttConnection extends SimpleChannelInboundHandler<MqttMessage> {
             else disconnect();
             return;
         }
+        if (mqtt5) {
+            switch (message.fixedHeader().messageType()) {
+                case PINGREQ -> ping();
+                case DISCONNECT -> handleMqtt5Disconnect(message);
+                default -> disconnectMqtt5(MqttReasonCodes.Disconnect.IMPLEMENTATION_SPECIFIC_ERROR);
+            }
+            return;
+        }
         switch (message.fixedHeader().messageType()) {
             case PINGREQ -> ping();
             case PUBLISH -> publish((MqttPublishMessage) message);
@@ -77,6 +87,10 @@ final class MqttConnection extends SimpleChannelInboundHandler<MqttMessage> {
 
     private void connect(ChannelHandlerContext ctx, MqttConnectMessage message) {
         var header = message.variableHeader();
+        if (header.version() == 5 && broker.mqtt5Enabled()) {
+            connectMqtt5(ctx, message);
+            return;
+        }
         var code = MqttConnectReturnCode.CONNECTION_ACCEPTED;
         if (header.version() != 4) {
             code = header.version() == 5 ? MqttConnectReturnCode.CONNECTION_REFUSED_UNSUPPORTED_PROTOCOL_VERSION
@@ -103,12 +117,44 @@ final class MqttConnection extends SimpleChannelInboundHandler<MqttMessage> {
             return;
         }
         session = attachment.session();
-        if (header.keepAliveTimeSeconds() == 0) ctx.pipeline().remove("deadline");
-        else ctx.pipeline().replace("deadline", "deadline",
-                new ReadTimeoutHandler(header.keepAliveTimeSeconds() * 1500L, TimeUnit.MILLISECONDS));
+        configureKeepAlive(ctx, header.keepAliveTimeSeconds());
         respond(reply);
         outgoing.addAll(session.pending());
         sendNext();
+    }
+
+    private void connectMqtt5(ChannelHandlerContext ctx, MqttConnectMessage message) {
+        long maximumPacketSize = Mqtt5Handshake.maximumPacketSize(message.variableHeader().properties());
+        var code = Mqtt5Handshake.validate(message, Mqtt5ConnectProperties.invalid(channel));
+        if (code == MqttConnectReturnCode.CONNECTION_ACCEPTED) {
+            clientId = message.payload().clientIdentifier();
+            var attachment = broker.attach(clientId, true, this);
+            if (attachment != null) {
+                session = attachment.session();
+                mqtt5 = true;
+                configureKeepAlive(ctx, message.variableHeader().keepAliveTimeSeconds());
+                var reply = Mqtt5Handshake.accepted(limits.maxPacketBytes());
+                afterCommit(() -> {
+                    if (closing || broker.unavailable()) return;
+                    mqtt5ConnAckQueued = true;
+                    writeResponse(reply);
+                });
+                return;
+            }
+            code = MqttConnectReturnCode.CONNECTION_REFUSED_SERVER_UNAVAILABLE_5;
+        }
+        closing = true;
+        if (maximumPacketSize != 0 && maximumPacketSize < Mqtt5Handshake.REFUSAL_PACKET_BYTES) {
+            ctx.close();
+        } else {
+            ctx.writeAndFlush(MqttMessageBuilders.connAck().returnCode(code).build())
+                    .addListener(ChannelFutureListener.CLOSE);
+        }
+    }
+
+    private static void configureKeepAlive(ChannelHandlerContext ctx, int seconds) {
+        if (seconds == 0) ctx.pipeline().remove("deadline");
+        else ctx.pipeline().replace("deadline", "deadline", new ReadTimeoutHandler(seconds * 1500L, TimeUnit.MILLISECONDS));
     }
 
     private void subscribe(MqttSubscribeMessage message) {
@@ -244,6 +290,33 @@ final class MqttConnection extends SimpleChannelInboundHandler<MqttMessage> {
         broker.detach(clientId, this);
         session = null;
         outgoing.clear();
+    }
+
+    void replaced() {
+        if (mqtt5) disconnectMqtt5(MqttReasonCodes.Disconnect.SESSION_TAKEN_OVER);
+        else disconnect();
+    }
+
+    private void handleMqtt5Disconnect(MqttMessage message) {
+        if (message.variableHeader() instanceof MqttReasonCodeAndPropertiesVariableHeader header
+                && header.properties().getProperty(MqttProperties.SESSION_EXPIRY_INTERVAL)
+                        instanceof MqttProperties.IntegerProperty expiry
+                && expiry.value() != 0) {
+            disconnectMqtt5(MqttReasonCodes.Disconnect.PROTOCOL_ERROR);
+            return;
+        }
+        disconnect();
+    }
+
+    private void disconnectMqtt5(MqttReasonCodes.Disconnect code) {
+        if (!mqtt5ConnAckQueued) {
+            disconnect();
+            return;
+        }
+        closing = true;
+        detach();
+        context.writeAndFlush(MqttMessageBuilders.disconnect().reasonCode(code.byteValue()).build())
+                .addListener(ChannelFutureListener.CLOSE);
     }
 
     void disconnect() {
