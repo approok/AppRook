@@ -11,6 +11,7 @@ import java.util.function.BiConsumer;
 
 import com.approok.core.app.EventBusApplication;
 import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.app.WiLabsConfig;
 import com.approok.core.async.AsyncResult;
@@ -129,8 +130,8 @@ public final class MqttBrokerApplication extends EventBusApplication {
 
     private void start() {
         try {
-            var runtime = new CompletableFuture<WiApplication>();
-            super.<WiApplication>deploy(result -> complete(runtime, result));
+            var runtime = new CompletableFuture<AppRookApplication>();
+            super.<AppRookApplication>deploy(result -> complete(runtime, result));
             runtime.join();
             var broker = new MqttBrokerServer(config, getContextEventLoopGroup().next());
             server = broker;

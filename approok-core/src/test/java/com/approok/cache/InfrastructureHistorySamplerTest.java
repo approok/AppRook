@@ -24,7 +24,7 @@ import com.approok.cache.InfrastructureHistorySampler.Report;
 import com.approok.cache.InfrastructureHistorySampler.Sample;
 import com.approok.core.Context;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.json.Json;
@@ -181,7 +181,7 @@ class InfrastructureHistorySamplerTest {
 				"""));
 		var app = new EventBusApplication("infrastructure-history-test", runtime);
 		try {
-			var started = new CompletableFuture<AsyncResult<WiApplication>>();
+			var started = new CompletableFuture<AsyncResult<AppRookApplication>>();
 			app.deploy(started::complete);
 			assertTrue(started.get(5, SECONDS).succeeded());
 			var first = request(app, 0);

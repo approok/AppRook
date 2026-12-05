@@ -12,7 +12,7 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
@@ -93,7 +93,7 @@ public final class DemoNode {
     }
 
     private static void run(Role role, int basePort, Path runDirectory, LoopbackTls tls) throws Exception {
-        WiApplication app = createApplication(role, basePort, runDirectory, tls);
+        AppRookApplication app = createApplication(role, basePort, runDirectory, tls);
         app.setClusterConfig(clusterConfig(role, basePort));
 
         EventBusConfig eventBus = EventBusConfig.defaultConfig();
@@ -141,7 +141,7 @@ public final class DemoNode {
         });
     }
 
-    private static WiApplication createApplication(Role role, int basePort, Path runDirectory, LoopbackTls tls)
+    private static AppRookApplication createApplication(Role role, int basePort, Path runDirectory, LoopbackTls tls)
             throws Exception {
         AppRookConfig runtime = ExampleSupport.appRookConfig();
         String telemetry = System.getenv(DemoTelemetryProfile.ENV);
@@ -208,7 +208,7 @@ public final class DemoNode {
         return endpoint;
     }
 
-    private static void processDispatch(WiApplication app, EventBusMessage request) {
+    private static void processDispatch(AppRookApplication app, EventBusMessage request) {
         JsonObject event;
         try {
             event = request.getBodyAsJsonObject();
@@ -235,21 +235,21 @@ public final class DemoNode {
 
     static boolean performanceExercise() { return Boolean.parseBoolean(System.getenv("APPROOK_DEMO_PERFORMANCE_EXERCISE")); }
 
-    private static void completeDispatch(WiApplication app, EventBusMessage request) {
+    private static void completeDispatch(AppRookApplication app, EventBusMessage request) {
         JsonObject processed = new JsonObject().put("service", "orders")
                 .put("event", DISPATCH_EVENT).put("processedBy", app.getName());
         publish(app, EVENT_TOPIC, WiTelemetryType.EVENTBUS, processed);
         request.replySuccess(processed);
     }
 
-    private static void publish(WiApplication app, String id, WiTelemetryType type, JsonObject sample) {
+    private static void publish(AppRookApplication app, String id, WiTelemetryType type, JsonObject sample) {
         var telemetry = WiTelemetry.get(app);
         if (telemetry != null) {
             telemetry.publish(id, type, sample);
         }
     }
 
-    private static void stop(WiApplication app) throws Exception {
+    private static void stop(AppRookApplication app) throws Exception {
         var telemetry = WiTelemetry.get(app);
         if (telemetry != null) {
             telemetry.stop();

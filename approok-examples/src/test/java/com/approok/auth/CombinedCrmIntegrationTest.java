@@ -54,7 +54,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.approok.auth.GoogleOidcCrmIntegrationTest.Browser;
 import com.approok.auth.GoogleOidcCrmIntegrationTest.Launch;
 import com.approok.core.SslConfig;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.json.JsonObject;
 import com.approok.examples.oauth.OAuthCrmApp;
 import com.approok.examples.support.ExampleSupport;
@@ -110,7 +110,7 @@ class CombinedCrmIntegrationTest {
                 app.setEndPointConfig(HttpServerConfig.of(settings.getJsonObject("endPointConfig")));
                 OAuthCrmApp.configureCustomers(app);
                 try (AutoCloseable runtime = () -> stop(app)) {
-                    ExampleSupport.<WiApplication>await(app::initEndPoint);
+                    ExampleSupport.<AppRookApplication>await(app::initEndPoint);
                     for (String token : List.of(service, delegated)) {
                         assertEquals(200, bearer(client, crm.resolve("/customers"), "GET", token).statusCode());
                         assertEquals(403, bearer(client, crm.resolve("/customers"), "POST", token).statusCode());
@@ -133,7 +133,7 @@ class CombinedCrmIntegrationTest {
             var signer = new ControlledSigningWorker();
             var app = controlledIssuer(tls.serverConfig(), issuer, secret, password, signer);
             try (AutoCloseable runtime = () -> stop(app)) {
-                ExampleSupport.<WiApplication>await(app::initEndPoint);
+                ExampleSupport.<AppRookApplication>await(app::initEndPoint);
                 var exchange = authorizationCodeRequest(client, issuer, password);
                 var service = clientCredentialsRequest(issuer, secret).timeout(Duration.ofSeconds(8)).build();
 
@@ -183,7 +183,7 @@ class CombinedCrmIntegrationTest {
             var password = UUID.randomUUID().toString();
             var app = controlledIssuer(tls.serverConfig(), issuer, UUID.randomUUID().toString(), password, new ControlledSigningWorker());
             try (AutoCloseable runtime = () -> stop(app)) {
-                ExampleSupport.<WiApplication>await(app::initEndPoint);
+                ExampleSupport.<AppRookApplication>await(app::initEndPoint);
                 int workers = Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
                 var workersHeld = new CountDownLatch(workers);
                 var release = new CompletableFuture<Void>();
@@ -251,7 +251,7 @@ class CombinedCrmIntegrationTest {
             var app = controlledIssuer(tls.serverConfig(), issuer, secret, UUID.randomUUID().toString(), signer);
             app.getEndPointConfig().setHandle100ContinueAutomatically(true);
             try (AutoCloseable runtime = () -> stop(app)) {
-                ExampleSupport.<WiApplication>await(app::initEndPoint);
+                ExampleSupport.<AppRookApplication>await(app::initEndPoint);
                 var trust = trust(tls.serverConfig());
                 try (var socket = (SSLSocket) trust.getSocketFactory().createSocket(issuer.getHost(), issuer.getPort())) {
                     socket.setSoTimeout(5_000);

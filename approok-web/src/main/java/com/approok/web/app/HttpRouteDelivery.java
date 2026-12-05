@@ -5,7 +5,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.json.JsonObject;
 import com.approok.core.message.AbstractInteractMessage;
@@ -15,7 +15,7 @@ import io.netty.util.concurrent.ScheduledFuture;
 
 /** Latest value per peer, bounded in-flight delivery, and retries only for unacknowledged work. */
 final class HttpRouteDelivery implements AutoCloseable {
-    private final WiApplication application;
+    private final AppRookApplication application;
     private final EventLoop loop;
     private final Map<String, Job> jobs = new HashMap<>();
     private final Set<Job> ready = new LinkedHashSet<>();
@@ -44,8 +44,8 @@ final class HttpRouteDelivery implements AutoCloseable {
         ScheduledFuture<?> timer;
         Job(ClusterNode node, Object connection, int code) { this.node = node; this.connection = connection; this.code = code; }
     }
-    HttpRouteDelivery(WiApplication application) { this(application, 16, 2000, 200); }
-    HttpRouteDelivery(WiApplication application, int limit, long timeoutMillis, long retryMillis) {
+    HttpRouteDelivery(AppRookApplication application) { this(application, 16, 2000, 200); }
+    HttpRouteDelivery(AppRookApplication application, int limit, long timeoutMillis, long retryMillis) {
         this.application = application; this.loop = application.getContextEventLoopGroup().next();
         this.limit = limit; this.timeoutMillis = timeoutMillis; this.retryMillis = retryMillis;
     }

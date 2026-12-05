@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
 import com.approok.core.eventbus.EventBusMessage;
 import com.approok.core.json.JsonArray;
@@ -173,12 +173,12 @@ public final class InvoiceTracingExample {
         }
     }
 
-    private static PrometheusMetricsProvider startMetrics(WiApplication runtime, JsonObject nodeSettings) throws IOException {
+    private static PrometheusMetricsProvider startMetrics(AppRookApplication runtime, JsonObject nodeSettings) throws IOException {
         var metrics = enabledConfig(nodeSettings, "metricsConfig");
         return metrics == null ? null : PrometheusMetricsProvider.start(runtime, metrics);
     }
 
-    private static HealthCheckProvider startHealth(WiApplication runtime, JsonObject nodeSettings,
+    private static HealthCheckProvider startHealth(AppRookApplication runtime, JsonObject nodeSettings,
             BooleanSupplier endpointReady) throws IOException {
         var health = enabledConfig(nodeSettings, "healthConfig");
         if (health == null) return null;

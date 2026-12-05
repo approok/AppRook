@@ -23,7 +23,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.json.Json;
@@ -50,7 +50,7 @@ final class ResourcePerformanceHistory implements AutoCloseable {
 	private static final Pattern LISTENER_ID = Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
 	private static final Pattern HASH = Pattern.compile("[0-9a-f]{64}");
 
-	private final WiApplication app;
+	private final AppRookApplication app;
 	private final ClusterInspection cluster;
 	private final PerformanceHistoryConfig.Resources policy;
 	private final TrendConfig storage;
@@ -63,7 +63,7 @@ final class ResourcePerformanceHistory implements AutoCloseable {
 	private volatile boolean closed;
 	private long timer = -1;
 
-	ResourcePerformanceHistory(WiApplication app, PerformanceHistoryConfig config) throws IOException {
+	ResourcePerformanceHistory(AppRookApplication app, PerformanceHistoryConfig config) throws IOException {
 		this.app = app;
 		cluster = new ClusterInspection(app);
 		policy = config.resources();

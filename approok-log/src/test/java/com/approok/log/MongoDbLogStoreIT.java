@@ -32,7 +32,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.approok.cache.QueueCache;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Handler;
@@ -496,7 +496,7 @@ class MongoDbLogStoreIT {
         }
 
         private void start() throws Exception {
-            MongoDbLogStoreIT.<WiApplication>success(application::deploy);
+            MongoDbLogStoreIT.<AppRookApplication>success(application::deploy);
             deployed = true;
         }
 

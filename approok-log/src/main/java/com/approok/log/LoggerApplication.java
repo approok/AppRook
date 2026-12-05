@@ -6,6 +6,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 
 import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.app.WiLabsConfig;
 import com.approok.core.async.AsyncResult;
@@ -101,7 +102,7 @@ public class LoggerApplication extends RestAPIApplication {
 	@Override
 	public <T extends WiApplication> void deploy(Handler<AsyncResult<T>> handler) {
 		long generation = beginReceiverGeneration();
-		super.deploy(superHandler -> {
+		super.<AppRookApplication>deploy(superHandler -> {
 			if (superHandler.succeeded()) {
 				if (!isActiveGeneration(generation)) {
 					handler.handle(Future.failedFuture("Logger deployment is no longer active"));
@@ -244,7 +245,7 @@ public class LoggerApplication extends RestAPIApplication {
 	 */
 	public record OtlpLogExportStats(long accepted, long dropped, int queued) {}
 
-	private void initLoggerService(WiApplication application, boolean initProvider, boolean initController, long generation) {
+	private void initLoggerService(AppRookApplication application, boolean initProvider, boolean initController, long generation) {
 		if (!isActiveGeneration(generation)) return;
 
 		try {
@@ -518,12 +519,12 @@ public class LoggerApplication extends RestAPIApplication {
 		retireReceiver(previous);
 	}
 
-	private synchronized void initStoreForGeneration(WiApplication application, long generation,
+	private synchronized void initStoreForGeneration(AppRookApplication application, long generation,
 			Handler<AsyncResult<DataSourceProvider>> handler) {
 		if (isActiveGeneration(generation)) initDataProvider(application, handler);
 	}
 
-	private synchronized boolean installConfiguredReceiver(WiApplication application, LogStoreProvider provider, long generation) {
+	private synchronized boolean installConfiguredReceiver(AppRookApplication application, LogStoreProvider provider, long generation) {
 		if (!isActiveGeneration(generation)) return false;
 		setLogReceiver(new LogReceiver(application, provider, getLoggerConfig().getAnnounceAddress(),
 				getLoggerConfig().getCachedLogCount(), getLoggerConfig().getPushBatchSize()));

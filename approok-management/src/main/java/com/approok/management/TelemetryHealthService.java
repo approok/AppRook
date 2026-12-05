@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.json.Json;
@@ -19,7 +19,7 @@ import com.approok.core.telemetry.WiTelemetryPool;
 
 /** Periodic diagnostics independent of producer queues and disk-backed collection. */
 final class TelemetryHealthService implements AutoCloseable {
-	private final WiApplication app;
+	private final AppRookApplication app;
 	private final ClusterInspection cluster;
 	private final TelemetryConfig.Health policy;
 	private final Effective configuration;
@@ -34,7 +34,7 @@ final class TelemetryHealthService implements AutoCloseable {
 	private volatile boolean closed;
 	private long timer = -1;
 
-	TelemetryHealthService(WiApplication app, TelemetryRetention retention, TrafficTrendService trends, GatewayUniqueIpService gatewayIp,
+	TelemetryHealthService(AppRookApplication app, TelemetryRetention retention, TrafficTrendService trends, GatewayUniqueIpService gatewayIp,
 			ResourceHistoryService resources, PerformanceHistoryService performance, InfrastructureHistoryService infrastructure,
 			Supplier<WiTelemetryCollectorService> collector) {
 		this.app = app;

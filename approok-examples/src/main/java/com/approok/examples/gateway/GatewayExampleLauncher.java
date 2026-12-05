@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
 import com.approok.core.documentation.ChannelDocument;
@@ -119,7 +119,7 @@ public final class GatewayExampleLauncher {
         System.out.println("Gateway request and REST response verified");
     }
 
-    static void configureCluster(WiApplication app, String name, int port, DiscoveryConfig discovery) {
+    static void configureCluster(AppRookApplication app, String name, int port, DiscoveryConfig discovery) {
         var communication = new CommunicationSpiConfig(SocketAddress.inetSocketAddress(port, HOST));
         app.setClusterConfig(new ClusterConfig(name)
                 .setDiscoverySpiConfig(discovery.setDiscoveryType(DiscoveryType.HTTP))
@@ -223,7 +223,7 @@ public final class GatewayExampleLauncher {
         }
     }
 
-    static void stop(WiApplication app) throws Exception {
+    static void stop(AppRookApplication app) throws Exception {
         try {
             if (app.cluster() != null) {
                 try {
