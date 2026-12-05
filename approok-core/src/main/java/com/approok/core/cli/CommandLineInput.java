@@ -23,7 +23,7 @@ public class CommandLineInput {
 	public CommandLineInput(Context context) {
 		this.setContext(context);
 		System.out.println();
-		System.out.println(ANSI.ANSI_WHITE + ANSI.ANSI_BG_BLUE + "--------- WiLbas CLI ---------" + ANSI.ANSI_RESET);
+		System.out.println(ANSI.ANSI_WHITE + ANSI.ANSI_BG_BLUE + "--------- AppRook CLI ---------" + ANSI.ANSI_RESET);
 		mReader = new BufferedReader(new InputStreamReader(System.in));
 	}
 

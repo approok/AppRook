@@ -374,15 +374,15 @@ public class JsonArray implements Iterable<Object>, Serializable {
 
 	@Override
 	public Iterator<Object> iterator() {
-		return new WiIterator(mList.iterator());
+		return new ElementIterator(mList.iterator());
 	}
 
 	/** Iterates over array elements through the JSON value adapter. */
-	private static class WiIterator implements Iterator<Object> {
+	private static class ElementIterator implements Iterator<Object> {
 
 		final Iterator<Object> arrayIterator;
 
-		WiIterator(Iterator<Object> arrayIterator) {
+		ElementIterator(Iterator<Object> arrayIterator) {
 			this.arrayIterator = arrayIterator;
 		}
 
