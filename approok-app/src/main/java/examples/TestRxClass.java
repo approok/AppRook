@@ -18,10 +18,10 @@ public class TestRxClass {
 	/**
 	 * Creates a helper using the runtime's scheduler.
 	 *
-	 * @param wiApplication application whose context runs the work
+	 * @param arApplication application whose context runs the work
 	 */
-	public TestRxClass(WiApplication wiApplication) {
-		this.setContext(wiApplication);
+	public TestRxClass(WiApplication arApplication) {
+		this.setContext(arApplication);
 
 	}
 

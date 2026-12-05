@@ -32,7 +32,7 @@ public class ManagemnetByConfigApp extends AbstractApplication {
 	}
 
 	@Override
-	public void deployed(WiApplication wiApplication) {
+	public void deployed(WiApplication arApplication) {
 	
 
 	}

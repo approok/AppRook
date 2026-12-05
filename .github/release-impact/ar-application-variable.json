@@ -1,0 +1,79 @@
+{
+  "change": "Use arApplication for runtime variables in deployment examples and controllers",
+  "owner": "AppRook maintainers",
+  "next": "Run the Java and delivery checks on the pull request.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "The controller field and the runtime parameters in the deployment callbacks and examples use arApplication.",
+      "files": [
+        "approok-web/src/main/java/com/approok/web/AbstractController.java",
+        "approok-app/src/main/java/com/approok/app/Application.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "The existing gateway routing, application bootstrap and metrics deployment tests passed on Java 25.",
+      "files": [
+        "approok-web/src/test/java/com/approok/web/app/GatewayRouteDiscoveryTest.java",
+        "approok-app/src/test/java/com/approok/app/AppRookConfigBootstrapTest.java",
+        "approok-app/src/test/java/com/approok/app/PrometheusMetricsDeploymentTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The module and artifact names stay the same."
+    },
+    "guide": {
+      "state": "not-needed",
+      "note": "The deployment workflow stays the same."
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "Existing instructions use the same public methods."
+    },
+    "api": {
+      "state": "ready",
+      "note": "The deployment callback and controller setter document the new parameter name.",
+      "files": [
+        "approok-app/src/main/java/com/approok/app/Application.java",
+        "approok-web/src/main/java/com/approok/web/AbstractController.java"
+      ]
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The parameter names belong to Java declarations."
+    },
+    "example": {
+      "state": "ready",
+      "note": "The configuration-driven application examples and manual launchers use the new parameter name.",
+      "files": [
+        "approok-app/src/main/java/examples/GatewayByConfigApp.java",
+        "approok-test/src/com/approok/test/RestApiByConfigApp.java"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The application configuration schema stays the same."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The source naming change affects the Java repository."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The runnable examples keep their existing entry points."
+    },
+    "notes": {
+      "state": "not-needed",
+      "note": "This is an internal source naming cleanup."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "The Java method names and parameter types stay the same."
+    }
+  }
+}

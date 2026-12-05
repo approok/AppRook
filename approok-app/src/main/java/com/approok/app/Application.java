@@ -43,9 +43,9 @@ public interface Application {
 	/**
 	 * Receives the deployed runtime. Register application work that needs its running services here.
 	 *
-	 * @param wiApplication deployed runtime
+	 * @param arApplication deployed runtime
 	 */
-	public void deployed(WiApplication wiApplication);
+	public void deployed(WiApplication arApplication);
 
 	/**
 	 * Stops application-owned work and then stops the runtime. Finish pending cleanup before calling

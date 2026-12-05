@@ -26,10 +26,10 @@ public class LangProviderByConfigApp extends AbstractApplication {
 	}
 
 	@Override
-	public void deployed(WiApplication wiApplication) {
-		System.out.println(wiApplication.lang().val("category-list.chair.gamer"));
-		wiApplication.setLocale(Locale.forLanguageTag("tr-TR"));
-		System.out.println(wiApplication.lang().val("category-list.chair.gamer"));
+	public void deployed(WiApplication arApplication) {
+		System.out.println(arApplication.lang().val("category-list.chair.gamer"));
+		arApplication.setLocale(Locale.forLanguageTag("tr-TR"));
+		System.out.println(arApplication.lang().val("category-list.chair.gamer"));
 	}
 	
 	 @Override

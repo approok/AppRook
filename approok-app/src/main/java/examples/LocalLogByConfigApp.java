@@ -23,10 +23,10 @@ public class LocalLogByConfigApp extends AbstractApplication {
 
 	int l =0;
 	@Override
-	public void deployed(WiApplication wiApplication) {
+	public void deployed(WiApplication arApplication) {
 	try {
-			wiApplication.periodic(h -> {
-				wiApplication.logger().error("tesst log -> "+ l);
+			arApplication.periodic(h -> {
+				arApplication.logger().error("tesst log -> "+ l);
 				l++;
 			}, 100, 1000);
 
