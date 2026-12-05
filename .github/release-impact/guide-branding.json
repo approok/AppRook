@@ -83,9 +83,9 @@
       ]
     },
     "site": {
-      "state": "pending",
-      "owner": "AppRook website maintainers",
-      "note": "Verify the updated versioned guides and API descriptions on the public website after deployment."
+      "state": "ready",
+      "note": "Verified the eight updated guide pages and 25 Javadoc pages on approok.com against deployed site commit 0010e06. Both 0.1.0 documentation index hashes match the release manifest.",
+      "url": "https://approok.com/docs/0.1.0/release-manifest.json"
     },
     "demo": {
       "state": "not-needed",
