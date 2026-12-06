@@ -2,6 +2,7 @@ package com.approok.web.config;
 
 import java.io.Serializable;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import io.netty.handler.codec.http.HttpMethod;
@@ -35,6 +36,12 @@ public class CorsConfig implements Serializable {
 	/** Allow. */
 	@JsonProperty(value = "allow")
 	private boolean allow = DEFAULT_ALLOW_CROSS_ORIGIN;
+	@JsonProperty("allowCredentials")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Boolean allowCredentials;
+	@JsonProperty("allowAdditionalNullOrigin")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Boolean allowAdditionalNullOrigin;
 	/** Allowed headers. */
 	@JsonProperty(value = "allowedHeaders")
 	private String[] allowedHeaders;
@@ -127,13 +134,45 @@ public class CorsConfig implements Serializable {
 	}
 
 	/**
-	 * Builds a Netty configuration from the current origin, headers and methods. The generated
-	 * policy allows credentials and null origins. An unspecified header list allows all headers.
+	 * Controls whether this policy advertises support for credentialed requests.
+	 * The legacy behavior is enabled when no value is supplied.
+	 *
+	 * @param allowCredentials whether to allow credentials
+	 * @return this CORS configuration
+	 */
+	public CorsConfig allowCredentials(boolean allowCredentials) {
+		this.allowCredentials = allowCredentials;
+		return this;
+	}
+
+	/**
+	 * Controls whether a policy adds the literal null origin to its configured origin.
+	 * To exclude null origins, use an explicit, non-null origin and disable this option.
+	 * An unrestricted origin policy covers all origins. The legacy behavior adds null
+	 * origins when no value is supplied.
+	 *
+	 * @param allowAdditionalNullOrigin whether to add the null origin
+	 * @return this CORS configuration
+	 */
+	public CorsConfig allowAdditionalNullOrigin(boolean allowAdditionalNullOrigin) {
+		this.allowAdditionalNullOrigin = allowAdditionalNullOrigin;
+		return this;
+	}
+
+	/**
+	 * Builds a Netty configuration using the configured origin, capabilities, headers and methods.
+	 * An unspecified header list emits the wildcard header value.
 	 *
 	 * @return Netty policy for pipeline installation
-	 */ 
+	 */
 	public io.netty.handler.codec.http.cors.CorsConfig toNettyCorsConfig() {
-		CorsConfigBuilder builder = CorsConfigBuilder.forOrigin(origins).allowNullOrigin().allowCredentials();
+		CorsConfigBuilder builder = CorsConfigBuilder.forOrigin(origins);
+		if (!Boolean.FALSE.equals(allowAdditionalNullOrigin)) {
+			builder.allowNullOrigin();
+		}
+		if (!Boolean.FALSE.equals(allowCredentials)) {
+			builder.allowCredentials();
+		}
 		if (allowedHeaders != null) { 
 			builder.allowedRequestHeaders(allowedHeaders);
 		}else {

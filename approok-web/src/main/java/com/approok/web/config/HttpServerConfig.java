@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.approok.core.Arguments;
 import com.approok.core.SslConfig;
 import com.approok.core.async.Handler;
@@ -166,6 +167,7 @@ public class HttpServerConfig extends AbstractTCPServerConfig {
 	private AccessEntries accessEntry = AccessEntry.any();
 	/** HTTP paths. */
 	private Map<String, String> httpPaths;
+	private boolean confineStaticFilesToRoot;
 	/** Allowed static file types. */
 	private List<String> allowedStaticFileTypes = DEFAULT_ALLOWED_STATIC_FILE_TYPES;
 
@@ -530,6 +532,26 @@ public class HttpServerConfig extends AbstractTCPServerConfig {
 	 */
 	public void setAllowedStaticFileTypes(List<String> allowedStaticFileTypes) {
 		this.allowedStaticFileTypes = allowedStaticFileTypes;
+	}
+
+	/**
+	 * Returns whether static routes are confined to the real path of their configured root.
+	 * This policy defaults to disabled for compatibility with existing mounts.
+	 *
+	 * @return whether root confinement is enabled
+	 */
+	@JsonInclude(JsonInclude.Include.NON_DEFAULT)
+	public boolean isConfineStaticFilesToRoot() {
+		return confineStaticFilesToRoot;
+	}
+
+	/**
+	 * Enables real-path checks for static files and directory indexes on this listener.
+	 *
+	 * @param confineStaticFilesToRoot whether to require the file to stay inside its mount
+	 */
+	public void setConfineStaticFilesToRoot(boolean confineStaticFilesToRoot) {
+		this.confineStaticFilesToRoot = confineStaticFilesToRoot;
 	}
 
 	/** {@return the configured HTTP path mappings for static content} */

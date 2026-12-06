@@ -1,11 +1,15 @@
 package com.approok.web.http;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.net.URLDecoder;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.SimpleDateFormat;
@@ -22,6 +26,7 @@ import com.approok.core.async.Handler;
 import com.approok.core.buffer.Buffer;
 import com.approok.web.HttpUtil;
 import com.approok.web.http.route.HttpRoute;
+import com.approok.web.http.route.HttpRouteMatcher;
 import com.approok.web.http.route.HttpRouter;
 
 import io.netty.handler.codec.http.FullHttpResponse;
@@ -200,6 +205,9 @@ public class HttpStaticFileHandler implements Handler<HttpRoutingContext> {
 	}
 
 	private File findStaticFile(HttpRoutingContext ctx) throws Exception {
+		if (mRouter.getHttpServer().getConfig().isConfineStaticFilesToRoot()) {
+			return findConfinedStaticFile(ctx);
+		}
 		// Decode the path.
 		try {
 			String root = mRoute.getPath().getPath();
@@ -252,6 +260,73 @@ public class HttpStaticFileHandler implements Handler<HttpRoutingContext> {
 			throw e;
 		}
 
+	}
+
+	private File findConfinedStaticFile(HttpRoutingContext ctx) {
+		String mount = mRoute.getPath().getPath();
+		String path = HttpRouteMatcher.path(ctx.request().uri());
+		if (!HttpRouteMatcher.within(path, mount)) {
+			HttpUtil.endResponse(ctx.response(), HttpResponseStatus.NOT_FOUND);
+			return null;
+		}
+
+		String suffix = path.substring(mount.equals("/") ? 1 : mount.length());
+		String relativeName = suffix.startsWith("/") ? suffix.substring(1) : suffix;
+		if (relativeName.startsWith(".") || relativeName.contains("/.")) {
+			HttpUtil.endResponse(ctx.response(), HttpResponseStatus.NOT_FOUND);
+			return null;
+		}
+		if (INSECURE_URI.matcher(relativeName).matches()) {
+			HttpUtil.endResponse(ctx.response(), HttpResponseStatus.FORBIDDEN);
+			return null;
+		}
+
+		try {
+			Path file = resolveConfinedFile(mRoute.getPath().getStaticFile(), relativeName);
+			if (file.toFile().isHidden()) {
+				HttpUtil.endResponse(ctx.response(), HttpResponseStatus.NOT_FOUND);
+			} else if (!mRouter.getHttpServer().getConfig().getAllowedStaticFileTypes()
+					.contains(FilenameUtils.getExtension(file.getFileName().toString()))) {
+				HttpUtil.endResponse(ctx.response(), HttpResponseStatus.FORBIDDEN);
+			} else {
+				return file.toFile();
+			}
+		} catch (InvalidPathException invalidPath) {
+			HttpUtil.endResponse(ctx.response(), HttpResponseStatus.BAD_REQUEST);
+		} catch (AccessDeniedException denied) {
+			HttpUtil.endResponse(ctx.response(), HttpResponseStatus.FORBIDDEN);
+		} catch (IOException missingOrUnreadable) {
+			HttpUtil.endResponse(ctx.response(), HttpResponseStatus.NOT_FOUND);
+		}
+		return null;
+	}
+
+	static Path resolveConfinedFile(Path configuredRoot, String relativeName) throws IOException {
+		Path root = configuredRoot.toRealPath();
+		Path file = realPathWithin(root, root.resolve(relativeName).normalize());
+		if (Files.isDirectory(file)) {
+			file = realPathWithin(root, file.resolve("index.html"));
+		}
+		if (!Files.isRegularFile(file)) {
+			throw new NoSuchFileException(file.toString());
+		}
+		return file;
+	}
+
+	private static Path realPathWithin(Path root, Path candidate) throws IOException {
+		if (!candidate.startsWith(root)) {
+			throw new AccessDeniedException(candidate.toString());
+		}
+		Path real = candidate.toRealPath();
+		if (!real.startsWith(root)) {
+			throw new AccessDeniedException(candidate.toString());
+		}
+		for (Path part : root.relativize(real)) {
+			if (part.toString().startsWith(".")) {
+				throw new NoSuchFileException(candidate.toString());
+			}
+		}
+		return real;
 	}
 
 }
