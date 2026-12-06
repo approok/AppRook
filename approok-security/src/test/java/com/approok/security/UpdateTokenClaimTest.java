@@ -10,6 +10,7 @@ import com.approok.core.async.Future;
 import com.approok.core.async.Handler;
 import com.approok.core.json.JsonObject;
 import com.approok.security.type.Algorithms;
+import com.approok.security.type.TokenStatus;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import org.junit.jupiter.api.Test;
@@ -21,11 +22,15 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class UpdateTokenClaimTest {
     private static final String TEST_SECRET = "local-test-signing-key";
     private static final String TOKEN_ID = "language-test";
+    private static final String ISSUER = "urn:test:issuer";
+    private static final String AUDIENCE = "urn:test:audience";
     private final LocalTokenCache cache = new LocalTokenCache();
 
     @Test
@@ -70,6 +75,63 @@ class UpdateTokenClaimTest {
         assertEquals(1, cache.queries);
     }
 
+    @Test
+    void unconfiguredProviderStillAcceptsAndIssuesTokensWithoutIssuerOrAudience() throws Exception {
+        var provider = provider(false);
+        assertTrue(verify(provider, signedToken()).isValid());
+        var token = JWT.decode(issue(provider, null).result().getToken());
+        assertNull(token.getIssuer());
+        assertFalse(token.getClaims().containsKey("aud"));
+        assertEquals("wilabsAuth", JWT.decode(issue(provider, "wilabsAuth").result().getToken()).getIssuer());
+    }
+
+    @Test
+    void configuredProviderUsesIssuerAndAudienceForIssuance() throws Exception {
+        var provider = provider(false);
+        provider.getAuthOptions().setExpectedIssuer(ISSUER);
+        provider.getAuthOptions().setExpectedAudience(AUDIENCE);
+        var issued = issue(provider, null);
+        assertTrue(issued.succeeded());
+        assertEquals(ISSUER, issued.result().getIssuer());
+        var token = JWT.decode(issued.result().getToken());
+        assertEquals(ISSUER, token.getIssuer());
+        assertEquals(List.of(AUDIENCE), token.getAudience());
+        assertTrue(verify(provider, issued.result().getToken()).isValid());
+        assertTrue(issue(provider, "urn:test:another-issuer").failed());
+    }
+
+    @Test
+    void configuredChecksRejectMissingAndMismatchedClaimsBeforeManagedCacheAccess() throws Exception {
+        var provider = provider(true);
+        provider.getAuthOptions().setExpectedIssuer(ISSUER);
+        provider.getAuthOptions().setExpectedAudience(AUDIENCE);
+        for (String token : List.of(signedToken(null, AUDIENCE), signedToken(ISSUER),
+                signedToken("urn:test:another-issuer", AUDIENCE), signedToken(ISSUER, "urn:test:another-audience"))) {
+            assertFalse(verify(provider, token).isValid());
+            assertFalse(updateLanguage(provider, token).isValid());
+        }
+        assertEquals(0, cache.queries);
+        var metadata = new Token.Meta();
+        metadata.setId(TOKEN_ID);
+        metadata.setStatus(TokenStatus.USED);
+        cache.store().put(TOKEN_ID, QueueEntry.create(1, metadata));
+        String matching = signedToken(ISSUER, "urn:test:another-audience", AUDIENCE);
+        Token verified = verify(provider, matching);
+        assertTrue(verified.isValid(), verified::getExceptionMessage);
+        Token updated = updateLanguage(provider, matching);
+        assertTrue(updated.isValid(), updated::getExceptionMessage);
+        assertEquals(2, cache.queries);
+    }
+
+    @Test
+    void optionalClaimsAreReadFromJsonAndWhitespaceValuesAreRejected() {
+        var options = AuthOptions.of(new JsonObject().put("expectedIssuer", ISSUER).put("expectedAudience", AUDIENCE));
+        assertEquals(ISSUER, options.getExpectedIssuer());
+        assertEquals(AUDIENCE, options.getExpectedAudience());
+        assertThrows(IllegalArgumentException.class, () -> options.setExpectedIssuer(" "));
+        assertThrows(IllegalArgumentException.class, () -> options.setExpectedAudience(""));
+    }
+
     private JWTAuthProviderImpl provider(boolean manageTokens) throws Exception {
         var options = AuthOptions.secretAuothOptions(TEST_SECRET, Algorithms.HS256, manageTokens, 0);
         var provider = AbstractJWTAuthProvider.create(null, options);
@@ -78,9 +140,30 @@ class UpdateTokenClaimTest {
     }
 
     private static String signedToken() {
+        return signedToken(null);
+    }
+
+    private static String signedToken(String issuer, String... audiences) {
         var claim = new JsonObject().put("userLang", "en").put("otpToken", false);
-        return JWT.create().withHeader(Map.of("id", TOKEN_ID))
-                .withClaim("claim", claim.encode()).sign(Algorithm.HMAC256(TEST_SECRET));
+        var builder = JWT.create().withHeader(Map.of("id", TOKEN_ID)).withClaim("claim", claim.encode());
+        if (issuer != null) builder.withIssuer(issuer);
+        if (audiences.length > 0) builder.withAudience(audiences);
+        return builder.sign(Algorithm.HMAC256(TEST_SECRET));
+    }
+
+    private static AsyncResult<Token> issue(JWTAuthProviderImpl provider, String issuer) {
+        var completions = new ArrayList<AsyncResult<Token>>();
+        provider.generateToken(new JsonObject().put("otpToken", false), issuer, null, null, completions::add);
+        assertEquals(1, completions.size());
+        return completions.getFirst();
+    }
+
+    private static Token verify(JWTAuthProviderImpl provider, String token) {
+        var completions = new ArrayList<AsyncResult<Token>>();
+        provider.verifyToken(token, completions::add);
+        assertEquals(1, completions.size());
+        assertTrue(completions.getFirst().succeeded());
+        return completions.getFirst().result();
     }
 
     private static Token updateLanguage(JWTAuthProviderImpl provider, String token) {
@@ -98,6 +181,12 @@ class UpdateTokenClaimTest {
 
         LocalTokenCache() {
             super(null, null);
+        }
+
+        @Override
+        public synchronized Future<QueueEntry<Token.Meta>> put(Object key, QueueEntry<Token.Meta> value) {
+            store().put(key, value);
+            return Future.succeededFuture(value);
         }
 
         @Override
