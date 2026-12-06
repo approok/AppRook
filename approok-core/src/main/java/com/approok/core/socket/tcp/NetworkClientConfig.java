@@ -11,6 +11,25 @@ public class NetworkClientConfig extends SSLNetworkConfig {
 
 	private static final long serialVersionUID = 6331454039507028655L;
 
+	private int maxInboundFrameBytes;
+
+	/** {@return the inbound serialized frame limit, or zero for legacy behavior} */
+	public int getMaxInboundFrameBytes() {
+		return maxInboundFrameBytes;
+	}
+
+	/**
+	 * Sets the maximum serialized body size, excluding the TCP delimiter.
+	 *
+	 * @param maxInboundFrameBytes positive byte limit, or zero to leave the legacy transport limit unset
+	 * @return this configuration
+	 */
+	public NetworkClientConfig setMaxInboundFrameBytes(int maxInboundFrameBytes) {
+		if (maxInboundFrameBytes < 0) throw new IllegalArgumentException("TCP frame limit cannot be negative");
+		this.maxInboundFrameBytes = maxInboundFrameBytes;
+		return this;
+	}
+
 	/**
 	 * The default value of connect timeout = 2000 ms
 	 */
@@ -81,6 +100,7 @@ public class NetworkClientConfig extends SSLNetworkConfig {
 		super(other);
 		this.clusterMessages = clusterMessages;
 		if (other instanceof NetworkClientConfig client) {
+			maxInboundFrameBytes = client.maxInboundFrameBytes;
 			connectTimeout = client.connectTimeout;
 			responseTimeout = client.responseTimeout;
 			eventLoopGroupThreads = client.eventLoopGroupThreads;

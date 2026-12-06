@@ -56,6 +56,7 @@ public class CommunicationSpiConfig extends SSLNetworkConfig {
 	private ClientAuth clientAuth = TCPServerConfig.DEFAULT_CLIENT_AUTH;
 	/** Sni. */
 	private boolean sni = TCPServerConfig.DEFAULT_SNI;
+	private int maxInboundFrameBytes;
 
 	private boolean requirePeerAuthentication;
 	private Set<String> allowedSerializedTypes = Set.of();
@@ -137,6 +138,7 @@ public class CommunicationSpiConfig extends SSLNetworkConfig {
 	public NetworkClientConfig getClientConfig() {
 		if (mClientConfig == null) {
 			mClientConfig = new NetworkClientConfig(this);
+			mClientConfig.setMaxInboundFrameBytes(maxInboundFrameBytes);
 			mClientConfig.setConnectTimeout(connectTimeout);
 			mClientConfig.setTrustAll(trustAll);
 			mClientConfig.setReconnectAttempts(reconnectAttempts);
@@ -160,12 +162,33 @@ public class CommunicationSpiConfig extends SSLNetworkConfig {
 				mServerConfig.setPort(localAddress.port());
 				mServerConfig.setHost(localAddress.host() == null ? localAddress.hostName() : localAddress.host());
 			}
+			mServerConfig.setMaxInboundFrameBytes(maxInboundFrameBytes);
 			mServerConfig.setAcceptBacklog(acceptBacklog);
 			mServerConfig.setClientAuth(clientAuth);
 			mServerConfig.setSni(sni);
 		}
 
 		return mServerConfig;
+	}
+
+	/** {@return the inbound serialized frame limit, or zero for legacy behavior} */
+	public int getMaxInboundFrameBytes() {
+		return maxInboundFrameBytes;
+	}
+
+	/**
+	 * Sets the maximum inbound serialized message size for cluster TCP connections.
+	 * Configure before starting the listener or opening connections.
+	 *
+	 * @param maxInboundFrameBytes positive byte limit excluding the delimiter, or zero for legacy behavior
+	 * @return this communication configuration
+	 */
+	public CommunicationSpiConfig setMaxInboundFrameBytes(int maxInboundFrameBytes) {
+		if (maxInboundFrameBytes < 0) throw new IllegalArgumentException("TCP frame limit cannot be negative");
+		this.maxInboundFrameBytes = maxInboundFrameBytes;
+		if (mServerConfig != null) mServerConfig.setMaxInboundFrameBytes(maxInboundFrameBytes);
+		if (mClientConfig != null) mClientConfig.setMaxInboundFrameBytes(maxInboundFrameBytes);
+		return this;
 	}
 
 	/**

@@ -1,6 +1,5 @@
 package com.approok.core.socket.tcp;
 
-import com.approok.core.buffer.Buffer;
 import com.approok.core.message.AbstractInteractMessage;
 import com.approok.core.socket.AbstractNetworkSocket;
 import com.approok.core.socket.AbstractServer;
@@ -65,12 +64,7 @@ public class TCPServerHandlerAdapter extends AbstractServerHandlerAdapter<TCPMes
 			ctx.close();
 			return;
 		}
-		Buffer chunk = Buffer.buffer(msg);
-		try {
-			getSocket().internalInboundHandler.handle(chunk, ctx.channel().hashCode());
-		} finally {
-			chunk.release();
-		}
+		getSocket().receiveBytes(msg, ctx.channel().hashCode());
 	}
 
 	@Override
