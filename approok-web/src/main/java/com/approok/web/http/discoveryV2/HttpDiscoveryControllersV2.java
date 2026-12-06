@@ -5,7 +5,10 @@ import com.approok.core.buffer.Buffer;
 import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonObject;
 import com.approok.web.HttpUtil;
+import com.approok.web.http.HttpHeaderValues;
+import com.approok.web.http.HttpHeaders;
 import com.approok.web.http.HttpRoutingContext;
+import com.approok.web.http.HttpServerResponse;
 import com.approok.web.http.route.HttpRouter;
 
 import io.netty.handler.codec.http.HttpMethod;
@@ -120,24 +123,42 @@ public final class HttpDiscoveryControllersV2 {
 							return;
 						}
 
-						JsonObject status = discovery.getJoinStatus(token);
-						if (status == null) {
-							HttpUtil.endResponse(routing.response(), HttpResponseStatus.NOT_FOUND,
-									new JsonObject().put("status", "failed").put("cause", "token not found"));
-							return;
-						}
-
-						HttpResponseStatus httpStatus = HttpResponseStatus.OK;
-						String s = status.getString("status");
-						if ("pending".equalsIgnoreCase(s) || "connecting".equalsIgnoreCase(s)) {
-							httpStatus = HttpResponseStatus.ACCEPTED;
-						}
-
-						HttpUtil.endResponse(routing.response(), httpStatus, status);
+						HttpServerResponse response = routing.response();
+						Object requestedWait = body.getValue("waitMillis");
+						long waitMillis = requestedWait instanceof Number delay ? delay.longValue() : 0;
+						if (waitMillis > 0 && !response.isKeepAlive()
+								&& discovery.awaitJoinStatus(token, waitMillis, response.getChannelContext().channel(),
+										status -> writeJoinStatus(response, status, true), response::release)) return;
+						writeJoinStatus(response, discovery.getJoinStatus(token), false);
 					} catch (Exception e) {
 						HttpUtil.endResponse(routing.response(), HttpResponseStatus.INTERNAL_SERVER_ERROR,
 								new JsonObject().put("status", "failed").put("cause", e.getMessage()));
 					}
 				});
+	}
+
+	private static void writeJoinStatus(HttpServerResponse response, JsonObject status, boolean waited) {
+		HttpResponseStatus code;
+		if (status == null) {
+			code = HttpResponseStatus.NOT_FOUND;
+			status = new JsonObject().put("status", "failed").put("cause", "token not found");
+		} else {
+			if (waited) status.put("waited", true);
+			String stage = status.getString("status");
+			code = "pending".equalsIgnoreCase(stage) || "connecting".equalsIgnoreCase(stage)
+					? HttpResponseStatus.ACCEPTED : HttpResponseStatus.OK;
+		}
+
+		Buffer body = status.toBuffer();
+		try {
+			response.putHeader(HttpHeaders.CONTENT_TYPE, HttpHeaderValues.APPLICATION_JSON);
+			response.setStatus(code);
+			response.write(body);
+			response.end();
+		} finally {
+			body.release();
+			// An already closed channel rejects end() before taking ownership of the response.
+			if (!response.closed() && !response.getChannelContext().channel().isOpen()) response.release();
+		}
 	}
 }

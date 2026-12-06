@@ -1,0 +1,78 @@
+{
+  "change": "Wake queued HTTP Discovery V2 joins with negotiated status long polling",
+  "owner": "AppRook maintainers",
+  "next": "Assign a target release and run the delivery and Java checks with the review-approved scoped patch.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "The coordinator holds at most one status request per pending token and wakes it when the token becomes active.",
+      "files": [
+        "approok-web/src/main/java/com/approok/web/http/discoveryV2/HttpDiscoveryV2.java",
+        "approok-web/src/main/java/com/approok/web/http/discoveryV2/HttpDiscoveryClientV2.java",
+        "approok-web/src/main/java/com/approok/web/http/discoveryV2/HttpDiscoveryControllersV2.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Tests cover legacy polling overrides, short-hold retry cadence, the join deadline, the hold limit, duplicate requests, connection cleanup, active-join expiry, and coordinator recovery.",
+      "files": [
+        "approok-web/src/test/java/com/approok/web/http/discoveryV2/HttpDiscoveryJoinStatusTest.java",
+        "approok-app/src/test/java/com/approok/app/DiscoveryLifecycleIT.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The protocol extension ships in the existing Web module."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The architecture guide describes negotiation, fallback, and the hold deadline.",
+      "files": [
+        "approok-app/docs/architecture/http-discovery-v2.md"
+      ]
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The client negotiates the capability during the existing join sequence."
+    },
+    "api": {
+      "state": "ready",
+      "note": "The HTTP status protocol adds optional capability and wait fields.",
+      "files": [
+        "approok-app/docs/architecture/http-discovery-v2.md"
+      ]
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The capability uses existing discovery endpoints and response timeouts."
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "Existing examples automatically use the protocol supported by their coordinator."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The optional HTTP fields do not change configuration files."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The source architecture guide covers this change."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "Loopback tests cover the queued join sequence."
+    },
+    "notes": {
+      "state": "pending",
+      "note": "Add the negotiated status wait to the versioned release notes when a release is assigned.",
+      "owner": "AppRook maintainers"
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Older coordinators and clients continue to use the original status requests."
+    }
+  }
+}

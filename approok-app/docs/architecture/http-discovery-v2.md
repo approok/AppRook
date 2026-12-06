@@ -2,8 +2,6 @@
 
 This note documents how **HTTP Discovery V2** works in the current codebase: how nodes join, how the comm-socket **mesh** is built, how *node left* is detected, and how topology-change events propagate into caching and the event bus.
 
-> Scope: this reflects the current implementation as of 2026-02-23.
-
 ---
 
 ## Key concepts (what the terms mean in this codebase)
@@ -86,7 +84,11 @@ The joining node:
 2. Calls `POST joinRequest` with a *join entry* describing itself.
 3. Receives `{ token: ... }` (and sometimes `{ members: [...] }` immediately).
 
-If `members` is not returned immediately, the joiner polls `joinStatus` until a `result` list is available.
+If `members` is not returned immediately, the joiner calls `POST joinStatus` until a `result` list is available. A coordinator that supports long polling adds `joinStatusWaitMillis` to a pending `joinRequest` response. The joiner may send `{"token":"…","waitMillis":2000}` using `Connection: close`. The maximum hold is 2,000 ms.
+
+The coordinator holds at most one request per pending token and replies when it activates the token or the HTTP hold expires. A held response includes `waited: true`. A timed-out hold may still return `pending`. Clients count time already spent waiting toward the next polling interval. Closing the HTTP connection cancels the hold. Token expiry and coordinator shutdown also clear the waiter.
+
+A client that sees no capability uses the original one-second polling interval. A status request without `waitMillis`, or on a persistent HTTP connection, returns the current status immediately. The existing response codes, token lifetime, and single active join rule still apply.
 
 ### Step 2 — Discovery server enqueues join (single active joiner)
 

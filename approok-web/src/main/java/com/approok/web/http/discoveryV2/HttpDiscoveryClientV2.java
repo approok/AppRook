@@ -1,6 +1,7 @@
 package com.approok.web.http.discoveryV2;
 
 import java.net.URL;
+import java.util.concurrent.TimeUnit;
 
 import com.approok.core.Context;
 import com.approok.core.async.AsyncResult;
@@ -25,6 +26,8 @@ import io.netty.handler.codec.http.HttpResponseStatus;
  * step-by-step.
  */
 public class HttpDiscoveryClientV2 {
+
+	private static final long JOIN_STATUS_TIMEOUT_MARGIN_MILLIS = 100;
 
 	private final Context context;
 	private URL discoveryURL;
@@ -249,13 +252,19 @@ public class HttpDiscoveryClientV2 {
 	 * @param handler callback that receives the JSON object result or a reported failure
 	 */
 	public void requestJoinStatus(String token, Handler<AsyncResult<JsonObject>> handler) {
+		requestJoinStatus(token, 0, handler);
+	}
+
+	private void requestJoinStatus(String token, long waitMillis, Handler<AsyncResult<JsonObject>> handler) {
 		final HttpClient httpClient;
 		try {
 			httpClient = createClient();
 			HttpClientRequest req = httpClient.post(getDiscoveryURL().getPort(), getDiscoveryURL().getHost(),
 					buildPath(HttpDiscoveryControllersV2.ROUTE_DISCOVERY_JOIN_STATUS));
 			req.headers().add(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
-			req.go(new JsonObject().put("token", token)).onComplete(response -> {
+			var body = new JsonObject().put("token", token);
+			if (waitMillis > 0) body.put("waitMillis", waitMillis);
+			req.go(body).onComplete(response -> {
 				if (response.failed()) {
 					httpClient.close();
 					handler.handle(Future.failedFuture(response.cause()));
@@ -294,21 +303,39 @@ public class HttpDiscoveryClientV2 {
 	 */
 	public void waitForJoinResult(String token, long intervalMs, long timeoutMs,
 			Handler<AsyncResult<JsonArray>> handler) {
-		long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMs);
-		waitForJoinResult0(token, intervalMs, deadline, handler);
+		waitForJoinResult(token, intervalMs, timeoutMs, 0, handler);
 	}
 
-	private void waitForJoinResult0(String token, long intervalMs, long deadline, Handler<AsyncResult<JsonArray>> handler) {
-		if (System.nanoTime() - deadline >= 0) {
+	void waitForJoinResult(String token, long intervalMs, long timeoutMs, long supportedWaitMillis,
+			Handler<AsyncResult<JsonArray>> handler) {
+		long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+		long maxWait = 0;
+		var config = supportedWaitMillis > 0 ? getHttpClientConfig() : null;
+		if (config != null) {
+			long responseTimeout = config.getResponseTimeout();
+			maxWait = Math.min(supportedWaitMillis, HttpDiscoveryV2.MAX_JOIN_STATUS_WAIT_MILLIS);
+			if (responseTimeout > 0) maxWait = Math.min(maxWait, responseTimeout - JOIN_STATUS_TIMEOUT_MARGIN_MILLIS);
+		}
+		waitForJoinResult0(token, intervalMs, deadline, Math.max(0, maxWait), handler);
+	}
+
+	private void waitForJoinResult0(String token, long intervalMs, long deadline, long maxWait,
+			Handler<AsyncResult<JsonArray>> handler) {
+		long requestedAt = System.nanoTime();
+		long remainingBeforeRequest = deadline - requestedAt;
+		if (remainingBeforeRequest <= 0) {
 			handler.handle(Future.failedFuture("Join status timeout"));
 			return;
 		}
-		requestJoinStatus(token, status -> {
+		long waitMillis = Math.min(maxWait, Math.max(0,
+				TimeUnit.NANOSECONDS.toMillis(remainingBeforeRequest) - JOIN_STATUS_TIMEOUT_MARGIN_MILLIS));
+		Handler<AsyncResult<JsonObject>> statusReceived = status -> {
 			if (status.failed()) {
 				handler.handle(Future.failedFuture(status.cause()));
 				return;
 			}
-			long remaining = deadline - System.nanoTime();
+			long receivedAt = System.nanoTime();
+			long remaining = deadline - receivedAt;
 			if (remaining <= 0) {
 				handler.handle(Future.failedFuture("Join status timeout"));
 				return;
@@ -324,16 +351,25 @@ public class HttpDiscoveryClientV2 {
 				handler.handle(Future.succeededFuture(members));
 				return;
 			}
-			long delay = Math.min(intervalMs, Math.max(1, java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(remaining)));
+			boolean waited = waitMillis > 0 && Boolean.TRUE.equals(status.result().getValue("waited"));
+			long delay = intervalMs;
+			if (waited) {
+				// A hold clipped by the HTTP timeout must not increase request frequency.
+				long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(receivedAt - requestedAt);
+				delay = Math.max(1, intervalMs - elapsedMillis);
+			}
+			long retryDelay = Math.min(delay, Math.max(1, TimeUnit.NANOSECONDS.toMillis(remaining)));
 			try {
+				Runnable retry = () -> waitForJoinResult0(token, intervalMs, deadline, maxWait, handler);
 				var group = clientGroup;
-				if (group == null) getContext().timer(ignored -> waitForJoinResult0(token, intervalMs, deadline, handler), delay);
-				else group.schedule(() -> waitForJoinResult0(token, intervalMs, deadline, handler),
-						delay, java.util.concurrent.TimeUnit.MILLISECONDS);
+				if (group == null) getContext().timer(ignored -> retry.run(), retryDelay);
+				else group.schedule(retry, retryDelay, TimeUnit.MILLISECONDS);
 			} catch (java.util.concurrent.RejectedExecutionException stopped) {
 				handler.handle(Future.failedFuture(stopped));
 			}
-		});
+		};
+		if (waitMillis > 0) requestJoinStatus(token, waitMillis, statusReceived);
+		else requestJoinStatus(token, statusReceived);
 	}
 
 	// Legacy method kept for now (will be removed after migration)
