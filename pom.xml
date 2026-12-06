@@ -42,6 +42,7 @@
     <module>approok-observability</module>
     <module>providers/provider-core</module>
     <module>providers/provider-bigquery</module>
+    <module>providers/provider-snowflake</module>
     <module>providers/provider-duckdb</module>
     <module>providers/provider-h2</module>
     <module>providers/provider-clickhouse</module>

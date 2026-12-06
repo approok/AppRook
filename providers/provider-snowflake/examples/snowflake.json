@@ -1,0 +1,16 @@
+{
+  "url": "jdbc:snowflake://my-org-my-account.snowflakecomputing.com/",
+  "poolSize": 2,
+  "preInitialize": false,
+  "properties": {
+    "user": "APPROOK_REPORTING",
+    "authenticator": "SNOWFLAKE_JWT",
+    "private_key_file": "/run/secrets/snowflake-key.p8",
+    "warehouse": "ANALYTICS_WH",
+    "db": "ANALYTICS",
+    "schema": "PUBLIC",
+    "role": "REPORT_READER",
+    "loginTimeout": 15,
+    "JDBC_QUERY_RESULT_FORMAT": "JSON"
+  }
+}

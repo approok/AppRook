@@ -90,6 +90,12 @@
 		</dependency>
 		<dependency>
 			<groupId>com.approok.provider</groupId>
+			<artifactId>provider-snowflake</artifactId>
+			<version>${project.version}</version>
+			<optional>true</optional>
+		</dependency>
+		<dependency>
+			<groupId>com.approok.provider</groupId>
 			<artifactId>provider-duckdb</artifactId>
 			<version>${project.version}</version>
 			<optional>true</optional>

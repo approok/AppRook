@@ -60,6 +60,7 @@ public class SQLProviderBuilder implements DataSourceProviderBuilder<SQLProvider
                 case ClickHouse -> createOptional("clickhouse", pool -> ClickHouseSupport.create(pool));
                 case CockroachDB -> createOptional("cockroachdb", pool -> CockroachDbSupport.create(pool));
                 case BigQuery -> createOptional("bigquery", pool -> BigQuerySupport.create(pool));
+                case Snowflake -> createOptional("snowflake", pool -> SnowflakeSupport.create(pool));
                 default -> throw new IllegalArgumentException("Unsupported SQL adapter: " + connectionType);
             };
             provider.setContext(context); provider.setConnectionPool(sqlConnectionPool); provider.setCipher(cipher);
@@ -206,6 +207,13 @@ public class SQLProviderBuilder implements DataSourceProviderBuilder<SQLProvider
         static SQLProvider create(SQLConnectionPool pool) {
             requirePool(pool, com.approok.provider.bigquery.BigQueryConnectionPool.class);
             return new com.approok.provider.bigquery.BigQueryProvider();
+        }
+    }
+
+    private static final class SnowflakeSupport {
+        static SQLProvider create(SQLConnectionPool pool) {
+            requirePool(pool, com.approok.provider.snowflake.SnowflakeConnectionPool.class);
+            return new com.approok.provider.snowflake.SnowflakeProvider();
         }
     }
 
