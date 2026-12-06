@@ -7,6 +7,7 @@ import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
@@ -98,6 +99,34 @@ class PasswordMigrationTest {
 		// A digest-shaped bootstrap input is still treated as plaintext.
 		String shaped = legacyDigest(input);
 		assertTrue(fromJson("password", shaped).getPassword().equals(shaped));
+	}
+
+	@Test void legacyMd5AcceptsTheOriginalPasswordInBothRepresentations() throws Exception {
+		String password = "synthetic-example-caf\u00e9-kay\u0131t";
+		String digest = legacyDigest(password);
+		var programmatic = new SecureObject(digest, SecureObjectType.MD5);
+		var tagged = fromJson("passwordVerifier", "md5$" + digest).getPassword();
+		assertEquals(digest, SecureObject.md5(password).getValueAsString());
+
+		for (SecureObject verifier : List.of(programmatic, tagged)) {
+			assertEquals(digest, verifier.getValueAsString());
+			assertTrue(verifier.equals(password));
+			assertFalse(verifier.equals(password + "-different"));
+			assertFalse(verifier.equals(null));
+		}
+	}
+
+	@Test void legacyMd5KeepsRejectingMalformedAndNoncanonicalDigests() throws Exception {
+		String password = "synthetic-example-caf\u00e9-kay\u0131t";
+		String digest = legacyDigest(password);
+		String uppercase = digest.toUpperCase(Locale.ROOT);
+		for (String invalid : List.of(uppercase, "", digest.substring(1), digest + "0",
+				"\u00e9" + digest.substring(1))) {
+			assertFalse(new SecureObject(invalid, SecureObjectType.MD5).equals(password));
+			assertThrows(IllegalArgumentException.class, () -> fromJson("passwordVerifier", "md5$" + invalid));
+		}
+		assertFalse(new SecureObject(null, SecureObjectType.MD5).equals(password));
+		assertThrows(ClassCastException.class, () -> new SecureObject(17, SecureObjectType.MD5).equals(password));
 	}
 
 	@Test void memoryUpgradesOnlyTheMatchingLegacyRecordOnce() throws Exception {
