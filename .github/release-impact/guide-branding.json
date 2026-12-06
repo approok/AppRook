@@ -4,7 +4,7 @@
   "next": "Use the updated Javadoc sources in the next release.",
   "impact": "internal",
   "semver": "patch",
-  "target": "unassigned",
+  "target": "0.2.0",
   "outputs": {
     "code": {
       "state": "ready",

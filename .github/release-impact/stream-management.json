@@ -71,9 +71,11 @@
       "note": "The local TCP file transfer example supplies observable link outcomes."
     },
     "notes": {
-      "state": "pending",
-      "owner": "AppRook maintainers",
-      "note": "Include the process-local Stream console and authenticated snapshot in the assigned release notes."
+      "state": "ready",
+      "note": "Describe the local Stream console, its acknowledgment view and authenticated snapshot.",
+      "files": [
+        "docs/developer/release-notes-0.2.0.md"
+      ]
     },
     "migration": {
       "state": "not-needed",

@@ -4,7 +4,7 @@
   "next": "Verify pull request checks and assign the fix to a release.",
   "impact": "internal",
   "semver": "patch",
-  "target": "unassigned",
+  "target": "0.2.0",
   "outputs": {
     "code": {
       "state": "ready",
@@ -33,9 +33,11 @@
     "site": {"state": "not-needed", "note": "The existing Core module listing covers the fix."},
     "demo": {"state": "not-needed", "note": "The FIFO regression exercises the complete local polling sequence."},
     "notes": {
-      "state": "pending",
-      "owner": "AppRook maintainers",
-      "note": "Add the local FIFO polling fix to the notes when its release is assigned."
+      "state": "ready",
+      "note": "Describe local FIFO removal before the polling call returns.",
+      "files": [
+        "docs/developer/release-notes-0.2.0.md"
+      ]
     },
     "migration": {"state": "not-needed", "note": "Applications upgrade the existing Core artifact and keep their queue settings and stored data."}
   }

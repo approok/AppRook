@@ -4,7 +4,7 @@
   "next": "Verify the packaged runtime and live PostgreSQL and MySQL jobs on Java 21 and 25.",
   "impact": "feature",
   "semver": "minor",
-  "target": "unassigned",
+  "target": "0.2.0",
   "outputs": {
     "code": {
       "state": "ready",

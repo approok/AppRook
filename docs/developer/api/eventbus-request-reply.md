@@ -23,11 +23,11 @@ void request(EventBusMessage eventBusMessage, boolean enableQueue,
              boolean preferLocalConsumer, Handler<EventBusMessage> replyHandler)
 ```
 
-This overload exposes selection and queue policy. With `enableQueue=false`, an unsuccessful target search reports a failed message through the callback. For remote delivery the communication layer tracks the reply and its timeout. Inspect `succeeded()` or `failed()` on the **reply message**. A promise completed with that message can itself complete successfully while carrying a rejected quote. Read `getBodyAsJsonObject()` on the successful path and `cause()` on failure.
+This overload exposes selection and queue policy. With `enableQueue=false`, an unsuccessful target search reports a failed message through the callback. Starting with 0.2.0, the configured response timeout applies to local and remote requests. Inspect `succeeded()` or `failed()` on the **reply message**. A promise completed with that message can itself complete successfully while carrying a rejected quote. Read `getBodyAsJsonObject()` on the successful path and `cause()` on failure.
 
 | EventBus setting | Default | Applies to |
 | --- | ---: | --- |
-| `timeout` | 60,000 ms | Response timeout for a remote request, also used when registering a queued request. |
+| `timeout` | 60,000 ms | Response timeout, also used when registering a queued request. AppRook 0.1.0 applies the response timeout only to remote requests. |
 | `exploreTimeout` | 10,000 ms | Consumer discovery. |
 | `requestQueueSize` | 100 | Configured capacity of a waiting-request queue for a topic. |
 

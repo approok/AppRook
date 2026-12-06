@@ -4,7 +4,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.approok</groupId>
   <artifactId>approok-build</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <packaging>pom</packaging>
   <name>AppRook Build</name>
   <description>Parent and reactor for the AppRook Java runtime and its providers.</description>
@@ -133,7 +133,7 @@
     <profile>
       <id>release-sign</id>
       <properties>
-        <gpg.keyname>74533864DC653FD40F4E6126C31A7B1AA35B7D07</gpg.keyname>
+        <gpg.keyname>72713E22A2597F01CEC87C633D0AE2C194B8A630</gpg.keyname>
         <gpg.bestPractices>true</gpg.bestPractices>
       </properties>
       <build>

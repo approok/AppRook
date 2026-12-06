@@ -4,7 +4,7 @@
   "next": "Verify the pull request checks and include the fix in the 0.1.0 candidate.",
   "impact": "internal",
   "semver": "patch",
-  "target": "0.1.0",
+  "target": "0.2.0",
   "pr": "https://github.com/approok/AppRook/pull/2",
   "outputs": {
     "code": {

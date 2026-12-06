@@ -4,7 +4,7 @@
   "next": "Verify the examples against the current main branch in the Java checks.",
   "impact": "internal",
   "semver": "patch",
-  "target": "unassigned",
+  "target": "0.2.0",
   "outputs": {
     "code": {
       "state": "ready",

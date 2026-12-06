@@ -4,6 +4,8 @@ New to AppRook? [Read the Overview](overview/README.md), [run the bundled exampl
 
 Maven resolves AppRook 0.1.0 from Maven Central. Add Core to your own project, or use the source checkout to run the bundled examples. [0.1.0 release notes](release-notes.md)
 
+The AppRook 0.2.0 source tree adds the changes in the [0.2.0 candidate release notes](release-notes-0.2.0.md). See the [upgrade guide](migrate-0.1.0-to-0.2.0.md) for deployment changes.
+
 ## Overview
 
 [What is AppRook?](overview/README.md) follows a stock tracker from one Java process to a service that shares data with another. Read [why AppRook was created](overview/README.md#why-approok-was-created), see [what changes when someone else needs access](overview/README.md#when-someone-else-wants-to-use-your-app), or explore the [long-term vision](overview/README.md#what-i-hope-lasts).

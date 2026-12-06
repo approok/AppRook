@@ -143,23 +143,75 @@ def base_runtime_modules(base):
             if (field(model, "packaging") or "jar") == "jar" and field(model, "artifactId") not in INTERNAL}
 
 
+def last_release_records(base):
+    tags = [tag for tag in git("tag", "--merged", base, "--list", "v*").splitlines()
+            if VERSION.fullmatch(tag[1:]) and "-" not in tag]
+    if not tags:
+        return "", set()
+    tag = max(tags, key=lambda name: tuple(map(int, name[1:].split("."))))
+    commit = git("rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}")
+    version = field(ET.fromstring(git("show", f"{commit}:pom.xml")), "version")
+    if tag != f"v{version}":
+        raise ValueError(f"Previous release tag {tag} does not match the tagged POM version {version}")
+    records = git("ls-tree", "-r", "--name-only", commit, "--", IMPACT).splitlines()
+    return version, set(records)
+
+
+def check_release_record_updates(base, records, added, version):
+    release_record = f"{IMPACT}release-{version}.json"
+    if release_record not in records or release_record not in added:
+        raise ValueError(f"A stable version change must add {release_record}")
+    if json.loads(repo_file(release_record).read_text(encoding="utf-8"))["target"] != version:
+        raise ValueError(f"{release_record}: release target must match {version}")
+    previous, published_records = last_release_records(base)
+    if previous and tuple(map(int, version.split("."))) <= tuple(map(int, previous.split("."))):
+        raise ValueError(f"Release version {version} must follow the published version {previous}")
+    for path in records:
+        if path == release_record:
+            continue
+        if path in published_records:
+            raise ValueError(f"{path}: already present in the published {previous} source")
+        original = json.loads(git("show", f"{base}:{path}"))
+        updated = json.loads(repo_file(path).read_text(encoding="utf-8"))
+        if (original["impact"] == "process" or original["target"] not in {previous, version, "unassigned"}
+                or updated["target"] != version):
+            raise ValueError(f"{path}: only product records can be assigned to {version}")
+        original["target"] = version
+        old_notes = original["outputs"]["notes"]
+        new_notes = updated["outputs"]["notes"]
+        if (old_notes["state"] in {"pending", "ready"} and new_notes["state"] == "ready"
+                and f"docs/developer/release-notes-{version}.md" in new_notes.get("files", [])):
+            original["outputs"]["notes"] = new_notes
+        if original != updated:
+            raise ValueError(f"{path}: release assignment may only set the target and prepared release notes")
+    return release_record
+
+
 def changed_records(base, catalog):
     if not SHA.fullmatch(base):
         raise ValueError("PR base must be a full commit SHA")
     changes = git("diff", "--name-only", f"{base}...HEAD").splitlines()
     records = [name for name in changes if name.startswith(IMPACT) and name.endswith(".json")]
     active = [name for name in records if (ROOT / name).is_file()]
-    if len(active) != 1 or len(records) != 1:
+    if not records or len(active) != len(records):
         raise ValueError(f"Add or update one {IMPACT}<change>.json entry in this PR")
     added = git("diff", "--name-only", "--diff-filter=A", f"{base}...HEAD").splitlines()
-    before = base_runtime_modules(git("merge-base", base, "HEAD"))
+    merge_base = git("merge-base", base, "HEAD")
+    release_record = active[0]
+    version = field(parse_pom("pom.xml"), "version") if "pom.xml" in changes else ""
+    if (VERSION.fullmatch(version) and "-" not in version
+            and version != field(ET.fromstring(git("show", f"{merge_base}:pom.xml")), "version")):
+        release_record = check_release_record_updates(merge_base, active, added, version)
+    elif len(active) != 1:
+        raise ValueError(f"Add or update one {IMPACT}<change>.json entry in this PR")
+    before = base_runtime_modules(merge_base)
     after = {path for (_, artifact), (path, packaging) in catalog.items()
              if packaging == "jar" and artifact not in INTERNAL}
     new_provider = any(re.fullmatch(r"providers/provider-[^/]+/pom\.xml", name)
                        for name in set(added) | (after - before))
     runtime_paths = tuple(f"{Path(path).parent.as_posix()}/src/main/" for path in before | after)
     runtime = before != after or any(name.startswith(runtime_paths) for name in changes)
-    return active, new_provider, runtime
+    return [release_record, *(name for name in active if name != release_record)], new_provider, runtime
 
 
 def text_field(data, key):
@@ -411,8 +463,8 @@ def main():
         version, catalog, issues = check_versions(extras, args.tag)
         errors.extend(issues)
         paths, provider, runtime = changed_records(args.base, catalog) if args.base else ([], False, False)
-        for path in [PILOT] if args.pilot else paths:
-            record, issues = check_record(path, provider, runtime, args.pilot)
+        for index, path in enumerate([PILOT] if args.pilot else paths):
+            record, issues = check_record(path, provider and index == 0, runtime and index == 0, args.pilot)
             records.append(record)
             errors.extend(issues)
         if not args.pilot and not args.base:

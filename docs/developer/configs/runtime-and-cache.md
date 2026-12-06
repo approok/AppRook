@@ -18,7 +18,7 @@ When the entire runtime block is absent, `AppRookConfig.defaultConfig()` sets bo
 
 | Field in `eventBusConfig` | Default | What it controls |
 | --- | --- | --- |
-| `timeout` | `60000` ms | Response wait for a remote request. |
+| `timeout` | `60000` ms | Response wait for local and remote requests in 0.2.0. In 0.1.0 it applies to remote requests. |
 | `exploreTimeout` | `10000` ms | Time budget for finding the remote consumer before sending. Increase it only if the delay occurs during lookup. |
 | `requestQueueSize` | `100` messages | Capacity of the per-topic queue used while the EventBus resolves a destination. Its construction uses `ACCEPT_NEW` even though the config bean exposes `queueSizeMode`. |
 | `accessEntry` | Unset in a decoded `{}` | Access entries for local consumers. The Java `defaultConfig()` factory explicitly installs an “any” entry. |

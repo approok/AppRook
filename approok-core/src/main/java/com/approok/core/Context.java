@@ -53,7 +53,7 @@ public abstract class Context extends ClusterNode {
 	private static final long serialVersionUID = -1412870091772787300L;
 
 	/** Runtime version string exposed by the context. */
-	public static final String APPROOK_VERSION = "0.1.0";
+	public static final String APPROOK_VERSION = "0.2.0";
 
 	/** @deprecated Use {@link #APPROOK_VERSION}. */
 	@Deprecated

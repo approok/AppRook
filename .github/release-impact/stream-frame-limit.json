@@ -4,7 +4,7 @@
   "next": "Verify the pull request checks and assign the Stream frame limit and upgrade guidance to a future release.",
   "impact": "feature",
   "semver": "minor",
-  "target": "unassigned",
+  "target": "0.2.0",
   "outputs": {
     "code": {
       "state": "ready",

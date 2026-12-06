@@ -78,9 +78,9 @@
     },
     "notes": {
       "state": "ready",
-      "note": "Describe the external JDBC driver in the upcoming release notes.",
+      "note": "Describe the external Google JDBC artifact and link the deployment migration.",
       "files": [
-        "docs/developer/release-notes.md"
+        "docs/developer/release-notes-0.2.0.md"
       ]
     },
     "migration": {
