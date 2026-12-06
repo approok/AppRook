@@ -4,7 +4,7 @@
   "next": "Verify MQTT broker recovery and the Java 21 and Java 25 checks before merging.",
   "impact": "feature",
   "semver": "minor",
-  "target": "unassigned",
+  "target": "0.2.0",
   "outputs": {
     "code": {
       "state": "ready",

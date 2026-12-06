@@ -13,6 +13,9 @@ BASE = "1" * 40
 RECORD = ".github/release-impact/release-trace.json"
 DUCKDB_POM = "providers/provider-duckdb/pom.xml"
 CATALOG = {("com.approok.provider", "provider-duckdb"): (DUCKDB_POM, "jar")}
+RELEASE_RECORD = ".github/release-impact/release-0.2.0.json"
+POM_010 = "<project><version>0.1.0</version></project>"
+POM_020 = "<project><version>0.2.0</version></project>"
 
 
 class DeliveryGateTest(unittest.TestCase):
@@ -42,13 +45,52 @@ class DeliveryGateTest(unittest.TestCase):
 
     def test_removed_reactor_module_changes_runtime_even_if_its_files_remain(self):
         files = f"{RECORD}\npom.xml\napprook-all/pom.xml"
-        with (patch.object(trace, "git", side_effect=[files, RECORD, BASE]),
+        with (patch.object(trace, "git", side_effect=[files, RECORD, BASE, POM_010]),
+              patch.object(trace, "parse_pom", return_value=trace.ET.fromstring(POM_010)),
               patch.object(trace, "base_runtime_modules",
                            return_value={DUCKDB_POM, "approok-cipher-app/pom.xml"})):
             _, provider, runtime = trace.changed_records(BASE, CATALOG)
         self.assertTrue(runtime)
         _, errors = trace.check_record(RECORD, provider, runtime)
         self.assertIn("Runtime changes need product impact", errors)
+
+    def test_release_assignment_allows_only_existing_targets_and_prepared_notes(self):
+        original = {"target": "unassigned", "impact": "feature",
+                    "outputs": {"notes": {"state": "pending"}}}
+        notes = {"state": "ready", "files": ["docs/developer/release-notes-0.2.0.md"]}
+        updated = {**original, "target": "0.2.0", "outputs": {"notes": notes}}
+        with (patch.object(trace, "last_release_records", return_value=("0.1.0", set())),
+              patch.object(trace, "repo_file") as repo_file,
+              patch.object(trace, "git", return_value=trace.json.dumps(original))):
+            repo_file.return_value.read_text.side_effect = [
+                '{"target":"0.2.0"}', trace.json.dumps(updated)
+            ]
+            self.assertEqual(trace.check_release_record_updates(
+                BASE, [RELEASE_RECORD, RECORD], [RELEASE_RECORD], "0.2.0"), RELEASE_RECORD)
+
+        updated["impact"] = "process"
+        with (patch.object(trace, "last_release_records", return_value=("0.1.0", set())),
+              patch.object(trace, "repo_file") as repo_file,
+              patch.object(trace, "git", return_value=trace.json.dumps(original))):
+            repo_file.return_value.read_text.side_effect = [
+                '{"target":"0.2.0"}', trace.json.dumps(updated)
+            ]
+            with self.assertRaisesRegex(ValueError, "only set the target"):
+                trace.check_release_record_updates(BASE, [RELEASE_RECORD, RECORD], [RELEASE_RECORD], "0.2.0")
+
+    def test_release_assignment_rejects_published_records(self):
+        with (patch.object(trace, "last_release_records", return_value=("0.1.0", {RECORD})),
+              patch.object(trace, "repo_file") as repo_file):
+            repo_file.return_value.read_text.return_value = '{"target":"0.2.0"}'
+            with self.assertRaisesRegex(ValueError, "already present in the published 0.1.0 source"):
+                trace.check_release_record_updates(BASE, [RELEASE_RECORD, RECORD], [RELEASE_RECORD], "0.2.0")
+
+    def test_stable_bump_requires_release_record_even_when_only_one_record_changed(self):
+        changes = f"{RECORD}\npom.xml"
+        with (patch.object(trace, "parse_pom", return_value=trace.ET.fromstring(POM_020)),
+              patch.object(trace, "git", side_effect=[changes, RECORD, BASE, POM_010])):
+            with self.assertRaisesRegex(ValueError, "A stable version change must add"):
+                trace.changed_records(BASE, CATALOG)
 
     def test_candidate_blocks_unassigned_and_future_product_changes(self):
         assigned = {"change": "Assigned fix", "impact": "internal", "target": "9.3.25"}

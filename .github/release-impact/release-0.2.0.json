@@ -1,0 +1,97 @@
+{
+  "change": "Prepare the AppRook 0.2.0 source and Maven candidate",
+  "owner": "Release and Delivery Coordination",
+  "next": "Verify the exact hosted source and the signed local bundle before requesting approval to upload to Maven Central.",
+  "impact": "internal",
+  "semver": "minor",
+  "target": "0.2.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Align Maven coordinates and the Core version recorded at runtime.",
+      "files": [
+        "pom.xml",
+        "approok-core/src/main/java/com/approok/core/Context.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Check release assignments, reactor versions and the separate DuckDB consumer.",
+      "files": [
+        "scripts/test_release_trace.py",
+        ".github/workflows/release-trace.yml",
+        "scripts/release-pilot/duckdb-consumer/pom.xml"
+      ]
+    },
+    "catalog": {
+      "state": "ready",
+      "note": "Keep AppRook coordinates and the aggregate dependency set aligned.",
+      "files": [
+        "pom.xml",
+        "approok-all/pom.xml"
+      ]
+    },
+    "guide": {
+      "state": "ready",
+      "note": "Link the versioned candidate notes and upgrade instructions.",
+      "files": [
+        "docs/developer/README.md",
+        "docs/developer/release-notes-0.2.0.md",
+        "docs/developer/migrate-0.1.0-to-0.2.0.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "Provide an upgrade guide and the BigQuery driver installation steps.",
+      "files": [
+        "docs/developer/migrate-0.1.0-to-0.2.0.md",
+        "providers/provider-bigquery/README.md"
+      ]
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The release assembly does not add an API. Runtime changes carry their own API evidence."
+    },
+    "configs": {
+      "state": "ready",
+      "note": "Document BigQuery, cluster, Stream and authentication configuration changes.",
+      "files": [
+        "docs/developer/migrate-0.1.0-to-0.2.0.md"
+      ]
+    },
+    "example": {
+      "state": "ready",
+      "note": "Set the same AppRook version on the independent DuckDB consumer.",
+      "files": [
+        "scripts/release-pilot/duckdb-consumer/pom.xml"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "Existing example JSON remains valid. BigQuery driver location is a JVM option."
+    },
+    "site": {
+      "state": "pending",
+      "owner": "Site and documentation maintainers",
+      "note": "Verify the versioned guide, Javadoc and manifest against the exact source candidate."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The examples and component records cover the individual runnable changes."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "Prepare separate English notes for 0.2.0 and preserve the archived 0.1.0 notes.",
+      "files": [
+        "docs/developer/release-notes-0.2.0.md"
+      ]
+    },
+    "migration": {
+      "state": "ready",
+      "note": "Document how to upgrade and roll back from 0.1.0.",
+      "files": [
+        "docs/developer/migrate-0.1.0-to-0.2.0.md"
+      ]
+    }
+  }
+}

@@ -4,7 +4,7 @@
   "next": "Verify Discovery lifecycle and Gateway regression tests on the pull request merge revision.",
   "impact": "internal",
   "semver": "patch",
-  "target": "unassigned",
+  "target": "0.2.0",
   "outputs": {
     "code": {
       "state": "ready",

@@ -4,7 +4,7 @@
   "next": "Verify the new base type with an external consumer and confirm compatibility with the published 0.1.0 Core artifact.",
   "impact": "feature",
   "semver": "minor",
-  "target": "unassigned",
+  "target": "0.2.0",
   "outputs": {
     "code": {
       "state": "ready",

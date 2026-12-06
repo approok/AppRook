@@ -4,7 +4,7 @@
   "next": "Verify the Java and delivery checks on the pull request head and assign the fix to a release.",
   "impact": "internal",
   "semver": "patch",
-  "target": "unassigned",
+  "target": "0.2.0",
   "outputs": {
     "code": {
       "state": "ready",
@@ -39,9 +39,11 @@
     "site": {"state": "not-needed", "note": "The updated API documentation ships with Core."},
     "demo": {"state": "not-needed", "note": "The regression demonstrates a consumer replying after the caller times out."},
     "notes": {
-      "state": "pending",
-      "owner": "AppRook maintainers",
-      "note": "Include the local request timeout fix in the notes when a release is assigned."
+      "state": "ready",
+      "note": "Describe the local response timeout and handling of late replies.",
+      "files": [
+        "docs/developer/release-notes-0.2.0.md"
+      ]
     },
     "migration": {"state": "not-needed", "note": "Existing request calls, configuration, and cluster wire formats remain valid."}
   }

@@ -29,6 +29,8 @@ See the [quickstart](README.md#quickstart) for a runnable example and the [SQL i
 
 Add or update one [delivery record](.github/release-impact/release-trace.json) in `.github/release-impact/` for the pull request. Record the intended release or use `unassigned`. List the affected tests, examples, documentation, and packages, with file or link evidence. Give a reason for each output that needs no work and an owner for each open output. The **AppRook delivery status** check reports the record and Maven version checks on the pull request.
 
+When the root POM changes to a stable release version, add a `release-<version>.json` record. The same pull request can assign earlier product records to that version and connect them to the prepared versioned release notes. The delivery check still validates the evidence in every changed record.
+
 ## Licensing
 
 Submit work you have the right to contribute. Section 5 of the [Apache License, Version 2.0](LICENSE) describes the terms for contributions. If your change includes third-party code or assets, identify their source and version and preserve the applicable license and attribution notices.
