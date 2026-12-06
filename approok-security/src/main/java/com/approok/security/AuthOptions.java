@@ -33,6 +33,9 @@ public class AuthOptions implements Serializable {
 	/** Hmac secret. */
 	private String HMACSecret;
 
+	private String expectedIssuer;
+	private String expectedAudience;
+
 	/**
 	 * Provider type : 0: KeyStore, 1:Secret
 	 */
@@ -75,6 +78,39 @@ public class AuthOptions implements Serializable {
 	public static AuthOptions of(JsonObject options) {
 		AuthOptions authOptions = Json.decodeValue(options.encode(), AuthOptions.class);
 		return authOptions;
+	}
+
+	/** {@return the issuer to require on general JWTs, or null to leave issuer validation unconfigured} */
+	public String getExpectedIssuer() {
+		return expectedIssuer;
+	}
+
+	/**
+	 * Sets the issuer required during JWT verification and used for issuance when no issuer is supplied.
+	 * @param issuer nonblank issuer, or null to clear the requirement
+	 */
+	public void setExpectedIssuer(String issuer) {
+		expectedIssuer = optionalClaimValue(issuer, "expectedIssuer");
+	}
+
+	/** {@return the audience to require on general JWTs, or null to leave audience validation unconfigured} */
+	public String getExpectedAudience() {
+		return expectedAudience;
+	}
+
+	/**
+	 * Sets the audience used for JWT issuance and required during verification.
+	 * @param audience nonblank audience, or null to clear the requirement
+	 */
+	public void setExpectedAudience(String audience) {
+		expectedAudience = optionalClaimValue(audience, "expectedAudience");
+	}
+
+	private static String optionalClaimValue(String value, String option) {
+		if (value != null && value.isBlank()) {
+			throw new IllegalArgumentException(option + " must not be blank");
+		}
+		return value;
 	}
 
 	/**

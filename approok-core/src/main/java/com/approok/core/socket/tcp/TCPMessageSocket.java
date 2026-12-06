@@ -1,5 +1,8 @@
 package com.approok.core.socket.tcp;
 
+import java.util.Set;
+
+import io.netty.buffer.Unpooled;
 import io.netty.util.AttributeKey;
 
 import com.approok.core.buffer.Buffer;
@@ -11,6 +14,22 @@ import io.netty.channel.ChannelFuture;
 /** TCP channel that sends and receives AppRook message envelopes. */
 public class TCPMessageSocket extends AbstractMessageSocket {
 	private static final AttributeKey<String> CLUSTER_PEER = AttributeKey.valueOf("approok.cluster-traffic-peer");
+	private boolean boundedFrames;
+
+	void installInboundFrameDecoder(int maxFrameBytes) {
+		boundedFrames = maxFrameBytes > 0;
+		if (boundedFrames) pipeline().addLast(new TCPFrameDecoder(maxFrameBytes));
+	}
+
+	void receiveBytes(byte[] bytes, int socket) {
+		Buffer input = boundedFrames ? Buffer.buffer(Unpooled.wrappedBuffer(bytes)) : Buffer.buffer(bytes);
+		try {
+			if (boundedFrames) processEof(Set.of(input));
+			else internalInboundHandler.handle(input, socket);
+		} finally {
+			input.release();
+		}
+	}
 
 	/**
 	 * Associates transport measurements with the node that owns this communication socket.

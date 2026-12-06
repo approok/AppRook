@@ -23,6 +23,7 @@ public class CipherOptions  implements Serializable  {
 	private String algorithm;
 	/** Cipher transformation name. */
 	private String transformation;
+	private boolean useConfiguredTransformation;
 	/** Allow API access. */
 	private boolean allowAPIAccess;
 	/** Rest API permission. */
@@ -126,11 +127,24 @@ public class CipherOptions  implements Serializable  {
 	}
 
 	/**
-	 * Selects the Java cipher transformation used for cryptographic operations.
+	 * Selects the Java cipher transformation used when explicit transformation is enabled.
 	 * @param transformation provider-supported JCA transformation
 	 */
 	public void setTransformation(String transformation) {
 		this.transformation = transformation;
+	}
+
+	/** {@return whether to use the configured transformation instead of the legacy algorithm lookup} */
+	public boolean isUseConfiguredTransformation() {
+		return useConfiguredTransformation;
+	}
+
+	/**
+	 * Enables the configured transformation. The default preserves the legacy algorithm lookup.
+	 * @param enabled whether to use the configured transformation
+	 */
+	public void setUseConfiguredTransformation(boolean enabled) {
+		useConfiguredTransformation = enabled;
 	}
 
 }

@@ -1,6 +1,7 @@
 package com.approok.auth.lib;
 
 import java.time.Instant;
+import java.util.Objects;
 
 import com.approok.auth.AuthApplication;
 import com.approok.core.async.AsyncResult;
@@ -140,7 +141,7 @@ public class UtilAuth {
 
 							context.getAuthProvider().verifyToken(auth.getString("token"), hndlrVldtTkn -> {
 								if (hndlrVldtTkn.succeeded()) {
-									if (systemOTPCode.equals(otpCode.replace("-", ""))) {
+									if (UtilOTP.matchesCode(systemOTPCode, otpCode)) {
 										doAuthenticate(context, loginRequest, false, routingContext, user, true);
 									} else {
 										endLoginResponse(context, user.getId(), loginRequest, response, "failed", null,
@@ -185,10 +186,7 @@ public class UtilAuth {
 							&& checkOTPGenerateToken(context, user, loginRequest.getString("otpCode"));
 					claims.put("otpToken", otpToken);
 
-					generateToken(context, claims, "wilabsAuth",
-							Instant.now().plus(context.getAuthProvider().getAuthOptions().getTokenLifeTime(),
-									context.getAuthProvider().getAuthOptions().getTokenLifeTimeUnit()),
-							Instant.now(), hndlrGenTkn -> {
+					generateToken(context, claims, hndlrGenTkn -> {
 								if (hndlrGenTkn.succeeded()) {
 
 									boolean captchaRequiredNow = captchaConfig != null
@@ -291,10 +289,9 @@ public class UtilAuth {
 
 	}
 
-	private static void generateToken(AuthApplication context, JsonObject claims, String string, Instant plus,
-			Instant now, Handler<AsyncResult<Token>> handler) {
+	private static void generateToken(AuthApplication context, JsonObject claims, Handler<AsyncResult<Token>> handler) {
 
-		context.getAuthProvider().generateToken(claims, "wilabsAuth",
+		context.getAuthProvider().generateToken(claims, issuanceIssuer(context),
 				Instant.now().plus(context.getAuthProvider().getAuthOptions().getTokenLifeTime(),
 						context.getAuthProvider().getAuthOptions().getTokenLifeTimeUnit()),
 				Instant.now(), hndlrGenTkn -> {
@@ -314,6 +311,10 @@ public class UtilAuth {
 						handler.handle(Future.failedFuture(hndlrGenTkn.cause()));
 					}
 				});
+	}
+
+	private static String issuanceIssuer(AuthContext context) {
+		return Objects.requireNonNullElse(context.getAuthProvider().getAuthOptions().getExpectedIssuer(), "wilabsAuth");
 	}
 
 	private static boolean checkOTPGenerateToken(AuthApplication context, User user, String otpCode) {
@@ -484,7 +485,7 @@ public class UtilAuth {
 							claims.put("requestUrl", routingContext.request().uri());
 							claims.put("requestMethod", routingContext.request().method());
 
-							context.getAuthProvider().generateToken(claims, "wilabsAuth",
+							context.getAuthProvider().generateToken(claims, issuanceIssuer(context),
 									Instant.now().plus(context.getAuthProvider().getAuthOptions().getTokenLifeTime(),
 											context.getAuthProvider().getAuthOptions().getTokenLifeTimeUnit()),
 									Instant.now(), hndlrGenTkn -> {

@@ -27,6 +27,28 @@ public abstract class AbstractMessageSocket extends AbstractNetworkSocket<Abstra
 	 */
 	private final Map<Integer, Integer> mScanOffsets = new HashMap<>();
 	private Runnable messageErrorObserver;
+	private ClusterMessageDecoder clusterMessages;
+
+	void acceptClusterMessages(ClusterMessageDecoder decoder) {
+		clusterMessages = decoder;
+	}
+
+	boolean requiresClusterPeerAuthentication() {
+		return clusterMessages != null && clusterMessages.requiresAuthentication();
+	}
+
+	@Override
+	protected void doClose() throws Exception {
+		try {
+			super.doClose();
+		} finally {
+			if (clusterMessages != null) {
+				mBuffers.values().forEach(Buffer::release);
+				mBuffers.clear();
+				mScanOffsets.clear();
+			}
+		}
+	}
 
 	void observeMessageErrors(Runnable observer) {
 		messageErrorObserver = observer;
@@ -87,9 +109,12 @@ public abstract class AbstractMessageSocket extends AbstractNetworkSocket<Abstra
 					// which may hold the beginning of a split indicator.
 					mScanOffsets.put(socket,
 							Math.max(0, (currentBuffer.length() - readFrom) - (eom.length - 1)));
-					processEof(transactions);
-					currentBuffer.release();
-					currentBuffer = null;
+					try {
+						processEof(transactions);
+					} finally {
+						if (clusterMessages != null) transactions.forEach(Buffer::release);
+						currentBuffer.release();
+					}
 				} else {
 					mScanOffsets.put(socket,
 							Math.max(searchFrom, currentBuffer.length() - (eom.length - 1)));
@@ -130,8 +155,21 @@ public abstract class AbstractMessageSocket extends AbstractNetworkSocket<Abstra
 		// Per-message isolation: one failing handler must not silently drop the
 		// remaining messages of the same framing batch.
 		for (Buffer transactionItem : transactions) {
+			AbstractInteractMessage tcpMessage;
 			try {
-				AbstractInteractMessage tcpMessage = SerializationUtils.deserialize(transactionItem.getBytes());
+				byte[] bytes = transactionItem.getBytes();
+				tcpMessage = clusterMessages == null ? SerializationUtils.deserialize(bytes) : clusterMessages.read(bytes);
+			} catch (Exception rejected) {
+				if (messageErrorObserver != null) messageErrorObserver.run();
+				if (requiresClusterPeerAuthentication()) {
+					close();
+					if (exceptionCaught() != null) exceptionCaught().handle(rejected);
+					return;
+				}
+				rejected.printStackTrace();
+				continue;
+			}
+			try {
 				tcpMessage.setSocket(this);
 				if (tcpMessage.getCode() == TcpMessageCode.TCP_SERVER_HEALT_CHECK_REQUEST) {
 					onHealthCheckHandler().handle(tcpMessage);

@@ -25,6 +25,7 @@ public class ChainLink extends AbstractInteractMessage {
 
 	/** Metadata describing the transfer chain. */
 	private JsonObject chainInfo;
+	private transient Long sourceStartPosition;
 	private transient volatile Future<Void> targetCleanup;
 
 	/** Returns the shared local target cleanup while the provider's close hook runs. */
@@ -64,6 +65,7 @@ public class ChainLink extends AbstractInteractMessage {
 	public ChainLink(ChainLink other) {
 		super(other);
 		this.chainInfo = other.chainInfo;
+		this.sourceStartPosition = other.sourceStartPosition;
 
 	}
 
@@ -88,6 +90,16 @@ public class ChainLink extends AbstractInteractMessage {
 		ChainLink chainStream = new ChainLink(buffer);
 		chainStream.chainInfo = chain.toJson();
 		return chainStream;
+	}
+
+	/** Returns the locally measured start offset, when the sender read the source part. */
+	@JsonIgnore
+	public Long sourceStartPosition() {
+		return sourceStartPosition;
+	}
+
+	void recordSourceStart(long position) {
+		sourceStartPosition = position;
 	}
 
 	/** Acknowledges the current link to request the next link over the assigned socket. */

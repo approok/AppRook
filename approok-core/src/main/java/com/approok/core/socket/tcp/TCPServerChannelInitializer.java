@@ -12,6 +12,8 @@ import io.netty.handler.ssl.SslHandler;
 public class TCPServerChannelInitializer
 		extends AbstractServerChannelInitializer<TCPMessageSocket, AbstractInteractMessage> {
 	private final TCPListenerMetrics listener;
+	private final int maxInboundFrameBytes;
+	private final ClusterMessageDecoder clusterMessages;
 
 	/**
 	 * Creates a TCP server channel initializer with the supplied server and server configuration.
@@ -24,8 +26,10 @@ public class TCPServerChannelInitializer
 	}
 
 	TCPServerChannelInitializer(TCPServer server, TCPServerConfig serverConfig, TCPListenerMetrics listener) {
-		super(server, serverConfig);
+		super(server, serverConfig, server.clusterMessages() != null && server.clusterMessages().requiresAuthentication());
 		this.listener = listener;
+		this.maxInboundFrameBytes = serverConfig.getMaxInboundFrameBytes();
+		this.clusterMessages = server.clusterMessages();
 	}
 
 	@Override
@@ -36,6 +40,7 @@ public class TCPServerChannelInitializer
 			((TCPMessageSocket) ch).observeMessageErrors(listener.messageErrors::increment);
 		}
 		super.initChannel(ch);
+		((TCPMessageSocket) ch).acceptClusterMessages(clusterMessages);
 
 		ch.onExceptionCaught(hnldrExc -> {
 			if (getServer().onExceptionCaught() != null) {
@@ -62,6 +67,7 @@ public class TCPServerChannelInitializer
 		}
 
 		ch.pipeline().addLast("ByteArrayEncoder", new ByteArrayEncoder());
+		((TCPMessageSocket) ch).installInboundFrameDecoder(maxInboundFrameBytes);
 		ch.pipeline().addLast("ByteArrayDecoder", new ByteArrayDecoder());
 		ch.pipeline().addLast("TCPServerHandlerAdapter", new TCPServerHandlerAdapter(getServer(), ch, meter));
 

@@ -21,4 +21,17 @@ class OtpTruncationTest {
         String hash = HexFormat.of().toHexDigits(value) + "0".repeat(32);
         assertEquals(expected, UtilOTP.truncateHash(hash.getBytes(StandardCharsets.US_ASCII)));
     }
+
+    @ParameterizedTest
+    @CsvSource({
+        "000042, true",
+        "000-042, true",
+        "100042, false",
+        "000043, false",
+        "42, false",
+        "００００４２, false"
+    })
+    void comparesTheCompleteCodeIncludingLeadingZeros(String submitted, boolean matches) {
+        assertEquals(matches, UtilOTP.matchesCode("000042", submitted));
+    }
 }

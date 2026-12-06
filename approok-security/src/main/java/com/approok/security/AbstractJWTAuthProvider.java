@@ -104,7 +104,7 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 	 * Neither timestamp is inferred by this method. The callback reports token creation,
 	 * while managed cache writes have their own completion.
 	 * @param claim non-null application claim object
-	 * @param issuer issuer to include, or null to omit
+	 * @param issuer issuer to include, or null to use the configured issuer if present
 	 * @param expiresAt expiration instant, or null to omit
 	 * @param issuedAt issue instant, or null to omit
 	 * @param handler receives the signed token or a failure
@@ -112,6 +112,12 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 	public void generateToken(JsonObject claim, String issuer, Instant expiresAt, Instant issuedAt,
 			Handler<AsyncResult<Token>> handler) {
 
+		String expectedIssuer = getAuthOptions().getExpectedIssuer();
+		if (expectedIssuer != null && issuer != null && !expectedIssuer.equals(issuer)) {
+			handler.handle(Future.failedFuture("JWT issuer does not match expectedIssuer"));
+			return;
+		}
+		String tokenIssuer = issuer == null ? expectedIssuer : issuer;
 		try {
 			Objects.requireNonNull(mAlgorithm);
 
@@ -133,8 +139,12 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 			if (issuedAt != null) {
 				tokenBuilder.withIssuedAt(Date.from(issuedAt));
 			}
-			if (issuer != null) {
-				tokenBuilder.withIssuer(issuer);
+			if (tokenIssuer != null) {
+				tokenBuilder.withIssuer(tokenIssuer);
+			}
+			String audience = getAuthOptions().getExpectedAudience();
+			if (audience != null) {
+				tokenBuilder.withAudience(audience);
 			}
 
 			String token = tokenBuilder.sign(mAlgorithm);
@@ -157,8 +167,8 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 			if (issuedAt != null) {
 				resultToken.setIssuedAt(Date.from(issuedAt));
 			}
-			if (issuer != null) {
-				resultToken.setIssuer(issuer);
+			if (tokenIssuer != null) {
+				resultToken.setIssuer(tokenIssuer);
 			}
 
 			if (getAuthOptions().isManageTokens()) {
@@ -190,7 +200,7 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 			if (!getAuthOptions().isManageTokens()) {
 				throw new OperationNotSupportedException("updateTokenClaim requires manageTokens=true");
 			}
-			JWTVerifier verifier = JWT.require(mAlgorithm).build();
+			JWTVerifier verifier = verifier();
 			DecodedJWT decodedJWT;
 			decodedJWT = verifier.verify(token);
 
@@ -232,7 +242,7 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 	public void verifyToken(String token, JsonArray requestIps, String requestClient,
 			Handler<AsyncResult<Token>> handler) {
 		try {
-			JWTVerifier verifier = JWT.require(mAlgorithm).build();
+			JWTVerifier verifier = verifier();
 			DecodedJWT decodedJWT;
 			try {
 				decodedJWT = verifier.verify(token);
@@ -341,6 +351,19 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 			handler.handle(Future.succeededFuture(Token.inValidToken(e)));
 		}
 
+	}
+
+	private JWTVerifier verifier() {
+		var verification = JWT.require(mAlgorithm);
+		String issuer = getAuthOptions().getExpectedIssuer();
+		if (issuer != null) {
+			verification.withIssuer(issuer);
+		}
+		String audience = getAuthOptions().getExpectedAudience();
+		if (audience != null) {
+			verification.withAudience(audience);
+		}
+		return verification.build();
 	}
 
 	private Token tokenFromJwt(DecodedJWT decodedJWT) throws Exception {

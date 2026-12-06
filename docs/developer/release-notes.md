@@ -20,3 +20,11 @@ Nine local provider tests passed. They cover queries against a loopback Jobs API
 ## Source builds after 0.1.0
 
 AppRook source builds now target Java 21 and run on Java 21 and 25. The existing Maven Central 0.1.0 artifacts require Java 25. [Build from source](../../README.md#quickstart)
+
+## Upcoming 0.2.0 BigQuery change
+
+The BigQuery adapter loads the Google JDBC driver from a separate JAR. BigQuery deployments must copy the driver from Maven Central and pass its path as a JVM property before upgrading. [Install the JDBC driver](../../providers/provider-bigquery/README.md#install-the-jdbc-driver) · [Migrate from 0.1.0](../../providers/provider-bigquery/README.md#migrate-from-010)
+
+## Authentication and cipher configuration after 0.1.0
+
+The general JWT provider can require a configured issuer or audience. OTP comparison preserves leading zeros and ignores separator dashes. AuthApp and the cipher CLI can opt in to an explicit RSA transformation. Existing deployments keep their legacy cipher mode by default. [JWT configuration and cipher migration](configs/services.md#identity-and-oauth)

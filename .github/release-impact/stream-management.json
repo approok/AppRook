@@ -1,0 +1,83 @@
+{
+  "change": "Inspect local Stream socket link acknowledgements in Management",
+  "owner": "AppRook maintainers",
+  "next": "Review the Stream instrumentation against concurrent socket acknowledgement changes and verify the 0.2.0 release candidate before announcing availability.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "0.2.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Expose sender-side link outcomes through the authenticated Management API and console.",
+      "files": [
+        "approok-stream/src/main/java/com/approok/stream/provider/SocketOutputTarget.java",
+        "approok-management/src/main/java/com/approok/management/ControllerStream.java",
+        "approok-app/resources/com/approok/app/management-ui/stream-view.js"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Exercise link settlement, bounded history, access control and uncached HTTPS responses.",
+      "files": [
+        "approok-stream/src/test/java/com/approok/stream/provider/SocketOutputCompletionTest.java",
+        "approok-management/src/test/java/com/approok/management/ManagementLocalAdminTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "Uses the existing Core, Stream and Management modules."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "Describes the Runtime navigation entry, observation scope and counter lifetime.",
+      "files": [
+        "approok-examples/management-demo.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "Explains how to interpret the source position of a socket link and a final acknowledgement.",
+      "files": [
+        "approok-examples/management-demo.md"
+      ]
+    },
+    "api": {
+      "state": "ready",
+      "note": "Documents the path and required access, snapshot fields and recent link outcomes.",
+      "files": [
+        "approok-examples/management-demo.md",
+        "approok-core/src/main/java/com/approok/core/telemetry/StreamTransferDiagnostics.java"
+      ]
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "Uses the existing Management configuration."
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "The existing TCP file sender and receiver exercise the observed socket path."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "Applications use their existing socket and Management settings."
+    },
+    "site": {
+      "state": "pending",
+      "owner": "AppRook site maintainers",
+      "note": "Verify the preview and publish the screenshot with its availability clearly identified."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The local TCP file transfer example supplies observable link outcomes."
+    },
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Include the process-local Stream console and authenticated snapshot in the assigned release notes."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Existing socket sender and receiver APIs keep their current contracts."
+    }
+  }
+}

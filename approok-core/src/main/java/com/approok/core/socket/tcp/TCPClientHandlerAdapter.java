@@ -1,8 +1,8 @@
 package com.approok.core.socket.tcp;
 
 import com.approok.core.async.Promise;
-import com.approok.core.buffer.Buffer;
 import io.netty.channel.ChannelHandlerContext;
+import io.netty.handler.ssl.SslHandler;
 
 /** Adapts Netty TCP client events to the AppRook message socket. */
 public class TCPClientHandlerAdapter extends AbstractClientHandlerAdapter<TCPMessageSocket> {
@@ -33,7 +33,14 @@ public class TCPClientHandlerAdapter extends AbstractClientHandlerAdapter<TCPMes
 
 	@Override
 	public void channelRead(ChannelHandlerContext ctx, Object msg) {
-		getSocket().internalInboundHandler.handle(Buffer.buffer((byte[]) msg), ctx.hashCode());
+		if (getSocket().requiresClusterPeerAuthentication()) {
+			var tls = ctx.pipeline().get(SslHandler.class);
+			if (!tls.handshakeFuture().isSuccess() || tls.engine().getSession().getLocalPrincipal() == null) {
+				ctx.close();
+				return;
+			}
+		}
+		getSocket().receiveBytes((byte[]) msg, ctx.hashCode());
 	}
 
 	@Override

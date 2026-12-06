@@ -3,6 +3,8 @@ package com.approok.security;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.security.InvalidKeyException;
 import java.security.Key;
 import java.security.KeyFactory;
 import java.security.KeyPair;
@@ -11,9 +13,12 @@ import java.security.NoSuchAlgorithmException;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.cert.Certificate;
+import java.security.interfaces.RSAKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
+import java.util.Locale;
+import java.util.Set;
 
 import javax.crypto.BadPaddingException;
 import javax.crypto.IllegalBlockSizeException;
@@ -23,11 +28,17 @@ import com.approok.core.utils.FileUtil;
 
 /**
  * Service for initializing a JCA cipher and using its configured key material.
- * Initialize the algorithm and transformation before calling the data methods. The
- * wrapper holds mutable cipher state and should be confined to one caller at a time.
+ * Initialize the algorithm and transformation before calling the data methods. Legacy
+ * operations share mutable cipher state. Explicit transformation operations use separate
+ * JCA ciphers once the wrapper configuration and keys are set.
  * @author Muharrem Uğurelli
  */
 public class Cipher {
+
+	// These RSA paddings can hold the existing 128-byte plaintext blocks with a 2048-bit key.
+	private static final Set<String> BLOCK_COMPATIBLE_TRANSFORMATIONS = Set.of(
+			"RSA/ECB/PKCS1PADDING", "RSA/ECB/OAEPWITHSHA-1ANDMGF1PADDING", "RSA/ECB/OAEPWITHSHA-224ANDMGF1PADDING",
+			"RSA/ECB/OAEPWITHSHA-256ANDMGF1PADDING", "RSA/ECB/OAEPWITHSHA-384ANDMGF1PADDING");
 
 	private javax.crypto.Cipher mCipher;
 	private KeyPairGenerator keyPairGenerator;
@@ -35,6 +46,7 @@ public class Cipher {
 	private Certificate certificate;
 	private String algorithm;
 	private String transformation;
+	private boolean explicitTransformation;
 
 	/** Creates an uninitialized cipher wrapper. Call an initialization method before encrypting or decrypting. */
 	public Cipher() {
@@ -92,12 +104,8 @@ public class Cipher {
 		try {
 			setTransformation(transformation);
 			setAlgorithm(algorithm);
-			mCipher = javax.crypto.Cipher.getInstance(algorithm);
-			if (autoGenerateKeypair) {
-				setKeyPairGenerator(KeyPairGenerator.getInstance(algorithm));
-				keyPairGenerator.initialize(2048);
-				setKeyPair(keyPairGenerator.generateKeyPair());
-			}
+			initCipher(algorithm, algorithm, autoGenerateKeypair);
+			explicitTransformation = false;
 			return this;
 
 		} catch (NoSuchAlgorithmException e) {
@@ -106,6 +114,55 @@ public class Cipher {
 			e.printStackTrace();
 		}
 		return null;
+	}
+
+	/**
+	 * Initializes the legacy cipher or selects the explicitly configured RSA transformation.
+	 * Explicit mode requires 2048-bit RSA keys and retains the existing block layout.
+	 * @param options the algorithm, transformation and explicit opt-in setting
+	 * @param autoGenerateKeypair whether to generate and install a key pair
+	 * @return this cipher, or null on legacy lookup failure
+	 * @throws IllegalArgumentException if the requested explicit transformation or installed key pair is unsupported
+	 */
+	public Cipher init(CipherOptions options, boolean autoGenerateKeypair) {
+		String algorithm = options.getAlgorithm();
+		String transformation = options.getTransformation();
+		if (!options.isUseConfiguredTransformation()) {
+			return init(algorithm, transformation, autoGenerateKeypair);
+		}
+		if (!"RSA".equalsIgnoreCase(algorithm) || transformation == null
+				|| !BLOCK_COMPATIBLE_TRANSFORMATIONS.contains(transformation.toUpperCase(Locale.ROOT))) {
+			throw new IllegalArgumentException("Explicit cipher transformation requires RSA and a supported padding");
+		}
+		try {
+			if (!autoGenerateKeypair && keyPair != null) {
+				checkExplicitKey(keyPair.getPublic());
+				checkExplicitKey(keyPair.getPrivate());
+			}
+			initCipher(algorithm, transformation, autoGenerateKeypair);
+			setAlgorithm(algorithm);
+			setTransformation(transformation);
+			explicitTransformation = true;
+			return this;
+		} catch (InvalidKeyException | NoSuchAlgorithmException | NoSuchPaddingException e) {
+			throw new IllegalArgumentException("Could not initialize the configured cipher transformation", e);
+		}
+	}
+
+	private void initCipher(String algorithm, String cipherName, boolean autoGenerateKeypair)
+			throws NoSuchAlgorithmException, NoSuchPaddingException {
+		mCipher = javax.crypto.Cipher.getInstance(cipherName);
+		if (autoGenerateKeypair) {
+			setKeyPairGenerator(KeyPairGenerator.getInstance(algorithm));
+			keyPairGenerator.initialize(2048);
+			setKeyPair(keyPairGenerator.generateKeyPair());
+		}
+	}
+
+	private static void checkExplicitKey(Key key) throws InvalidKeyException {
+		if (!(key instanceof RSAKey rsaKey) || rsaKey.getModulus().bitLength() != 2048) {
+			throw new InvalidKeyException("Explicit cipher transformation requires a 2048-bit RSA key");
+		}
 	}
 
 	/**
@@ -119,6 +176,7 @@ public class Cipher {
 			setAlgorithm(algorithm);
 			setCertificate(certificate);
 			mCipher = javax.crypto.Cipher.getInstance(getAlgorithm());
+			explicitTransformation = false;
 			return this;
 		} catch (NoSuchAlgorithmException e) {
 			e.printStackTrace();
@@ -139,6 +197,7 @@ public class Cipher {
 			setAlgorithm(algorithm);
 			setCertificate(null);
 			mCipher = javax.crypto.Cipher.getInstance(getAlgorithm());
+			explicitTransformation = false;
 			return this;
 		} catch (NoSuchAlgorithmException e) {
 			e.printStackTrace();
@@ -161,12 +220,9 @@ public class Cipher {
 
 	private byte[] encrypt(byte[] data, PublicKey publicKey, Certificate certificate) {
 		try {
-			if (certificate == null) {
-				mCipher.init(javax.crypto.Cipher.ENCRYPT_MODE, publicKey);
-			} else {
-				mCipher.init(javax.crypto.Cipher.ENCRYPT_MODE, certificate.getPublicKey());
-			}
-			return cipherDoFinal(data, 128);
+			Key key = certificate == null ? publicKey : certificate.getPublicKey();
+			var operation = initOperation(javax.crypto.Cipher.ENCRYPT_MODE, key);
+			return cipherDoFinal(operation, data, 128);
 		} catch (Exception e) {
 			e.printStackTrace();
 			return null;
@@ -215,12 +271,22 @@ public class Cipher {
 
 	private byte[] decrypt(byte[] data, PrivateKey privateKey) {
 		try {
-			mCipher.init(javax.crypto.Cipher.DECRYPT_MODE, privateKey);
-			return cipherDoFinal(data, 256);
+			var operation = initOperation(javax.crypto.Cipher.DECRYPT_MODE, privateKey);
+			return cipherDoFinal(operation, data, 256);
 		} catch (Exception e) {
 			e.printStackTrace();
 			return null;
 		}
+	}
+
+	private javax.crypto.Cipher initOperation(int mode, Key key) throws GeneralSecurityException {
+		javax.crypto.Cipher operation = mCipher;
+		if (explicitTransformation) {
+			checkExplicitKey(key);
+			operation = javax.crypto.Cipher.getInstance(mCipher.getAlgorithm());
+		}
+		operation.init(mode, key);
+		return operation;
 	}
 
 	/**
@@ -251,7 +317,8 @@ public class Cipher {
 		return decrypt(data, privateKey);
 	}
 
-	private byte[] cipherDoFinal(byte[] srcBytes, int segmentSize) throws IllegalBlockSizeException, BadPaddingException, IOException {
+	private static byte[] cipherDoFinal(javax.crypto.Cipher operation, byte[] srcBytes, int segmentSize)
+			throws IllegalBlockSizeException, BadPaddingException, IOException {
 		if (segmentSize <= 0)
 			throw new RuntimeException("The segment size must be greater than 0");
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -262,9 +329,9 @@ public class Cipher {
 
 		while (inputLen - offSet > 0) {
 			if (inputLen - offSet > segmentSize) {
-				cache = mCipher.doFinal(srcBytes, offSet, segmentSize);
+				cache = operation.doFinal(srcBytes, offSet, segmentSize);
 			} else {
-				cache = mCipher.doFinal(srcBytes, offSet, inputLen - offSet);
+				cache = operation.doFinal(srcBytes, offSet, inputLen - offSet);
 			}
 			out.write(cache, 0, cache.length);
 			i++;

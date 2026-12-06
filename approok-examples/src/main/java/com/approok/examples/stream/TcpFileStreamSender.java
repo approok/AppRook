@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
 
+import com.approok.core.Context;
 import com.approok.core.app.EventBusApplication;
 import com.approok.core.async.Future;
 import com.approok.core.async.Futures;
@@ -67,7 +68,8 @@ public final class TcpFileStreamSender {
         }
     }
 
-    private static int send(EventBusApplication app, int port, Path source) throws Exception {
+    /** Sends a file over loopback from an already running AppRook context. */
+    public static int send(Context app, int port, Path source) throws Exception {
         var output = OutputProvider.create(null, false);
         var chain = FileChain.create(app, source, output, CHUNK_BYTES);
         chain.setSendDataMode(SendDataMode.NEVER);
