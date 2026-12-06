@@ -107,6 +107,7 @@ public final class TCPClient extends AbstractNetworkClient<TCPMessageSocket, Abs
 
 	@Override
 	public ChannelHandler getChannelInitializer(Promise<TCPMessageSocket> connectHandler) {
+		int maxInboundFrameBytes = getConfig().getMaxInboundFrameBytes();
 		return new ChannelInitializer<TCPMessageSocket>() {
 			@Override
 			public void initChannel(TCPMessageSocket ch) throws Exception {
@@ -133,8 +134,9 @@ public final class TCPClient extends AbstractNetworkClient<TCPMessageSocket, Abs
 					}
 				}
 
-				p.addLast(new ByteArrayEncoder(), new ByteArrayDecoder(),
-						TCPClientHandlerAdapter.create(connectHandler, (TCPMessageSocket) ch));
+				p.addLast(new ByteArrayEncoder());
+				ch.installInboundFrameDecoder(maxInboundFrameBytes);
+				p.addLast(new ByteArrayDecoder(), TCPClientHandlerAdapter.create(connectHandler, ch));
 			
 			}
 		};

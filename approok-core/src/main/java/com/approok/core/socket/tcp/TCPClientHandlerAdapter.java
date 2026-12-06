@@ -1,7 +1,6 @@
 package com.approok.core.socket.tcp;
 
 import com.approok.core.async.Promise;
-import com.approok.core.buffer.Buffer;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.ssl.SslHandler;
 
@@ -41,12 +40,7 @@ public class TCPClientHandlerAdapter extends AbstractClientHandlerAdapter<TCPMes
 				return;
 			}
 		}
-		Buffer chunk = Buffer.buffer((byte[]) msg);
-		try {
-			getSocket().internalInboundHandler.handle(chunk, ctx.hashCode());
-		} finally {
-			chunk.release();
-		}
+		getSocket().receiveBytes((byte[]) msg, ctx.hashCode());
 	}
 
 	@Override
