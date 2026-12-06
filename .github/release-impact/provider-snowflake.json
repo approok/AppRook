@@ -1,0 +1,23 @@
+{
+  "change": "Snowflake data provider",
+  "owner": "Provider maintainer",
+  "next": "Run the read-only smoke test when a Snowflake test account is available and verify the versioned guide after publication.",
+  "impact": "provider",
+  "semver": "minor",
+  "target": "0.2.0",
+  "outputs": {
+    "code": {"state": "ready", "note": "Separate JDBC adapter and optional SQL builder registration.", "files": ["providers/provider-snowflake/pom.xml", "providers/provider/pom.xml", "providers/provider/src/main/java/com/approok/provider/SQLProviderBuilder.java"]},
+    "tests": {"state": "ready", "note": "The default suite exercises the official JDBC driver over loopback and checks optional classpath isolation. The separate read-only cloud smoke still needs a test account.", "files": ["providers/provider/src/test/java/com/approok/provider/SnowflakeProviderTest.java", "providers/provider/src/test/java/com/approok/provider/SnowflakeProviderIT.java", "providers/provider-integration-tests/src/test/java/com/approok/provider/integration/OptionalDataSourcePackageTest.java"]},
+    "catalog": {"state": "ready", "note": "Separate Maven module and data provider listing.", "files": ["pom.xml", "docs/developer/configs/services.md"]},
+    "guide": {"state": "ready", "note": "The configuration guide links to the Snowflake adapter.", "files": ["docs/developer/configs/services.md", "providers/provider-snowflake/README.md"]},
+    "how-to": {"state": "ready", "note": "Key-pair configuration and an ordered parameterized query.", "files": ["providers/provider-snowflake/README.md"]},
+    "api": {"state": "ready", "note": "Javadoc source for the options, pool and SQL provider.", "files": ["providers/provider-snowflake/src/main/java/com/approok/provider/snowflake/SnowflakeConnectionOptions.java", "providers/provider-snowflake/src/main/java/com/approok/provider/snowflake/SnowflakeConnectionPool.java", "providers/provider-snowflake/src/main/java/com/approok/provider/snowflake/SnowflakeProvider.java"]},
+    "configs": {"state": "ready", "note": "Endpoint, authentication, pool capacity and driver properties.", "files": ["docs/developer/configs/services.md", "providers/provider-snowflake/README.md"]},
+    "example": {"state": "ready", "note": "SQL builder example and two ordered pages in the loopback test.", "files": ["providers/provider-snowflake/README.md", "providers/provider/src/test/java/com/approok/provider/SnowflakeProviderTest.java"]},
+    "json": {"state": "ready", "note": "A key-pair authentication example with placeholder values.", "files": ["providers/provider-snowflake/examples/snowflake.json"]},
+    "site": {"state": "pending", "owner": "Documentation maintainer", "note": "Check the published module guide, config and API at the selected tag."},
+    "demo": {"state": "not-needed", "note": "The guide contains a programmatic SQL builder example."},
+    "notes": {"state": "ready", "note": "Document explicit opt-in and pending live verification in the 0.2.0 release notes.", "files": ["docs/developer/release-notes-0.2.0.md"]},
+    "migration": {"state": "not-needed", "note": "The existing SQL builder gains an optional adapter."}
+  }
+}

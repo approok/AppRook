@@ -14,7 +14,7 @@ import com.approok.provider.postgresql.PgSQLConnectionOptions;
 import com.approok.provider.postgresql.PgSQLConnectionPool;
 import com.approok.provider.postgresql.PgSQLProvider;
 
-/** Verifies the runtime classpath of a consumer that only depends on the aggregate. */
+/** Verifies the runtime classpath of a consumer that depends on the base provider. */
 class OptionalDataSourcePackageTest {
     @ParameterizedTest
     @CsvSource({
@@ -22,7 +22,8 @@ class OptionalDataSourcePackageTest {
             "H2, h2, H2Provider",
             "ClickHouse, clickhouse, ClickHouseProvider",
             "CockroachDB, cockroachdb, CockroachDbProvider",
-            "BigQuery, bigquery, BigQueryProvider"
+            "BigQuery, bigquery, BigQueryProvider",
+            "Snowflake, snowflake, SnowflakeProvider"
     })
     void sqlAdaptersAreOptIn(ConnectionType type, String module, String className) throws Exception {
         assertThrows(ClassNotFoundException.class,
@@ -41,6 +42,12 @@ class OptionalDataSourcePackageTest {
     @Test
     void googleDriverIsAbsentWithoutTheBigQueryAdapter() {
         assertThrows(ClassNotFoundException.class, () -> Class.forName("com.google.cloud.bigquery.jdbc.BigQueryDriver"));
+    }
+
+    @Test
+    void snowflakeDriverIsAbsentWithoutItsAdapter() {
+        assertThrows(ClassNotFoundException.class,
+                () -> Class.forName("net.snowflake.client.api.driver.SnowflakeDriver"));
     }
 
     @Test

@@ -45,11 +45,16 @@ public abstract class JdbcUrlConnectionOptions extends SQLConnectionOptions {
         Properties configured = getConfigurationProperties();
         if (configured != null) {
             for (String name : configured.stringPropertyNames()) {
-                properties.setProperty(name, configured.getProperty(name));
+                properties.setProperty(driverPropertyName(name), configured.getProperty(name));
             }
         }
         if (getUser() != null) properties.setProperty("user", getUser());
         if (getPassword() != null) properties.setProperty("password", getPassword());
         return properties;
+    }
+
+    /** Adapts a configured name before the explicit user and password are applied. */
+    protected String driverPropertyName(String name) {
+        return name;
     }
 }
