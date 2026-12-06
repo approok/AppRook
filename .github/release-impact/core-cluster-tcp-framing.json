@@ -1,0 +1,90 @@
+{
+  "change": "Bound Core cluster TCP frames with an optional inbound limit",
+  "owner": "AppRook maintainers",
+  "next": "Validate cluster workloads with explicit limits and agree on the rollout for a versioned length-prefixed endpoint.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "0.2.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Core TCP can enforce a configurable serialized message size before deserialization on inbound and outbound cluster sockets. Existing wire format and default settings are preserved.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/socket/tcp/TCPFrameDecoder.java",
+        "approok-core/src/main/java/com/approok/core/socket/spi/CommunicationSpiConfig.java",
+        "approok-web/src/main/java/com/approok/web/http/discoveryV2/HttpDiscoveryV2.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Tests cover ordinary frames, split delimiters, exact and oversized frames, connection closure, both TCP receiving roles, and the combined peer-authentication policy.",
+      "files": [
+        "approok-core/src/test/java/com/approok/core/socket/tcp/TCPFrameDecoderTest.java",
+        "approok-core/src/test/java/com/approok/core/socket/tcp/TCPFrameLimitTransportTest.java",
+        "approok-core/src/test/java/com/approok/core/socket/tcp/ClusterTcpPeerAuthenticationTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The feature uses existing Core and Web artifacts."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The transport guide documents settings, compatibility and rollout.",
+      "files": [
+        "docs/core-cluster-tcp-framing.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "The guide shows how to set both cluster TCP limits and how to roll back.",
+      "files": [
+        "docs/core-cluster-tcp-framing.md"
+      ]
+    },
+    "api": {
+      "state": "ready",
+      "note": "Cluster TCP exposes an opt-in maximum serialized inbound frame size.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/socket/spi/CommunicationSpiConfig.java"
+      ]
+    },
+    "configs": {
+      "state": "ready",
+      "note": "Existing configurations retain the legacy transport policy when the limit is zero.",
+      "files": [
+        "docs/core-cluster-tcp-framing.md"
+      ]
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "The configuration guide includes a Java example for both network roles."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The guide configures the limit via the existing cluster options API."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "Existing published artifact coordinates and site navigation cover the scope."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "Loopback tests exercise typical message delivery and configured limits."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "Operators can configure inbound Core cluster TCP frame limits independently on communication and TCP discovery.",
+      "files": [
+        "docs/core-cluster-tcp-framing.md"
+      ]
+    },
+    "migration": {
+      "state": "ready",
+      "note": "The guide describes 0.1.0 interoperability, opt-in rollout, rollback, and prerequisites for a versioned endpoint.",
+      "files": [
+        "docs/core-cluster-tcp-framing.md"
+      ]
+    }
+  }
+}

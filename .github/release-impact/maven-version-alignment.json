@@ -1,0 +1,74 @@
+{
+  "change": "Align Netty, JUnit and Maven plugin versions across AppRook",
+  "owner": "AppRook maintainers",
+  "next": "Verify both Java lines, the live SQL workflow, and Netty resolution for downstream consumers.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "0.2.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Manage the Netty and JUnit BOMs and Maven plugin versions in the reactor parent. Declare AppRook's existing Netty family directly in the S3 provider so downstream consumers resolve it ahead of the AWS SDK transport.",
+      "files": [
+        "pom.xml",
+        "providers/provider-s3/pom.xml"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Run both JDKs, including the existing Web, MQTT, Stream and SQL tests. Verify downstream Maven resolution outside the producer reactor and exercise S3 over loopback.",
+      "files": [
+        ".github/workflows/java-ci.yml",
+        ".github/workflows/live-sql-providers.yml",
+        "approok-stream/pom.xml",
+        "approok-mqtt-broker/pom.xml",
+        "approok-web/pom.xml",
+        "providers/provider-integration-tests/pom.xml"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "Existing Maven coordinates continue to identify the same modules."
+    },
+    "guide": {
+      "state": "not-needed",
+      "note": "The existing Java and Maven build instructions apply."
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The existing build and consumer commands apply."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The change concerns Maven dependency and test tool resolution."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The existing runtime configuration applies."
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "The existing Hello World and embedded MQTT examples provide runtime checks."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The existing application JSON files apply."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "This is a dependency and build change in the Java repository."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "Existing launchers cover the runtime entry points."
+    },
+    "notes": {
+      "state": "not-needed",
+      "note": "This delivery record tracks the alignment for the planned 0.2.0 release."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "The Java baseline and documented AppRook APIs continue to apply."
+    }
+  }
+}

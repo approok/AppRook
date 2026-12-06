@@ -56,6 +56,7 @@ public final class TCPServer extends AbstractServer<TCPMessageSocket> {
 	}
 
 	private final Kind kind;
+	private ClusterMessageDecoder clusterMessages;
 	private final Set<TCPListenerMetrics> runningListeners = ConcurrentHashMap.newKeySet();
 
 	/**
@@ -128,7 +129,27 @@ public final class TCPServer extends AbstractServer<TCPMessageSocket> {
 	public TCPServer(Context context, AbstractTCPServerConfig tcpServerConfig, NioEventLoopGroup eventLoopGroup,
 			Kind kind) {
 		super(context, tcpServerConfig, eventLoopGroup);
-		this.kind = java.util.Objects.requireNonNull(kind);
+		this.kind = Objects.requireNonNull(kind);
+		if (kind == Kind.CLUSTER_COMMUNICATION) clusterMessages = ClusterMessageDecoder.LEGACY;
+	}
+
+	/**
+	 * Enables mutual TLS and restricted deserialization on the cluster communication listener.
+	 * Call before {@link #listen(Handler)} with a configured key store and trust store.
+	 *
+	 * @param allowedSerializedTypes additional trusted class names allowed in messages
+	 */
+	public void requireClusterPeerAuthentication(Set<String> allowedSerializedTypes) {
+		if (kind != Kind.CLUSTER_COMMUNICATION || !getConfig().isSsl()
+				|| getConfig().getClientAuth() != io.netty.handler.ssl.ClientAuth.REQUIRE
+				|| getConfig().getKeyStoreConfig() == null || getConfig().getTrustStoreConfig() == null) {
+			throw new IllegalArgumentException("Cluster peer authentication requires a cluster TLS server with key and trust stores");
+		}
+		clusterMessages = new ClusterMessageDecoder(Set.copyOf(allowedSerializedTypes));
+	}
+
+	ClusterMessageDecoder clusterMessages() {
+		return clusterMessages;
 	}
 	
 	/**

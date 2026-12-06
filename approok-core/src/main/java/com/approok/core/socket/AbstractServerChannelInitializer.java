@@ -27,6 +27,7 @@ public abstract class AbstractServerChannelInitializer<T, E> extends ChannelInit
 	private final SSLContextHelper mSslContextHelper;
 	private final SslContext mSslContext;
 	private final AbstractServer<T> server;
+	private final boolean requirePeerAuthentication;
 
 	/**
 	 * Creates a server channel initializer with the supplied server and server configuration.
@@ -35,11 +36,24 @@ public abstract class AbstractServerChannelInitializer<T, E> extends ChannelInit
 	 * @param serverConfig server configuration for this operation
 	 */
 	public AbstractServerChannelInitializer(AbstractServer<T> server, AbstractTCPServerConfig serverConfig) {
+		this(server, serverConfig, false);
+	}
+
+	/**
+	 * Creates an initializer that can require TLS client certificates for cluster channels.
+	 *
+	 * @param server owning server
+	 * @param serverConfig network settings
+	 * @param requirePeerAuthentication whether to require mutually authenticated TLS
+	 */
+	protected AbstractServerChannelInitializer(AbstractServer<T> server, AbstractTCPServerConfig serverConfig,
+			boolean requirePeerAuthentication) {
 		this.server = server;
 		this.mContext = server.getContext();
 		this.serverConfig = serverConfig;
+		this.requirePeerAuthentication = requirePeerAuthentication;
 		mSslContextHelper = SSLContextHelper.create(serverConfig);
-		mSslContext = serverConfig.isSsl() ? mSslContextHelper.forServer() : null;
+		mSslContext = serverConfig.isSsl() ? mSslContextHelper.forServer(requirePeerAuthentication) : null;
 
 	}
 
@@ -60,8 +74,12 @@ public abstract class AbstractServerChannelInitializer<T, E> extends ChannelInit
 
  			SSLEngine engine = mSslContext.newEngine(ch.alloc(),ch.localAddress().getHostString(),ch.localAddress().getPort());
 			engine.setUseClientMode(false);
-			engine.setNeedClientAuth(serverConfig.getClientAuth() == ClientAuth.NONE ? false : true);
-			engine.setWantClientAuth(false);
+			if (requirePeerAuthentication) {
+				engine.setNeedClientAuth(true);
+			} else {
+				engine.setNeedClientAuth(serverConfig.getClientAuth() != ClientAuth.NONE);
+				engine.setWantClientAuth(false);
+			}
 			engine.getSSLParameters().setEndpointIdentificationAlgorithm(null);
 
 			if (serverConfig.getEnabledSecureTransportProtocols() != null && serverConfig.getEnabledSecureTransportProtocols().size() > 0) {
