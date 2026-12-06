@@ -11,6 +11,25 @@ public class NetworkClientConfig extends SSLNetworkConfig {
 
 	private static final long serialVersionUID = 6331454039507028655L;
 
+	private int maxInboundFrameBytes;
+
+	/** {@return the inbound serialized frame limit, or zero for legacy behavior} */
+	public int getMaxInboundFrameBytes() {
+		return maxInboundFrameBytes;
+	}
+
+	/**
+	 * Sets the maximum serialized body size, excluding the TCP delimiter.
+	 *
+	 * @param maxInboundFrameBytes positive byte limit, or zero to leave the legacy transport limit unset
+	 * @return this configuration
+	 */
+	public NetworkClientConfig setMaxInboundFrameBytes(int maxInboundFrameBytes) {
+		if (maxInboundFrameBytes < 0) throw new IllegalArgumentException("TCP frame limit cannot be negative");
+		this.maxInboundFrameBytes = maxInboundFrameBytes;
+		return this;
+	}
+
 	/**
 	 * The default value of connect timeout = 2000 ms
 	 */
@@ -66,6 +85,7 @@ public class NetworkClientConfig extends SSLNetworkConfig {
 
 	/** Proxy configuration. */
 	private ProxyConfig proxyConfig;
+	private final transient ClusterMessageDecoder clusterMessages;
 
 	/**
 	 * Creates a network client configuration from the supplied instance.
@@ -73,8 +93,14 @@ public class NetworkClientConfig extends SSLNetworkConfig {
 	 * @param other source instance
 	 */
 	public NetworkClientConfig(SSLNetworkConfig other) {
+		this(other, other instanceof NetworkClientConfig client ? client.clusterMessages : null);
+	}
+
+	private NetworkClientConfig(SSLNetworkConfig other, ClusterMessageDecoder clusterMessages) {
 		super(other);
+		this.clusterMessages = clusterMessages;
 		if (other instanceof NetworkClientConfig client) {
+			maxInboundFrameBytes = client.maxInboundFrameBytes;
 			connectTimeout = client.connectTimeout;
 			responseTimeout = client.responseTimeout;
 			eventLoopGroupThreads = client.eventLoopGroupThreads;
@@ -90,6 +116,24 @@ public class NetworkClientConfig extends SSLNetworkConfig {
 
 	/** Creates a network client configuration with its default settings. */
 	public NetworkClientConfig() {
+		clusterMessages = null;
+	}
+
+	/**
+	 * Copies the settings for a cluster communication client. The copy retains its
+	 * inbound message policy for the lifetime of any client constructed from it.
+	 *
+	 * @param requirePeerAuthentication whether to require mutual TLS and restrict serialized fields
+	 * @param allowedSerializedTypes additional trusted class names for authenticated messages
+	 * @return independently configured cluster client settings
+	 */
+	public NetworkClientConfig withClusterMessagePolicy(boolean requirePeerAuthentication, Set<String> allowedSerializedTypes) {
+		return new NetworkClientConfig(this, requirePeerAuthentication
+				? new ClusterMessageDecoder(Set.copyOf(allowedSerializedTypes)) : ClusterMessageDecoder.LEGACY);
+	}
+
+	ClusterMessageDecoder clusterMessages() {
+		return clusterMessages;
 	}
 
 	@Override

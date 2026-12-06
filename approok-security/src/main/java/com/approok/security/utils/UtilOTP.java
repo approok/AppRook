@@ -1,6 +1,8 @@
 package com.approok.security.utils;
 
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Date;
 import java.util.Locale;
@@ -92,6 +94,17 @@ public class UtilOTP {
 		byte[] hash = hmacSha1(data, key);
 
 		return truncateHash(hash);
+	}
+
+	/**
+	 * Compares the generated code with the submitted code after removing separator dashes.
+	 * @param expectedCode six-digit generated code
+	 * @param submittedCode code supplied by the user
+	 * @return whether the codes match
+	 */
+	public static boolean matchesCode(String expectedCode, String submittedCode) {
+		return MessageDigest.isEqual(expectedCode.getBytes(StandardCharsets.UTF_8),
+				submittedCode.replace("-", "").getBytes(StandardCharsets.UTF_8));
 	}
 
 	/**

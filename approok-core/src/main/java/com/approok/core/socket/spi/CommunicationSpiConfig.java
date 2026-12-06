@@ -56,6 +56,57 @@ public class CommunicationSpiConfig extends SSLNetworkConfig {
 	private ClientAuth clientAuth = TCPServerConfig.DEFAULT_CLIENT_AUTH;
 	/** Sni. */
 	private boolean sni = TCPServerConfig.DEFAULT_SNI;
+	private int maxInboundFrameBytes;
+
+	private boolean requirePeerAuthentication;
+	private Set<String> allowedSerializedTypes = Set.of();
+
+	/** {@return whether cluster communication requires mutually authenticated TLS} */
+	public boolean isRequirePeerAuthentication() {
+		return requirePeerAuthentication;
+	}
+
+	/**
+	 * Requires a cluster key store and an explicit cluster trust store on both sides.
+	 * Legacy deployments keep their configured transport until this option is enabled.
+	 *
+	 * @param requirePeerAuthentication whether to authenticate cluster peers before reading messages
+	 * @return this communication configuration
+	 */
+	public CommunicationSpiConfig setRequirePeerAuthentication(boolean requirePeerAuthentication) {
+		this.requirePeerAuthentication = requirePeerAuthentication;
+		return this;
+	}
+
+	/** {@return the additional binary class names allowed in authenticated cluster envelopes} */
+	public Set<String> getAllowedSerializedTypes() {
+		return allowedSerializedTypes == null ? Set.of() : allowedSerializedTypes;
+	}
+
+	/**
+	 * Adds application types used in serialized cluster message envelopes, such as cache values.
+	 * Use exact binary class names from trusted application code.
+	 *
+	 * @param allowedSerializedTypes additional class names to allow
+	 * @return this communication configuration
+	 */
+	public CommunicationSpiConfig setAllowedSerializedTypes(Set<String> allowedSerializedTypes) {
+		this.allowedSerializedTypes = Set.copyOf(allowedSerializedTypes);
+		return this;
+	}
+
+	void validatePeerAuthentication() {
+		if (!requirePeerAuthentication) return;
+		var server = getServerConfig();
+		var client = getClientConfig();
+		if (!server.isSsl() || server.getClientAuth() != ClientAuth.REQUIRE
+				|| server.getKeyStoreConfig() == null || server.getTrustStoreConfig() == null
+				|| !client.isSsl() || client.isTrustAll()
+				|| client.getKeyStoreConfig() == null || client.getTrustStoreConfig() == null) {
+			throw new IllegalArgumentException(
+					"Cluster peer authentication requires TLS, client certificates, and explicit key and trust stores");
+		}
+	}
 
 	/** Local address. */
 	private SocketAddress localAddress;
@@ -87,6 +138,7 @@ public class CommunicationSpiConfig extends SSLNetworkConfig {
 	public NetworkClientConfig getClientConfig() {
 		if (mClientConfig == null) {
 			mClientConfig = new NetworkClientConfig(this);
+			mClientConfig.setMaxInboundFrameBytes(maxInboundFrameBytes);
 			mClientConfig.setConnectTimeout(connectTimeout);
 			mClientConfig.setTrustAll(trustAll);
 			mClientConfig.setReconnectAttempts(reconnectAttempts);
@@ -110,12 +162,33 @@ public class CommunicationSpiConfig extends SSLNetworkConfig {
 				mServerConfig.setPort(localAddress.port());
 				mServerConfig.setHost(localAddress.host() == null ? localAddress.hostName() : localAddress.host());
 			}
+			mServerConfig.setMaxInboundFrameBytes(maxInboundFrameBytes);
 			mServerConfig.setAcceptBacklog(acceptBacklog);
 			mServerConfig.setClientAuth(clientAuth);
 			mServerConfig.setSni(sni);
 		}
 
 		return mServerConfig;
+	}
+
+	/** {@return the inbound serialized frame limit, or zero for legacy behavior} */
+	public int getMaxInboundFrameBytes() {
+		return maxInboundFrameBytes;
+	}
+
+	/**
+	 * Sets the maximum inbound serialized message size for cluster TCP connections.
+	 * Configure before starting the listener or opening connections.
+	 *
+	 * @param maxInboundFrameBytes positive byte limit excluding the delimiter, or zero for legacy behavior
+	 * @return this communication configuration
+	 */
+	public CommunicationSpiConfig setMaxInboundFrameBytes(int maxInboundFrameBytes) {
+		if (maxInboundFrameBytes < 0) throw new IllegalArgumentException("TCP frame limit cannot be negative");
+		this.maxInboundFrameBytes = maxInboundFrameBytes;
+		if (mServerConfig != null) mServerConfig.setMaxInboundFrameBytes(maxInboundFrameBytes);
+		if (mClientConfig != null) mClientConfig.setMaxInboundFrameBytes(maxInboundFrameBytes);
+		return this;
 	}
 
 	/**

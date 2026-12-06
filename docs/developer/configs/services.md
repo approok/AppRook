@@ -12,6 +12,16 @@ To configure a service hosted by the initializer, find its `type` and section in
 | `RestAPIApp` → `endPointConfig.httpSecurityConfig.oauthResourceServer` | Match issuer and audience to the issuer profile. The CRM API uses `defaultPolicy: "deny"` and grants named scopes by HTTP method and path. A client that holds `customers.read` can call the read route. The write route requires `customers.write`. | [Protected API profile](../../../approok-examples/src/main/resources/examples/oauth/crm-api.json) · [CRM client credentials lesson](../../../approok-examples/README.md#protect-the-crm-api-with-oauth-client-credentials) |
 | `RestAPIApp` → `application.oauthConnections` or `application.oidcLogin` | Select the OAuth connections application for delegated API access or browser login. Connect a Google Calendar account with the former and sign a user in with the latter. | [Calendar profile](../../../approok-examples/src/main/resources/examples/oauth/crm-google-calendar.json) · [OIDC profile](../../../approok-examples/src/main/resources/examples/oauth/crm-google-oidc.json) · [Combined CRM lesson](../../../approok-examples/README.md#run-the-combined-oauth-and-google-crm) |
 
+For the general JWT provider, set `authOptions.expectedIssuer` to require an exact `iss` match and `authOptions.expectedAudience` to require the configured value in `aud`. The options are independent and apply to token verification and managed claim updates. AuthApp includes configured values when signing new tokens. If the options are omitted, existing token handling continues. When enabling the checks, apply the same settings to issuing and validating instances. Clients whose tokens lack the expected claims must sign in again. To retain the existing AuthApp issuer, set `expectedIssuer` to `wilabsAuth`.
+
+### Select an explicit cipher transformation
+
+AuthApp and the cipher CLI support `cipherOptions.useConfiguredTransformation`. When this setting is absent or `false`, they use the same JCA lookup by `algorithm` as 0.1.0. An existing `transformation` value alone does not change how data is read or written. With `true`, use `algorithm: "RSA"`, a 2048-bit RSA key, and an explicit provider-supported transformation. Supported forms are `RSA/ECB/PKCS1Padding` and `RSA/ECB/OAEPWithSHA-<bits>AndMGF1Padding` with `bits` set to `1`, `224`, `256`, or `384`.
+
+With explicit transformation enabled, AuthApp validates the replacement JWT provider and Cipher before activating either. A live auth update can include the current HTTP settings. To change the HTTP listener, update the startup configuration and restart the service.
+
+For a dataset written by 0.1.0, back it up and pause writes while migrating. Keep the original key pair, read the old data in legacy mode, and write a separate copy with the selected transformation. Verify that the new reader recovers the original data before switching every reader and writer to the new setting and dataset. Keep the original copy for rollback. Each mode reads data with its own configured transformation, so the application must keep track of which dataset uses which setting.
+
 ## Logging
 
 Use `logger` on a producing node to select its outputs. Use `loggerConfig` on a `LoggingApp` to configure the service that receives and stores or forwards records.
