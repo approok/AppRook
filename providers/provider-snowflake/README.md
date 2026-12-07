@@ -1,16 +1,18 @@
 # Snowflake provider
 
-Declare the Snowflake adapter explicitly in your AppRook 0.2.0 application. Add it alongside `com.approok.provider:provider` or an existing `com.approok:approok-all` dependency. Maven resolves Snowflake JDBC 4.4.1 through the adapter.
+The Snowflake adapter is planned for AppRook 0.2.1. Declare it explicitly alongside `com.approok.provider:provider` or an existing `com.approok:approok-all` dependency at the same AppRook version. Maven resolves Snowflake JDBC 4.4.1 through the adapter.
 
 ```xml
 <dependency>
     <groupId>com.approok.provider</groupId>
     <artifactId>provider-snowflake</artifactId>
-    <version>0.2.0</version>
+    <version>0.2.1</version>
 </dependency>
 ```
 
 The adapter uses the existing `sqlProvider()` builder.
+
+The draft PR builds against the current AppRook 0.2.0 source reactor. To try the 0.2.1 coordinates before release, install from a separate source checkout with the AppRook parent and reactor aligned to 0.2.1, using the same local Maven repository for the build and the consumer. The release bump belongs to the shared reactor, including the parent of this adapter.
 
 ## Configuration
 
@@ -53,10 +55,4 @@ DataSourceProviderBuilder.sqlProvider()
 
 ## Verify against a Snowflake account
 
-The regular tests use the official JDBC driver with a local HTTP fixture. They check builder initialization, login failure, bound query and pagination requests, lease reuse and session close. Live verification of TLS, account authentication and server-side query execution is pending. To run the read-only cloud test, point `APPROOK_IT_SNOWFLAKE_CONFIG` to the absolute path of a private JSON configuration file. Use a test role and warehouse.
-
-```text
-mvn -B -ntp -pl providers/provider -am "-Dtest=SnowflakeProviderIT" "-Dsurefire.failIfNoSpecifiedTests=false" test
-```
-
-The test covers lazy connection and prefill, bound values, two ordered pages and return of the connection to the pool. It runs a SELECT over literal values using the configured warehouse.
+The regular tests use the official JDBC driver with a local HTTP fixture. They cover builder initialization, login failure, bound query and pagination requests, lease reuse and session close. Live account verification is pending. Follow the [live verification runbook](live-verification.md) to check TLS, key-pair authentication and read-only queries against a dedicated Snowflake account.

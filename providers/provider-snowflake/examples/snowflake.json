@@ -3,13 +3,15 @@
   "poolSize": 2,
   "preInitialize": false,
   "properties": {
-    "user": "APPROOK_REPORTING",
+    "user": "APPROOK_SNOWFLAKE_IT",
     "authenticator": "SNOWFLAKE_JWT",
     "private_key_file": "/run/secrets/snowflake-key.p8",
-    "warehouse": "ANALYTICS_WH",
-    "db": "ANALYTICS",
-    "schema": "PUBLIC",
-    "role": "REPORT_READER",
+    "warehouse": "APPROOK_IT_WH",
+    "db": "APPROOK_IT_DB",
+    "schema": "SMOKE",
+    "role": "APPROOK_SNOWFLAKE_IT_ROLE",
+    "ssl": true,
+    "ocspFailOpen": false,
     "loginTimeout": 15,
     "JDBC_QUERY_RESULT_FORMAT": "JSON"
   }

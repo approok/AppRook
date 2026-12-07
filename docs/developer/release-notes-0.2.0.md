@@ -12,10 +12,6 @@ Keep all AppRook modules and providers at the same version. To try the 0.2.0 can
 
 The BigQuery adapter now loads the Google JDBC driver from a separate Maven artifact. Before upgrading, copy the driver JAR and pass its path to the JVM using `-Dapprook.bigquery.jdbc.jar=/path/to/driver.jar`. This applies to both `provider-bigquery` and `approok-all` consumers. The adapter keeps the driver isolated from application dependencies, including Gmail. The provider guide has the exact Maven command, a local initialization check and rollback steps. Live Google Cloud and Storage Read verification are still pending. [Install the JDBC driver and migrate from 0.1.0](../../providers/provider-bigquery/README.md#migrate-from-010)
 
-## Query Snowflake
-
-Add `com.approok.provider:provider-snowflake:0.2.0` explicitly to use Snowflake through the SQL builder. Maven resolves the JDBC driver with the adapter. Live authentication and query verification with a Snowflake account are pending. [Snowflake setup and example](../../providers/provider-snowflake/README.md)
-
 ## Cluster TCP settings
 
 Cluster operators can require mutual TLS and restrict accepted serialized message types on the Core communication listener. Enable it in a coordinated restart after upgrading all members and configuring certificates, trust stores and the accepted application types. Review the separate TCP discovery listener policy before deployment. [Authenticate cluster communication peers](../../SECURITY.md#authenticate-cluster-communication-peers)
