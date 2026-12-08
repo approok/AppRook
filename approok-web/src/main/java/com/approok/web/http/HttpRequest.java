@@ -35,6 +35,8 @@ public class HttpRequest extends DefaultHttpRequest {
 
     void setServerTraceparent(String traceparent) { serverTraceparent = traceparent; }
 
+    synchronized boolean hasRouteReservation() { return routeReservation != null; }
+
     /** Sets the proxy managed. */
     public synchronized void beginProxyExchange() { proxyManaged = true; }
     /** {@return whether proxy managed is set} */

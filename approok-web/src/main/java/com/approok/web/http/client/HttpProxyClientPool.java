@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 import com.approok.core.Context;
 import com.approok.core.async.Future;
 import com.approok.core.async.Promise;
@@ -38,6 +39,8 @@ import io.netty.util.concurrent.ScheduledFuture;
  */
 public final class HttpProxyClientPool {
     private static final int MAX_CONNECTING_PER_ENDPOINT = 8;
+    // Custom routes have no catalog withdrawal event. Their address keeps normal pool ownership.
+    private static final Predicate<HttpEndpoint> INDEPENDENT_ROUTE = endpoint -> true;
 
     /** Connection factory used by the pool to create a new upstream transport. */
     @FunctionalInterface
@@ -47,8 +50,16 @@ public final class HttpProxyClientPool {
 
     /** Acquisition failure reported when pending requests reach an endpoint or global queue limit. */
     public static final class PoolOverloadedException extends IOException {
-        /** Creates a pool overloaded exception with default field values. */
-        public PoolOverloadedException() { super("Gateway connection queue is full"); }
+        private static final long serialVersionUID = 5395712862081466197L;
+        private final boolean endpointOnly;
+        /** Creates a general overload failure. */
+        public PoolOverloadedException() { this(false); }
+        private PoolOverloadedException(boolean endpointOnly) {
+            super("Gateway connection queue is full");
+            this.endpointOnly = endpointOnly;
+        }
+        /** {@return whether this refusal permits trying another endpoint} */
+        public boolean isEndpointOnly() { return endpointOnly; }
     }
 
     /**
@@ -73,6 +84,9 @@ public final class HttpProxyClientPool {
     private static final class EndpointPool {
         final HttpEndpoint endpoint;
         final HttpClientConfig config;
+        volatile int activeRequests;
+        long finishedAssignments, assignmentNanos, queueWaits, queueWaitNanos;
+        volatile Predicate<HttpEndpoint> catalogContains;
         final ArrayDeque<Slot> idle = new ArrayDeque<>();
         volatile int connections, pending, waiters, idleCount;
         volatile long hits, misses, created, connFail, released, discarded, evicted;
@@ -103,7 +117,12 @@ public final class HttpProxyClientPool {
         private ChannelFuture connect;
         private ScheduledFuture<?> timer;
         private boolean queued, done;
-        private Acquisition(HttpEndpoint endpoint) { this.endpoint = endpoint; }
+        private long queuedAt;
+        private final boolean allowQueue;
+        private Acquisition(HttpEndpoint endpoint, boolean allowQueue) {
+            this.endpoint = endpoint;
+            this.allowQueue = allowQueue;
+        }
         /** {@return the future} */
         public Future<HttpMessageSocket<HttpServerResponse>> future() { return promise.future(); }
         /**
@@ -162,6 +181,63 @@ public final class HttpProxyClientPool {
     }
     /** {@return the base configuration} */
     public HttpClientConfig getConfig() { return baseConfig; }
+    /** An endpoint assignment from routing until exchange termination or selection of a new endpoint. */
+    public final class EndpointAssignment implements AutoCloseable {
+        private final EndpointPool pool;
+        private final long started = System.nanoTime();
+        private boolean finished;
+
+        private EndpointAssignment(EndpointPool pool) {
+            this.pool = pool;
+        }
+
+        /** Records elapsed time including upload, queueing and downstream writes, once. */
+        @Override public void close() {
+            boolean last;
+            synchronized (pool) {
+                if (finished) return;
+                finished = true;
+                pool.assignmentNanos += System.nanoTime() - started;
+                pool.finishedAssignments++;
+                last = --pool.activeRequests == 0;
+            }
+            if (last && pool.catalogContains != INDEPENDENT_ROUTE && (pool.connections == 0 || pool.idleCount > 0) && !closed) {
+                try { execute(() -> prune(pool)); }
+                catch (java.util.concurrent.RejectedExecutionException stopped) { /* Pool shutdown owns cleanup. */ }
+            }
+        }
+    }
+
+    /** Starts measuring an assignment before upstream acquisition.
+     *  @param endpoint selected upstream
+     *  @param catalogContains current ownership check for a catalog route, or null for an independent route
+     *  @return a measurement to close on cancellation, rerouting or completion */
+    public EndpointAssignment beginAssignment(HttpEndpoint endpoint, Predicate<HttpEndpoint> catalogContains) {
+        // Registration and final removal must agree on the same map entry.
+        EndpointPool pool = pools.compute(key(endpoint), (key, current) -> {
+            EndpointPool selected = current == null ? new EndpointPool(endpoint, baseConfig) : current;
+            synchronized (selected) {
+                if (selected.catalogContains != INDEPENDENT_ROUTE) {
+                    selected.catalogContains = catalogContains == null ? INDEPENDENT_ROUTE : catalogContains;
+                }
+                selected.activeRequests++;
+            }
+            return selected;
+        });
+        return new EndpointAssignment(pool);
+    }
+
+    /** @param endpoint upstream to inspect
+     *  @return the number of requests currently assigned by this gateway */
+    public int activeRequests(HttpEndpoint endpoint) {
+        EndpointPool pool = pools.get(key(endpoint));
+        return pool == null ? 0 : pool.activeRequests;
+    }
+
+    private EndpointPool poolFor(HttpEndpoint endpoint) {
+        return pools.computeIfAbsent(key(endpoint), k -> new EndpointPool(endpoint, baseConfig));
+    }
+
     /** {@return the health} */
     public HttpEndpointHealth health() { return health; }
     /** {@return whether this HTTP proxy client pool is closed} */
@@ -191,7 +267,14 @@ public final class HttpProxyClientPool {
      * @return acquisition handle that can be cancelled
      */
     public Acquisition acquireCancellable(HttpEndpoint endpoint) {
-        Acquisition a = new Acquisition(Objects.requireNonNull(endpoint, "endpoint"));
+        return acquireCancellable(endpoint, true);
+    }
+
+    /** @param endpoint selected upstream
+     *  @param allowQueue whether admission may wait when no connection slot is immediately available
+     *  @return cancellable acquisition */
+    public Acquisition acquireCancellable(HttpEndpoint endpoint, boolean allowQueue) {
+        Acquisition a = new Acquisition(Objects.requireNonNull(endpoint, "endpoint"), allowQueue);
         execute(() -> admit(a));
         return a;
     }
@@ -200,16 +283,17 @@ public final class HttpProxyClientPool {
             fail(a, closed ? new IOException("Pool closed") : new CancellationException());
             return;
         }
-        a.pool = pools.computeIfAbsent(key(a.endpoint), k -> new EndpointPool(a.endpoint, baseConfig));
+        a.pool = poolFor(a.endpoint);
         acquisitions.add(a);
         a.timer = control.schedule(() -> fail(a, new AcquisitionTimeoutException(a.connect != null)),
                 Math.max(0, a.deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
         if (start(a)) return;
-        if (waiters.size() >= baseConfig.getMaxPendingAcquires()
-                || a.pool.waiters >= baseConfig.getMaxPendingAcquiresPerEndpoint()) {
-            fail(a, new PoolOverloadedException());
+        boolean globalQueueFull = waiters.size() >= baseConfig.getMaxPendingAcquires();
+        if (globalQueueFull || a.pool.waiters >= baseConfig.getMaxPendingAcquiresPerEndpoint() || !a.allowQueue) {
+            fail(a, new PoolOverloadedException(!globalQueueFull));
             return;
         }
+        a.queuedAt = System.nanoTime();
         a.queued = true;
         a.pool.waiters++;
         waiters.addLast(a);
@@ -245,7 +329,7 @@ public final class HttpProxyClientPool {
             }
             if (totalConnections >= baseConfig.getMaxTotalConnections()) return false;
         }
-        if (a.queued) { waiters.remove(a); a.pool.waiters--; a.queued = false; }
+        leaveQueue(a);
         Slot reserved = new Slot(a.pool);
         totalConnections++;
         a.pool.connections++;
@@ -303,8 +387,20 @@ public final class HttpProxyClientPool {
         a.done = true;
         acquisitions.remove(a);
         if (a.timer != null) a.timer.cancel(false);
-        if (a.queued) { waiters.remove(a); a.pool.waiters--; a.queued = false; }
+        leaveQueue(a);
+        if (a.pool != null && a.pool.connections == 0) prune(a.pool);
     }
+    private void leaveQueue(Acquisition a) {
+        if (!a.queued) return;
+        waiters.remove(a);
+        a.pool.waiters--;
+        a.queued = false;
+        synchronized (a.pool) {
+            a.pool.queueWaitNanos += System.nanoTime() - a.queuedAt;
+            a.pool.queueWaits++;
+        }
+    }
+
     private void pump() {
         if (pumping || closed) return;
         pumping = true;
@@ -340,6 +436,7 @@ public final class HttpProxyClientPool {
                 slot.pool.idleCount++;
                 slot.pool.released++;
             }
+            prune(slot.pool);
             pump();
         });
     }
@@ -361,8 +458,36 @@ public final class HttpProxyClientPool {
         if (slot.pool.idle.remove(slot)) slot.pool.idleCount--;
         slot.pool.connections--;
         totalConnections--;
+        prune(slot.pool);
         control.execute(this::pump);
     }
+    /**
+     * Reclaims a departed catalog destination after its assignments and leases finish.
+     * An independent route sharing the address keeps its normal connection and idle limits.
+     * @param endpoint departed address
+     */
+    public void retireEndpoint(HttpEndpoint endpoint) {
+        execute(() -> {
+            EndpointPool pool = pools.get(key(endpoint));
+            if (pool != null) prune(pool);
+        });
+    }
+
+    private void prune(EndpointPool pool) {
+        if (pool.catalogContains == null || pool.catalogContains == INDEPENDENT_ROUTE
+                || pool.activeRequests != 0 || pool.waiters != 0
+                || pool.connections != pool.idleCount || pool.catalogContains.test(pool.endpoint)) return;
+        // No leases or pending connects remain. Drop idle sockets even when timed eviction is disabled.
+        Slot idle;
+        while ((idle = pool.idle.pollFirst()) != null) {
+            pool.idleCount--;
+            closeSlot(idle);
+        }
+        if (pool.connections != 0) return; // The last close callback will finish removal.
+        pools.computeIfPresent(key(pool.endpoint), (key, current) ->
+                current == pool && current.activeRequests == 0 && !current.catalogContains.test(current.endpoint) ? null : current);
+    }
+
     /**
      * Closes sockets that have exceeded the supplied idle period.
      *
@@ -423,9 +548,22 @@ public final class HttpProxyClientPool {
         public final String endpointKey;
         /** Idle. */
         public final int idle, pending, waiters, connections;
+        /** Requests currently assigned, including those waiting for a connection. */
+        public final int activeRequests;
+        /** Finished assignments (including failures and cancellations) and their cumulative duration. */
+        public final long finishedAssignments, assignmentNanos;
+        /** Finished waits and cumulative queue time, excluding TCP connect time. */
+        public final long queueWaits, queueWaitNanos;
         /** Hits. */
         public final long hits, misses, created, connFail, released, discarded, evicted;
         EndpointSnapshot(String key, EndpointPool pool) {
+            synchronized (pool) {
+                activeRequests = pool.activeRequests;
+                finishedAssignments = pool.finishedAssignments;
+                assignmentNanos = pool.assignmentNanos;
+                queueWaits = pool.queueWaits;
+                queueWaitNanos = pool.queueWaitNanos;
+            }
             endpointKey = key; idle = pool.idleCount; pending = pool.pending;
             waiters = pool.waiters; connections = pool.connections;
             hits = pool.hits; misses = pool.misses; created = pool.created; connFail = pool.connFail;
@@ -454,7 +592,9 @@ public final class HttpProxyClientPool {
             result.append(", ").append(p.endpointKey).append("{connections=").append(p.connections)
                     .append(", idle=").append(p.idle).append(", pending=").append(p.pending)
                     .append(", waiters=").append(p.waiters).append(", hits=").append(p.hits)
-                    .append(", misses=").append(p.misses).append('}');
+                    .append(", misses=").append(p.misses).append(", activeRequests=").append(p.activeRequests)
+                    .append(", finishedAssignments=").append(p.finishedAssignments).append(", assignmentNanos=").append(p.assignmentNanos)
+                    .append(", queueWaits=").append(p.queueWaits).append(", queueWaitNanos=").append(p.queueWaitNanos).append('}');
         }
         return result.append('}').toString();
     }

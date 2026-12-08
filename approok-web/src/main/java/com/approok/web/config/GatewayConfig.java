@@ -104,6 +104,31 @@ public class GatewayConfig implements Serializable {
 	 */
 	private boolean swaggerUiEnabled;
 
+    /** Built-in selection policy for eligible upstreams. */
+    public enum LoadBalancingPolicy {
+        /** Select an eligible node uniformly. */
+        RANDOM,
+        /** Compare two distinct eligible endpoints using this gateway's active request counts. */
+        LEAST_LOADED_OF_TWO
+    }
+
+    private LoadBalancingPolicy loadBalancingPolicy;
+    private boolean rerouteOnEndpointQueueFull;
+
+    /** {@return the built-in policy, defaulting to random selection} */
+    public LoadBalancingPolicy getLoadBalancingPolicy() {
+        return loadBalancingPolicy == null ? LoadBalancingPolicy.RANDOM : loadBalancingPolicy;
+    }
+
+    /** @param policy built-in policy, or null to use random selection */
+    public void setLoadBalancingPolicy(LoadBalancingPolicy policy) { loadBalancingPolicy = policy; }
+
+    /** {@return whether an unsent request may use a spare upstream when its endpoint queue fills} */
+    public boolean isRerouteOnEndpointQueueFull() { return rerouteOnEndpointQueueFull; }
+
+    /** @param enabled whether to try another eligible endpoint without waiting in a second queue */
+    public void setRerouteOnEndpointQueueFull(boolean enabled) { rerouteOnEndpointQueueFull = enabled; }
+
 	/** {@return whether the Gateway serves its aggregated OpenAPI document} */
 	public boolean isOpenApiEnabled() { return openApiEnabled; }
 
