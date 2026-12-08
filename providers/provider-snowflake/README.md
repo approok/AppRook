@@ -1,6 +1,6 @@
 # Snowflake provider
 
-The Snowflake adapter is planned for AppRook 0.2.1. Declare it explicitly alongside `com.approok.provider:provider` or an existing `com.approok:approok-all` dependency at the same AppRook version. Maven resolves Snowflake JDBC 4.4.1 through the adapter.
+The AppRook 0.2.1 release candidate includes the optional Snowflake adapter. Declare it explicitly alongside `com.approok.provider:provider` or an existing `com.approok:approok-all` dependency at the same AppRook version. Maven resolves Snowflake JDBC 4.4.1 through the adapter.
 
 ```xml
 <dependency>
@@ -12,7 +12,7 @@ The Snowflake adapter is planned for AppRook 0.2.1. Declare it explicitly alongs
 
 The adapter uses the existing `sqlProvider()` builder.
 
-The draft PR builds against the current AppRook 0.2.0 source reactor. To try the 0.2.1 coordinates before release, install from a separate source checkout with the AppRook parent and reactor aligned to 0.2.1, using the same local Maven repository for the build and the consumer. The release bump belongs to the shared reactor, including the parent of this adapter.
+To try 0.2.1 before public package publication, install the aligned reactor from source. Use the same local Maven repository for the reactor and your consumer.
 
 ## Configuration
 
@@ -55,4 +55,4 @@ DataSourceProviderBuilder.sqlProvider()
 
 ## Verify against a Snowflake account
 
-The regular tests use the official JDBC driver with a local HTTP fixture. They cover builder initialization, login failure, bound query and pagination requests, lease reuse and session close. Live account verification is pending. Follow the [live verification runbook](live-verification.md) to check TLS, key-pair authentication and read-only queries against a dedicated Snowflake account.
+The regular tests use the official JDBC driver with a local HTTP fixture. They cover builder initialization, login failure, bound query and pagination requests, lease reuse and session close. Two live tests against a dedicated Snowflake test account passed. They verified TLS 1.3 with hostname verification, RSA key-pair authentication and read-only parameterized queries in lazy and prefilled pools. Follow the [live verification runbook](live-verification.md) to repeat the checks.

@@ -1,6 +1,8 @@
 # Verify Snowflake against a test account
 
-Live verification is pending. Run this procedure against an approved Snowflake test account. It checks the public account endpoint, key-pair login and read-only queries through the AppRook SQL builder. The default loopback tests and live PostgreSQL/MySQL jobs provide separate evidence.
+At [PR #137 revision 94aef6f](https://github.com/approok/AppRook/commit/94aef6f18594270eb80c1d4213125c44c6748a60), two live tests against a dedicated Snowflake test account passed. TLS 1.3 certificate-chain and hostname verification, RSA key-pair authentication and read-only parameterized queries succeeded in both lazy and prefilled pools. The test resources were removed afterward.
+
+To repeat the verification, run the procedure below against an approved Snowflake test account. The default loopback tests and live PostgreSQL/MySQL jobs provide separate evidence.
 
 ## Provision a test identity
 

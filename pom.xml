@@ -4,7 +4,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.approok</groupId>
   <artifactId>approok-build</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
   <packaging>pom</packaging>
   <name>AppRook Build</name>
   <description>Parent and reactor for the AppRook Java runtime and its providers.</description>
