@@ -35,7 +35,9 @@ public enum ConnectionType {
 	/** Apache Cassandra through the native CQL protocol. */
 	Cassandra("Cassandra"),
 	/** Google BigQuery through the Google JDBC driver. */
-	BigQuery("BigQuery");
+	BigQuery("BigQuery"),
+	/** Snowflake through its JDBC driver. */
+	Snowflake("Snowflake");
 
 	private final String mValue;
 
