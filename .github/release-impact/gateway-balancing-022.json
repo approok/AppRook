@@ -1,0 +1,93 @@
+{
+  "change": "Add load-aware Gateway selection and pre-write endpoint queue spillover",
+  "owner": "Gateway maintainer",
+  "next": "Verify Java checks and delivery status on the pull request.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "0.2.2",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Add gateway-local load measurements, two-choice selection and bounded pre-write reselection.",
+      "files": [
+        "approok-web/src/main/java/com/approok/web/app/GatewayApplication.java",
+        "approok-web/src/main/java/com/approok/web/config/GatewayConfig.java",
+        "approok-web/src/main/java/com/approok/web/http/HttpProxySourceHandlerAdapter.java",
+        "approok-web/src/main/java/com/approok/web/http/client/HttpProxyClientPool.java",
+        "approok-web/src/main/java/com/approok/web/app/GatewayRouteDiscovery.java",
+        "approok-web/src/main/java/com/approok/web/http/HttpRequest.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Exercise actual HTTP selection, queue limits, cancellation, timeout and single POST delivery.",
+      "files": [
+        "approok-web/src/test/java/com/approok/web/app/GatewayEndpointHealthIntegrationTest.java",
+        "approok-web/src/test/java/com/approok/web/http/HttpProxyLifecycleTest.java",
+        "approok-web/src/test/java/com/approok/web/http/client/HttpProxyClientPoolTest.java",
+        "approok-web/src/test/java/com/approok/web/app/GatewayRouteDiscoveryTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "Ships in the existing Web module."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "Explains scope, sampling and measurement units.",
+      "files": [
+        "docs/developer/configs/network.md",
+        "docs/developer/README.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "Includes opt-in configuration and rollback.",
+      "files": [
+        "docs/developer/configs/network.md"
+      ]
+    },
+    "api": {
+      "state": "ready",
+      "note": "Javadoc describes selection policies, endpoint assignment and snapshot counters.",
+      "files": [
+        "approok-web/src/main/java/com/approok/web/config/GatewayConfig.java",
+        "approok-web/src/main/java/com/approok/web/http/client/HttpProxyClientPool.java"
+      ]
+    },
+    "configs": {
+      "state": "ready",
+      "note": "Documents independent Gateway JSON settings and defaults.",
+      "files": [
+        "docs/developer/configs/network.md"
+      ]
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "The existing Gateway launcher runs with the default routing policy."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The settings are shown together in the configuration guide and exercised through JSON decoding in the integration test."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The source configuration guide covers both options."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The loopback HTTP integration test exercises endpoint spillover."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "Lists the proposed Gateway features for 0.2.2.",
+      "files": [
+        "docs/developer/release-notes-0.2.2.md"
+      ]
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Old settings keep random selection and queue rejection. Each new option can be disabled independently."
+    }
+  }
+}

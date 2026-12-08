@@ -227,13 +227,21 @@ class GatewayRouteDiscoveryTest {
             var config = com.approok.web.config.GatewayConfig.getDefault();
             config.setProxyClientConfig(new com.approok.web.config.HttpClientConfig().setEndpointFailureThreshold(1).setEndpointRecoveryDelay(60_000));
             n.gateway.setGatewayConfig(config); listen(n.gateway); n.current();
-            var health = n.gateway.webServer().getProxyClient().health(); var endpoint = n.rest.getRouteCatalog().endpoint();
+            var pool = n.gateway.webServer().getProxyClient();
+            var health = pool.health();
+            var endpoint = n.rest.getRouteCatalog().endpoint();
+            var assignment = pool.beginAssignment(endpoint, n.gateway.getRouteTable()::containsEndpoint);
+            var socket = com.approok.web.http.ProxyTestSupport.result(pool.acquire(endpoint));
+            assignment.close();
+            pool.release(endpoint, socket);
+            com.approok.web.http.ProxyTestSupport.await(() -> pool.totalIdleSockets() == 1);
             health.tryAcquire(endpoint).failed(); assertEquals(HttpEndpointHealth.Status.OPEN, health.snapshot(endpoint).status());
             n.rest.setComSocket(n.fixture.connection()); n.event(TopologyChangeEventType.NODE_RECONNECTED, n.rest);
             assertEquals(HttpEndpointHealth.Status.OPEN, health.snapshot(endpoint).status()); n.current();
             assertEquals(HttpEndpointHealth.Status.OPEN, health.snapshot(endpoint).status());
             n.nodes.remove(n.rest.id()); n.event(TopologyChangeEventType.NODE_LEFT, n.rest);
             assertEquals(0, health.snapshot(endpoint).consecutiveFailures());
+            com.approok.web.http.ProxyTestSupport.await(() -> pool.endpointSnapshots().isEmpty());
         }
     }
     @Test void directGatewayStopCancelsRetriesAndUnsubscribes() throws Exception {

@@ -1,5 +1,6 @@
 package com.approok.web.app;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,6 +33,7 @@ import com.approok.web.http.HttpProxyRootException;
 import com.approok.web.http.HttpProxyServer;
 import com.approok.web.http.HttpRequest;
 import com.approok.web.http.HttpProxyRoutingException;
+import com.approok.web.http.client.HttpProxyClientPool;
 import com.approok.web.http.route.GatewayMaintenanceObservation;
 import com.approok.web.http.route.GatewayRouteTable;
 import com.approok.web.http.route.HttpRouteMatcher;
@@ -314,7 +316,7 @@ public class GatewayApplication extends AbstractWebApplication {
 	}
 
 	/**
-	 * Selects a target node using random load-balancing.
+	 * Selects a target node using the configured built-in policy (random by default).
 	 * Only active nodes (with an established and active comSocket) are considered.
 	 * If no active node is available, returns null — callers must handle null
 	 * and fail the request rather than forwarding to a known-dead node.
@@ -340,8 +342,36 @@ public class GatewayApplication extends AbstractWebApplication {
 			// send a proper 503 instead of attempting a doomed TCP connect.
 			return null;
 		}
-		return activeNodes.get(ThreadLocalRandom.current().nextInt(activeNodes.size())).getValue();
-	}
+        if (activeNodes.size() > 1 && gatewayConfig != null
+                && gatewayConfig.getLoadBalancingPolicy() == GatewayConfig.LoadBalancingPolicy.LEAST_LOADED_OF_TWO) {
+            var server = webServer();
+            var pool = server == null ? null : server.getProxyClient();
+            if (pool != null) {
+                var choice = selectLessLoaded(activeNodes, pool);
+                if (choice != null) return choice;
+            }
+        }
+        return activeNodes.get(ThreadLocalRandom.current().nextInt(activeNodes.size())).getValue();
+    }
+
+    private ClusterNode selectLessLoaded(List<Entry<String, ClusterNode>> nodes, HttpProxyClientPool pool) {
+        var destinations = new LinkedHashMap<HttpEndpoint, ClusterNode>();
+        for (var entry : nodes) {
+            HttpEndpoint endpoint = routeTable.endpoint(entry.getValue().id());
+            if (endpoint != null) destinations.putIfAbsent(endpoint, entry.getValue());
+        }
+        var choices = List.copyOf(destinations.entrySet());
+        if (choices.isEmpty()) return null;
+        if (choices.size() == 1) return choices.getFirst().getValue();
+
+        var random = ThreadLocalRandom.current();
+        int first = random.nextInt(choices.size());
+        int second = random.nextInt(choices.size() - 1);
+        var firstChoice = choices.get(first);
+        var secondChoice = choices.get(second >= first ? second + 1 : second);
+        return pool.activeRequests(firstChoice.getKey()) <= pool.activeRequests(secondChoice.getKey())
+                ? firstChoice.getValue() : secondChoice.getValue();
+    }
 
     private void caughtException(String fwId, HttpRequest request, Channel ctx, List<Entry<String, ClusterNode>> nodes,
             ClusterNode selectedNode, Throwable cause) {
