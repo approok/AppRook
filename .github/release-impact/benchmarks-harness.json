@@ -1,0 +1,23 @@
+{
+  "change": "Add a reproducible benchmark harness for EventBus request/reply and method-level scaling",
+  "owner": "AppRook maintainers",
+  "next": "Run B1 and B3 on the dedicated test environment and publish results with hardware details.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "ready", "note": "The standalone benchmarks module sits outside the root reactor and adds no runtime code.", "files": ["benchmarks/pom.xml", "benchmarks/src/main/java/com/approok/bench/Bench.java", "benchmarks/src/main/java/com/approok/bench/B1EventBus.java", "benchmarks/src/main/java/com/approok/bench/B3Mizan.java"]},
+    "tests": {"state": "ready", "note": "Ran B1 and B3 locally across separate JVMs. The B3 result checksum matches the serial reference and the PostgreSQL baseline.", "files": ["benchmarks/scripts/run-local.sh", "benchmarks/baseline/postgres/run.sh"]},
+    "catalog": {"state": "not-needed", "note": "The harness is not published as an artifact."},
+    "guide": {"state": "ready", "note": "The benchmarks README documents methodology, roles and run commands.", "files": ["benchmarks/README.md"]},
+    "how-to": {"state": "not-needed", "note": "The benchmarks README covers running the harness."},
+    "api": {"state": "not-needed", "note": "The harness uses existing public APIs."},
+    "configs": {"state": "not-needed", "note": "Runtime configuration is unchanged."},
+    "example": {"state": "not-needed", "note": "The harness is separate from the examples."},
+    "json": {"state": "not-needed", "note": "Result files are local to the harness."},
+    "site": {"state": "not-needed", "note": "A benchmark page follows once real results exist."},
+    "demo": {"state": "not-needed", "note": "The local smoke script exercises the harness."},
+    "notes": {"state": "not-needed", "note": "The harness ships independently of a product release."},
+    "migration": {"state": "not-needed", "note": "Existing applications are unaffected."}
+  }
+}
