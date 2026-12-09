@@ -52,7 +52,7 @@ We don't publish performance numbers without a published method. Each benchmark 
 
 These are directions, not commitments:
 
-- **Stream as a standalone product.** `approok-stream` is a programmable distribution chain (relay, fan-out, per-link processing, completion policies). We want it usable on its own, without adopting the rest of the platform.
+- **Use one module without the rest.** AppRook is one platform, and its modules (Stream, the distributed cache, the queue manager, MQTT, consolidated logging and management) can also be used on their own. We want adopting a single module to be easy: its own getting-started guide, a small dependency footprint and an example that runs without the rest of the platform. We start with `approok-stream`, a programmable distribution chain (relay, fan-out, per-link processing, completion policies). The distributed cache is next.
 - **Running on Kubernetes and OpenShift.** A guide based on how AppRook runs in large production clusters.
 - **More case studies** from production workloads, with numbers only where we can show how they were measured.
 
