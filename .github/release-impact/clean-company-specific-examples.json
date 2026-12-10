@@ -1,0 +1,81 @@
+{
+  "change": "Remove company-specific mail settings and unused tax declaration examples",
+  "owner": "AppRook maintainers",
+  "next": "Review the cleanup and verify the rebuilt communication archives before the next publication.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "The mail launchers take account settings and addresses at startup. The two unused tax declaration parsers were removed. The communication and test modules were packaged locally.",
+      "files": [
+        "approok-communication/pom.xml",
+        "approok-test/pom.xml",
+        "approok-communication/src/main/java/com/approok/communication/example/GmailTest.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Four Gmail and SMTP tests passed. The launchers rejected missing arguments, and local binary and source archives were checked.",
+      "files": [
+        "approok-communication/src/test/java/com/approok/communication/GmailMimeMessageTest.java",
+        "approok-communication/src/test/java/com/approok/communication/SMTPProviderTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The affected Maven modules retain their existing coordinates."
+    },
+    "guide": {
+      "state": "not-needed",
+      "note": "The changed manual launchers describe their required arguments in their usage messages."
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The documented SMTP walkthrough uses the dedicated examples module."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The changes are limited to manual example entry points and unused parsing examples."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "No runtime configuration schema is affected."
+    },
+    "example": {
+      "state": "ready",
+      "note": "The three Gmail and SMTP launchers take sender and recipient values from their arguments.",
+      "files": [
+        "approok-communication/src/main/java/com/approok/communication/example/GmailTest.java",
+        "approok-communication/src/main/java/com/approok/communication/example/TestGmailApp.java",
+        "approok-communication/src/main/java/com/approok/communication/example/TestSMTPApp.java"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The changed launchers use command-line arguments and the existing SMTP password environment variable."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The change is confined to repository examples and their package contents."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The existing standalone launchers and local tests cover the examples."
+    },
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Record the email example and archive cleanup when it is assigned to a release."
+    },
+    "migration": {
+      "state": "ready",
+      "note": "Pass service account details and addresses to the Gmail launchers. Pass host, username and addresses to the SMTP launcher and keep the password in WILABS_SECRET.",
+      "files": [
+        "approok-communication/src/main/java/com/approok/communication/example/GmailTest.java",
+        "approok-communication/src/main/java/com/approok/communication/example/TestSMTPApp.java"
+      ]
+    }
+  }
+}
