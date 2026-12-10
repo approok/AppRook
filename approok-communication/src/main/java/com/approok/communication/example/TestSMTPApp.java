@@ -15,23 +15,25 @@ public class TestSMTPApp {
 
 	/**
 	 * Runs the standalone example with its application settings.
-	 * @param args command-line arguments
+	 * @param args SMTP host, username, sender, and recipient
 	 */
 	public static void main(String[] args) {
+		if (args.length != 4) {
+			throw new IllegalArgumentException("Usage: TestSMTPApp <host> <username> <sender> <recipient>");
+		}
 
-		EventBusApplication eventBusApplication = new EventBusApplication("test-send-mail",
+		SMTPConfig smtpConfig = SMTPConfig.create(args[0], 465).setUserName(args[1])
+				.setPassword(java.util.Objects.requireNonNull(System.getenv("WILABS_SECRET"),
+						"Set WILABS_SECRET to the SMTP password."));
+		EventBusApplication eventBusApplication = new EventBusApplication("approok-smtp-example",
 				AppRookConfig.defaultConfig());
-
-		SMTPConfig smtpConfig = SMTPConfig.create("smtp.gmail.com", 465).setUserName("info@finbind.com")
-				.setPassword(java.util.Objects.requireNonNull(System.getenv("WILABS_SECRET")));
-
 		SMTPProvider smtpProvider = SMTPProvider.create(eventBusApplication, smtpConfig);
 
-		smtpProvider.sendTextMail("Test", "hello", "info@finbind.com",
-				MailTarget.create().addTo("muharrem.ugurelli@agrafintech.com"), h -> {
+		smtpProvider.sendTextMail("AppRook SMTP example", "This is a plain-text example message.", args[2],
+				MailTarget.create().addTo(args[3]), h -> {
 					if (h.succeeded()) {
 						System.out.println(h.result());
-					}else {
+					} else {
 						h.cause().printStackTrace();
 					}
 				});
