@@ -4,13 +4,22 @@
 [![Maven build](https://img.shields.io/badge/build-Maven-9C2638)](#build-from-source)
 [![License Apache-2.0](https://img.shields.io/badge/license-Apache%202.0-365A74)](LICENSE)
 
-[Quickstart](#quickstart) · [Developer guide](docs/developer/README.md) · [Examples](approok-examples/README.md) · [Architecture and configuration](approok-app/docs/README.md) · [Management demo](approok-examples/management-demo.md)
+[Quickstart](#quickstart) · [Developer guide](docs/developer/README.md) · [Examples](approok-examples/README.md) · [Architecture and configuration](approok-app/docs/README.md) · [Management demo](approok-examples/management-demo.md) · [Roadmap](ROADMAP.md)
 
 ## What is AppRook?
 
-AppRook is a modular Java framework for building backend services. Start with an application in one JVM and add HTTP routing, cluster discovery, or distributed caching as your services grow. The same runtime supports both standalone and clustered applications.
+AppRook is the open-source release of WiLabs, a Java platform that has run data-heavy workloads at banks and large enterprises since 2020. It is a modular Java framework for building backend services. Start with an application in one JVM and add HTTP routing, cluster discovery, or distributed caching as your services grow. The same runtime supports both standalone and clustered applications.
 
 ![AppRook Core runs in one JVM with an EventBus and local cache. In an example cluster, an HTTP gateway, an application service, and a cache store use cluster discovery, EventBus messaging, and distributed caching. Data providers, management, and observability are optional.](docs/images/approok-runtime-and-cluster.png)
+
+## Proven in production
+
+- **Since 2020** in production
+- **30+** bank-scale institutions, **100+** large enterprises
+- **Up to ~400 nodes** in a single deployment
+- **Audited** by bank security teams and Turkey's banking regulator (BDDK)
+
+*AppRook 0.1.0 is WiLabs 9.5.36, renamed for open source. Banks don't allow us to name them. See the [roadmap](ROADMAP.md) for what comes before 1.0.*
 
 ## Runtime and EventBus
 

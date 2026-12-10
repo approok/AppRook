@@ -1,0 +1,23 @@
+{
+  "change": "Add the 1.0 roadmap, describe the agent-drafted and maintainer-reviewed contribution process, and state the WiLabs production history in the README",
+  "owner": "AppRook maintainers",
+  "next": "Link the roadmap from the pinned GitHub Discussions post and the documentation site.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "The change is confined to repository documentation."},
+    "tests": {"state": "ready", "note": "Checked that every relative link in the changed Markdown files resolves to a file in the repository.", "files": ["README.md", "ROADMAP.md", "CONTRIBUTING.md"]},
+    "catalog": {"state": "not-needed", "note": "No capability is added or removed."},
+    "guide": {"state": "ready", "note": "The README states the WiLabs origin and production record, the roadmap lists the 1.0 conditions, and the contributing guide describes the review process and first contributions.", "files": ["README.md", "ROADMAP.md", "CONTRIBUTING.md"]},
+    "how-to": {"state": "not-needed", "note": "The contributing guide reuses the existing single-test command."},
+    "api": {"state": "not-needed", "note": "No API changes."},
+    "configs": {"state": "not-needed", "note": "No configuration changes."},
+    "example": {"state": "not-needed", "note": "No example changes."},
+    "json": {"state": "not-needed", "note": "No JSON payload changes."},
+    "site": {"state": "not-needed", "note": "GitHub renders the repository documents directly."},
+    "demo": {"state": "not-needed", "note": "No demo changes."},
+    "notes": {"state": "not-needed", "note": "The documentation update can ship independently of a product release."},
+    "migration": {"state": "not-needed", "note": "No user action is required."}
+  }
+}
