@@ -1,0 +1,100 @@
+name: Live Redis and Valkey
+
+on:
+  pull_request:
+    branches: [main]
+    paths: &inputs
+      - '.github/workflows/live-redis-valkey.yml'
+      - '.mvn/**'
+      - 'pom.xml'
+      - 'approok-core/**'
+      - 'approok-security/**'
+      - 'providers/provider-core/**'
+      - 'providers/provider-redis/**'
+      - 'providers/provider/**'
+      - 'providers/provider-integration-tests/**'
+      - 'providers/scripts/test-redis-valkey.ps1'
+  push:
+    branches: [main]
+    paths: *inputs
+  schedule:
+    - cron: '37 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  key-value:
+    name: ${{ matrix.server.name }} (Java ${{ matrix.java }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['21', '25']
+        server:
+          - name: redis
+            image: redis:7.2.17-alpine@sha256:2f66de68111e64c3927859f158f8e666066dae2b97d9f82770a6f37a5aa1c335
+          - name: valkey
+            image: valkey/valkey:8.1.13-alpine@sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f
+    steps:
+      - name: Check out the tested revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Java ${{ matrix.java }}
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      - name: Run authenticated key-value and optional dependency tests
+        shell: bash
+        env:
+          SERVER: ${{ matrix.server.name }}
+          IMAGE: ${{ matrix.server.image }}
+        run: |
+          git rev-parse HEAD | tee tested-revision.txt
+          fixture=$(mktemp -d "$RUNNER_TEMP/key-value.XXXXXX")
+          cleanup() {
+            if [[ -n ${container:-} ]]; then
+              docker rm -fv "$container" >/dev/null || true
+            fi
+            rm -f "$fixture/server.conf"
+            rmdir "$fixture"
+          }
+          trap cleanup EXIT
+          password=$(openssl rand -hex 24)
+          printf '::add-mask::%s\n' "$password"
+          printf 'requirepass %s\nsave ""\nappendonly no\n' "$password" > "$fixture/server.conf"
+          container=$(docker run --detach --publish 127.0.0.1::6379 --memory 384m --cpus 1 \
+            --mount "type=bind,source=$fixture/server.conf,target=/run/server.conf,readonly" \
+            "$IMAGE" "$SERVER-server" /run/server.conf)
+
+          auth_var="${SERVER^^}CLI_AUTH"
+          export "$auth_var=$password"
+          for attempt in {1..30}; do
+            if docker exec --env "$auth_var" "$container" "$SERVER-cli" ping | grep -qx PONG; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec --env "$auth_var" "$container" "$SERVER-cli" INFO server | grep -E "^${SERVER}_version:"
+          endpoint=$(docker port "$container" 6379/tcp)
+          export "APPROOK_IT_${SERVER^^}_PORT=${endpoint##*:}"
+          export "APPROOK_IT_${SERVER^^}_PASSWORD=$password"
+          pwsh -NoProfile -File providers/scripts/test-redis-valkey.ps1 -Server "$SERVER"
+
+      - name: Upload revision and Surefire reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-${{ matrix.server.name }}-java-${{ matrix.java }}
+          path: |
+            tested-revision.txt
+            providers/provider/target/surefire-reports/TEST-com.approok.provider.RedisValkeyIT.xml
+            providers/provider-integration-tests/target/surefire-reports/TEST-com.approok.provider.integration.OptionalRedisDependencyTest.xml
