@@ -75,15 +75,15 @@ jobs:
             --mount "type=bind,source=$fixture/server.conf,target=/run/server.conf,readonly" \
             "$IMAGE" "$SERVER-server" /run/server.conf)
 
-          auth_var="${SERVER^^}CLI_AUTH"
-          export "$auth_var=$password"
+          # Both pinned clients read REDISCLI_AUTH, including valkey-cli 8.1.
+          export REDISCLI_AUTH="$password"
           for attempt in {1..30}; do
-            if docker exec --env "$auth_var" "$container" "$SERVER-cli" ping | grep -qx PONG; then
+            if docker exec --env REDISCLI_AUTH "$container" "$SERVER-cli" ping | grep -qx PONG; then
               break
             fi
             sleep 1
           done
-          docker exec --env "$auth_var" "$container" "$SERVER-cli" INFO server | grep -E "^${SERVER}_version:"
+          docker exec --env REDISCLI_AUTH "$container" "$SERVER-cli" INFO server | grep -E "^${SERVER}_version:"
           endpoint=$(docker port "$container" 6379/tcp)
           export "APPROOK_IT_${SERVER^^}_PORT=${endpoint##*:}"
           export "APPROOK_IT_${SERVER^^}_PASSWORD=$password"
