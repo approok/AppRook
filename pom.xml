@@ -4,7 +4,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.approok</groupId>
   <artifactId>approok-build</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
   <packaging>pom</packaging>
   <name>AppRook Build</name>
   <description>Parent and reactor for the AppRook Java runtime and its providers.</description>
@@ -42,6 +42,7 @@
     <module>approok-observability</module>
     <module>providers/provider-core</module>
     <module>providers/provider-bigquery</module>
+    <module>providers/provider-snowflake</module>
     <module>providers/provider-duckdb</module>
     <module>providers/provider-h2</module>
     <module>providers/provider-clickhouse</module>

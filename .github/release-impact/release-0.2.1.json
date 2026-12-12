@@ -1,0 +1,108 @@
+{
+  "change": "Prepare AppRook 0.2.1 with the opt-in Snowflake provider",
+  "owner": "Provider maintainer",
+  "next": "Verify Java 21, Java 25 and live SQL on the exact source, then prepare and verify the signed local package.",
+  "impact": "provider",
+  "semver": "minor",
+  "target": "0.2.1",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Separate JDBC adapter and optional SQL builder registration.",
+      "files": [
+        "providers/provider-snowflake/pom.xml",
+        "providers/provider/pom.xml",
+        "providers/provider/src/main/java/com/approok/provider/SQLProviderBuilder.java",
+        "pom.xml",
+        "approok-core/src/main/java/com/approok/core/Context.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Verify the reactor and independent DuckDB consumer versions. The Snowflake JDBC loopback and optional classpath isolation are automated. A separate read-only cloud smoke on the same Snowflake implementation verified TLS 1.3, key-pair authentication and parameterized queries.",
+      "files": [
+        "providers/provider/src/test/java/com/approok/provider/SnowflakeProviderTest.java",
+        "providers/provider/src/test/java/com/approok/provider/SnowflakeProviderIT.java",
+        "providers/provider-integration-tests/src/test/java/com/approok/provider/integration/OptionalDataSourcePackageTest.java",
+        "scripts/test_release_trace.py",
+        "scripts/release-pilot/duckdb-consumer/pom.xml"
+      ]
+    },
+    "catalog": {
+      "state": "ready",
+      "note": "Align the parent, runtime and adapter versions. The Snowflake adapter stays outside approok-all.",
+      "files": [
+        "pom.xml",
+        "docs/developer/configs/services.md",
+        "approok-all/pom.xml"
+      ]
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The configuration guide links to the Snowflake adapter.",
+      "files": [
+        "docs/developer/configs/services.md",
+        "providers/provider-snowflake/README.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "Key-pair setup, TLS preflight, read-only verification and cleanup.",
+      "files": [
+        "providers/provider-snowflake/live-verification.md"
+      ]
+    },
+    "api": {
+      "state": "ready",
+      "note": "Javadoc source for the options, pool and SQL provider.",
+      "files": [
+        "providers/provider-snowflake/src/main/java/com/approok/provider/snowflake/SnowflakeConnectionOptions.java",
+        "providers/provider-snowflake/src/main/java/com/approok/provider/snowflake/SnowflakeConnectionPool.java",
+        "providers/provider-snowflake/src/main/java/com/approok/provider/snowflake/SnowflakeProvider.java"
+      ]
+    },
+    "configs": {
+      "state": "ready",
+      "note": "Endpoint, authentication, pool capacity and driver properties.",
+      "files": [
+        "docs/developer/configs/services.md",
+        "providers/provider-snowflake/README.md"
+      ]
+    },
+    "example": {
+      "state": "ready",
+      "note": "SQL builder example and two ordered pages in the loopback test.",
+      "files": [
+        "providers/provider-snowflake/README.md",
+        "providers/provider/src/test/java/com/approok/provider/SnowflakeProviderTest.java"
+      ]
+    },
+    "json": {
+      "state": "ready",
+      "note": "A key-pair authentication example with placeholder values.",
+      "files": [
+        "providers/provider-snowflake/examples/snowflake.json"
+      ]
+    },
+    "site": {
+      "state": "pending",
+      "owner": "Documentation maintainer",
+      "note": "Check the published module guide, config and API at the selected tag."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The guide contains a programmatic SQL builder example."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "Prepare the Snowflake entry for release 0.2.1.",
+      "files": [
+        "docs/developer/release-notes-0.2.1.md"
+      ]
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "The existing SQL builder gains an optional adapter."
+    }
+  }
+}

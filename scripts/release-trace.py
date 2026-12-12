@@ -20,6 +20,7 @@ PILOT = "scripts/release-pilot/duckdb.json"
 DUCKDB_CONSUMER = "scripts/release-pilot/duckdb-consumer/pom.xml"
 GROUPS = {"com.approok", "com.approok.provider"}
 INTERNAL = {"approok-examples", "approok-rabbitmq-example", "approok-test", "provider-integration-tests"}
+STANDALONE_ADAPTERS = {("com.approok.provider", "provider-snowflake")}
 CENTRAL = "https://repo.maven.apache.org/maven2"
 OUTPUTS = {
     "code": "Code", "tests": "Tests", "catalog": "Package and module catalog",
@@ -132,8 +133,10 @@ def check_versions(extras, tag):
                    and field(dep, "optional") != "true"}
     runtime = {coordinate for coordinate, (_, packaging) in catalog.items()
                if packaging == "jar" and coordinate[1] not in INTERNAL | {"approok-all"}}
-    for coordinate in sorted(runtime - all_modules):
+    for coordinate in sorted(runtime - all_modules - STANDALONE_ADAPTERS):
         issues.append(f"approok-all/pom.xml: missing runtime dependency {':'.join(coordinate)}")
+    for coordinate in sorted(all_modules & STANDALONE_ADAPTERS):
+        issues.append(f"approok-all/pom.xml: standalone adapter must be declared separately: {':'.join(coordinate)}")
     return version, catalog, issues
 
 

@@ -93,6 +93,8 @@ The Gateway accepts incoming requests on `endPointConfig` and forwards them acco
 | Path under `gatewayConfig` | Default | Effect |
 | --- | --- | --- |
 | `openApiEnabled`, `swaggerUiEnabled` | Both `false` | Enable OpenAPI to serve `/openapi.json`. Enable both flags to serve the Swagger UI as well. |
+| `loadBalancingPolicy` | `RANDOM` | `LEAST_LOADED_OF_TWO` samples two distinct eligible upstream addresses and picks the one with fewer active assignments on this Gateway. Ties are random. An explicit selection by a custom Gateway SPI wins. |
+| `rerouteOnEndpointQueueFull` | `false` | Allow an unsent request to try another eligible endpoint when only the selected endpoint's wait queue is full. Alternate acquisitions require immediate capacity. The existing limit of three reselections and the request deadline apply. |
 | `maxRequestBodyBytes` | `8388608` bytes | Maximum body buffered by the proxy before forwarding. |
 | `proxyClientConfig.maxConnectionsPerEndpoint` / `maxTotalConnections` | `256` / `1024` | Counts connecting, leased and idle sockets per upstream endpoint and across the pool. |
 | `proxyClientConfig.maxPendingAcquiresPerEndpoint` / `maxPendingAcquires` | `1024` / `4096` | Maximum queued acquisitions per endpoint and across the pool. |
@@ -100,6 +102,19 @@ The Gateway accepts incoming requests on `endPointConfig` and forwards them acco
 | `proxyClientConfig.idleSocketTimeout` | `10000` ms | Idle connection lifetime in the pool. |
 | `proxyClientConfig.endpointFailureThreshold` / `endpointRecoveryDelay` | `3` / `5000` ms | Consecutive transport failures before temporary exclusion and delay before a recovery attempt. |
 | `trafficCountryFile`, `proxyDebug` | Optional | Select the local country lookup data or configure sampled proxy diagnostics. |
+
+For replicas with different response times, both policies can be enabled independently. Set either option back to its default to restore its previous behavior.
+
+```json
+{
+  "gatewayConfig": {
+    "loadBalancingPolicy": "LEAST_LOADED_OF_TWO",
+    "rerouteOnEndpointQueueFull": true
+  }
+}
+```
+
+Each Gateway exposes `activeRequests` per upstream in `endpointSnapshots()` and the periodic proxy pool log. An assignment starts when routing selects an upstream and finishes on completion, cancellation, failure or reselection. It includes time waiting for the upload and forwarding the response. Divide the change in `assignmentNanos` by the change in `finishedAssignments` for mean assignment duration in nanoseconds. For mean time spent in the connection wait queue, use `queueWaitNanos` and `queueWaits` in the same way. Both queue counters include cancelled and expired waits. Each duration and count is sampled together. For a catalog-only endpoint, counters restart after the last owner, assignment and connection disappear. Start a new measurement interval when it rejoins. Addresses also used by an independent proxy route retain their normal pool lifetime. A zero count means there were no samples in that interval.
 
 [Gateway config](../../../approok-web/src/main/java/com/approok/web/config/GatewayConfig.java) · [Proxy client config](../../../approok-web/src/main/java/com/approok/web/config/HttpClientConfig.java) · [HTTP contract and paths](../api/gateway-openapi.md)
 

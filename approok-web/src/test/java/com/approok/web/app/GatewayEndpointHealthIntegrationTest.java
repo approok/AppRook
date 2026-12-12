@@ -134,6 +134,108 @@ class GatewayEndpointHealthIntegrationTest {
             assertEquals(0, health.snapshot(backend.endpoint).consecutiveFailures());
         }
     }
+    @Test void twoChoicesPrefersTheFreeEndpointIncludingWhenOneAddressHasTwoNodeIds() throws Exception {
+        var old = com.approok.core.json.Json.decodeValue("{}", GatewayConfig.class);
+        assertEquals(GatewayConfig.LoadBalancingPolicy.RANDOM, old.getLoadBalancingPolicy());
+        assertFalse(old.isRerouteOnEndpointQueueFull());
+        var config = com.approok.core.json.Json.decodeValue(
+                "{\"loadBalancingPolicy\":\"LEAST_LOADED_OF_TWO\",\"rerouteOnEndpointQueueFull\":true}", GatewayConfig.class);
+        assertTrue(config.isRerouteOnEndpointQueueFull());
+        try (var f = new RoutingTestSupport(); var busy = new ProxyTestSupport(new HttpClientConfig());
+                var client = HttpClient.newHttpClient()) {
+            var gateway = f.gateway();
+            gateway.getEndPointConfig().setPort(ClusterProcessTestSupport.freePort());
+            gateway.setGatewayConfig(config);
+            listen(gateway);
+            var pool = gateway.webServer().getProxyClient();
+            var common = route("GET", "/shop/common");
+            f.advertise(gateway, "busy", busy.endpoint.getPort(), common, route("GET", "/shop/hold"));
+            f.advertise(gateway, "same-address", busy.endpoint.getPort(), common);
+            var free = f.listeningRest("/shop");
+            free.getRouter().route(HttpMethod.GET, "/common").handler(ctx ->
+                    com.approok.web.HttpUtil.endResponse(ctx.response(), HttpResponseStatus.OK, "free"));
+            f.advertise(gateway, "free", free.getEndPointConfig().getPort(), common);
+            var held = client.sendAsync(request(gateway, "GET", "/hold"), HttpResponse.BodyHandlers.ofString());
+            var pending = busy.request();
+            assertEquals(1, pool.activeRequests(busy.endpoint));
+            HttpEndpoint freeEndpoint = gateway.getRouteTable().endpoint("free");
+            for (int i = 0; i < 8; i++) {
+                assertEquals("free", client.send(request(gateway, "GET", "/common"), HttpResponse.BodyHandlers.ofString()).body());
+                await(() -> pool.activeRequests(freeEndpoint) == 0);
+            }
+            respond(pending);
+            assertEquals("recovered", held.get(4, TimeUnit.SECONDS).body());
+            await(() -> pool.activeRequests(busy.endpoint) == 0);
+            var snapshot = pool.endpointSnapshots().stream().filter(s -> s.endpointKey.equals(busy.endpoint.toString()))
+                    .findFirst().orElseThrow();
+            assertEquals(1, snapshot.finishedAssignments);
+            assertTrue(snapshot.assignmentNanos > 0);
+        }
+    }
+
+    @Test void unsentPostCanUseSpareEndpointExactlyOnce() throws Exception {
+        checkFullQueue(true, 4, true);
+    }
+
+    @Test void fullGlobalQueueStopsSpillover() throws Exception {
+        checkFullQueue(true, 1, false);
+    }
+
+    @Test void endpointQueueOverflowRetainsDefault503() throws Exception {
+        checkFullQueue(false, 4, false);
+    }
+
+    private void checkFullQueue(boolean reroute, int globalWaiters, boolean expectSpillover) throws Exception {
+        try (var f = new RoutingTestSupport(); var busy = new ProxyTestSupport(new HttpClientConfig());
+                var spare = new ProxyTestSupport(new HttpClientConfig()); var client = HttpClient.newHttpClient()) {
+            var gateway = f.gateway();
+            gateway.getEndPointConfig().setPort(ClusterProcessTestSupport.freePort());
+            var config = GatewayConfig.getDefault();
+            config.setProxyClientConfig(new HttpClientConfig().setMaxConnectionsPerEndpoint(1)
+                    .setMaxPendingAcquiresPerEndpoint(1).setMaxPendingAcquires(globalWaiters));
+            config.setRerouteOnEndpointQueueFull(reroute);
+            gateway.setGatewayConfig(config);
+            var selection = new Selection(); // Prefer "bad" if offered, even when its queue is full.
+            gateway.setGatewaySpi(selection);
+            listen(gateway);
+            var pool = gateway.webServer().getProxyClient();
+            var common = route("POST", "/shop/common");
+            f.advertise(gateway, "bad", busy.endpoint.getPort(), route("GET", "/shop/hold"), common);
+            f.advertise(gateway, "spare", spare.endpoint.getPort(), common);
+            var hold = request(gateway, "GET", "/hold");
+            var first = client.sendAsync(hold, HttpResponse.BodyHandlers.ofString());
+            var pending = busy.request();
+            var second = client.sendAsync(hold, HttpResponse.BodyHandlers.ofString());
+            await(() -> pool.endpointSnapshots().getFirst().waiters == 1);
+            assertEquals(2, pool.activeRequests(busy.endpoint));
+            selection.candidates.clear();
+            var post = java.net.http.HttpRequest.newBuilder(request(gateway, "POST", "/common").uri())
+                    .timeout(Duration.ofSeconds(4)).POST(java.net.http.HttpRequest.BodyPublishers.ofString("order-42")).build();
+            var third = client.sendAsync(post, HttpResponse.BodyHandlers.ofString());
+            if (expectSpillover) {
+                respond(spare.request());
+                assertEquals("order-42", spare.requestBodies.poll());
+                assertEquals("recovered", third.get(4, TimeUnit.SECONDS).body());
+                assertEquals(List.of(Set.of("bad", "spare"), Set.of("spare")), selection.candidates);
+            } else {
+                assertEquals(503, third.get(4, TimeUnit.SECONDS).statusCode());
+                assertEquals(List.of(Set.of("bad", "spare")), selection.candidates);
+            }
+            respond(pending);
+            respond(busy.request());
+            assertEquals(200, first.get(4, TimeUnit.SECONDS).statusCode());
+            assertEquals(200, second.get(4, TimeUnit.SECONDS).statusCode());
+            await(() -> pool.activeRequests(busy.endpoint) == 0 && pool.activeRequests(spare.endpoint) == 0);
+            var snapshot = pool.endpointSnapshots().stream().filter(s -> s.endpointKey.equals(busy.endpoint.toString()))
+                    .findFirst().orElseThrow();
+            assertEquals(1, snapshot.queueWaits);
+            assertTrue(snapshot.queueWaitNanos > 0);
+            assertEquals(3, snapshot.finishedAssignments);
+            assertEquals(List.of("", ""), List.copyOf(busy.requestBodies));
+            assertTrue(spare.requestBodies.isEmpty());
+        }
+    }
+
     private static void respond(ChannelHandlerContext backend) throws Exception {
         var response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK,
                 Unpooled.copiedBuffer("recovered", java.nio.charset.StandardCharsets.UTF_8));

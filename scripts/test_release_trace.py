@@ -19,6 +19,29 @@ POM_020 = "<project><version>0.2.0</version></project>"
 
 
 class DeliveryGateTest(unittest.TestCase):
+    def test_standalone_snowflake_stays_in_the_catalog_and_out_of_the_aggregate(self):
+        coordinate = ("com.approok.provider", "provider-snowflake")
+        version, catalog, errors = trace.check_versions([], None)
+        self.assertIn(coordinate, catalog)
+        self.assertEqual(errors, [])
+
+        models = trace.project_models()
+        dependencies = models["approok-all/pom.xml"].find("{*}dependencies")
+        bundled = next(dep for dep in dependencies if trace.field(dep, "artifactId") == "provider-duckdb")
+        dependencies.remove(bundled)
+        dependencies.append(trace.ET.fromstring(f"""
+            <dependency>
+                <groupId>{coordinate[0]}</groupId>
+                <artifactId>{coordinate[1]}</artifactId>
+                <version>{version}</version>
+            </dependency>
+        """))
+        with patch.object(trace, "project_models", return_value=models):
+            _, _, errors = trace.check_versions([], None)
+        self.assertIn("approok-all/pom.xml: missing runtime dependency com.approok.provider:provider-duckdb", errors)
+        self.assertIn("approok-all/pom.xml: standalone adapter must be declared separately: "
+                      "com.approok.provider:provider-snowflake", errors)
+
     def test_release_tooling_pr_does_not_change_runtime_code(self):
         changes = "\n".join([
             RECORD,
