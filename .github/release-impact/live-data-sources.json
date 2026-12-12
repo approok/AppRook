@@ -1,0 +1,23 @@
+{
+  "change": "Run the Cassandra, ClickHouse and authorized CockroachDB integration tests separately on Java 21 and 25",
+  "owner": "AppRook maintainers",
+  "next": "Review each hosted report and verify the CockroachDB jobs on main once authorized.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "The existing providers expose the tested operations."},
+    "tests": {"state": "ready", "note": "The runner selects and checks the required cases per server. A consumer test also checks ClickHouse driver isolation.", "files": [".github/workflows/live-data-sources.yml", "providers/scripts/test-data-source.ps1", "providers/provider/src/test/java/com/approok/provider/DataSourcePacketK3sIT.java", "providers/provider-integration-tests/src/test/java/com/approok/provider/integration/OptionalDataSourcePackageTest.java"]},
+    "catalog": {"state": "not-needed", "note": "No adapters or dependencies were added."},
+    "guide": {"state": "ready", "note": "The guide covers the workflow, its authorization boundary and the tested operations.", "files": ["providers/docs/data-source-providers.md"]},
+    "how-to": {"state": "ready", "note": "The guide shows the per-server commands and reports.", "files": ["providers/docs/data-source-providers.md"]},
+    "api": {"state": "not-needed", "note": "Existing provider contracts are unchanged."},
+    "configs": {"state": "not-needed", "note": "The new setting applies only to the hosted test workflow."},
+    "example": {"state": "not-needed", "note": "Existing examples still use the same builders."},
+    "json": {"state": "not-needed", "note": "Test connections use process environment variables."},
+    "site": {"state": "not-needed", "note": "The verification guide lives in the repository."},
+    "demo": {"state": "not-needed", "note": "The live suite covers the database operations."},
+    "notes": {"state": "not-needed", "note": "Only tests, CI and test instructions change."},
+    "migration": {"state": "not-needed", "note": "The combined Maven command remains available."}
+  }
+}
