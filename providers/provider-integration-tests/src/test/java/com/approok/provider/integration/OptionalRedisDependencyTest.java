@@ -6,7 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import com.approok.provider.DataSourceProviderBuilder;
 import com.approok.provider.core.keyvalue.KeyValueConnectionOptions;
@@ -22,16 +23,18 @@ class OptionalRedisDependencyTest {
     }
 
     /**
-     * Verifies that an unrelated provider can build before the Redis integration is loaded.
+     * Verifies that the builder reports the missing optional module for either server.
      *
+     * @param type the requested key-value provider
      * @throws Exception if the isolated class loader or builder fails to initialize
      */
-    @Test
-    void downstreamBuilderDoesNotLinkTheRedisDriverUntilSelected() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = ConnectionType.class, names = {"Redis", "Valkey"})
+    void downstreamBuilderDoesNotLinkTheRedisDriverUntilSelected(ConnectionType type) throws Exception {
         assertThrows(ClassNotFoundException.class, () -> Class.forName("io.lettuce.core.RedisClient"));
         assertThrows(ClassNotFoundException.class, () -> Class.forName("com.approok.provider.redis.RedisKeyValueProvider"));
         var builder = DataSourceProviderBuilder.keyValueProvider()
-                .setConnectionType(ConnectionType.Valkey)
+                .setConnectionType(type)
                 .setConnectionOptions(new KeyValueConnectionOptions("127.0.0.1", 6379, null, null, false,
                         Duration.ofSeconds(1)));
         var result = TransactionContract.await(builder::build);
