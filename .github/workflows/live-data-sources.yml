@@ -34,10 +34,7 @@ jobs:
       fail-fast: false
       matrix:
         java: ['21', '25']
-        server: >-
-          ${{ fromJSON(github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
-          vars.LIVE_COCKROACHDB_26_2_14_APPROVED == 'true' &&
-          '["cassandra","clickhouse","cockroachdb"]' || '["cassandra","clickhouse"]') }}
+        server: [cassandra, clickhouse, cockroachdb]
     steps:
       - name: Check out the tested revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -114,14 +111,6 @@ jobs:
           done
           ready
           pwsh -NoProfile -File providers/scripts/test-data-source.ps1 -Server "$SERVER"
-
-      - name: Report CockroachDB availability
-        if: >-
-          ${{ !cancelled() && matrix.server == 'cassandra' && matrix.java == '25' &&
-          (github.event_name == 'pull_request' || github.ref != 'refs/heads/main' ||
-          vars.LIVE_COCKROACHDB_26_2_14_APPROVED != 'true') }}
-        shell: bash
-        run: echo 'CockroachDB on Java 21 and 25 was **not run**. It requires a main-branch run and maintainer authorization.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload revision and Surefire report
         if: ${{ !cancelled() }}

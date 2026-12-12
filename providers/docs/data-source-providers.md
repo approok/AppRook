@@ -101,7 +101,7 @@ The [live data source workflow](../../.github/workflows/live-data-sources.yml) r
 | ClickHouse 26.8.63.7 | 21, 25 | 1 | Parameterized inserts, ordered pages, synchronous mutations, authentication failure, unsupported transactions and returned connections |
 | CockroachDB v26.2.14 | 21, 25 | 1 | Commit, rollback, parameterized update and deletion, and both connections returned to the pool |
 
-CockroachDB runs only on main after a maintainer confirms existing authorization for the [CockroachDB Software License](https://www.cockroachlabs.com/cockroachdb-software-license/) and sets the repository variable `LIVE_COCKROACHDB_26_2_14_APPROVED` to `true`. Pull requests and unauthorized runs report that CockroachDB did not run. The workflow neither requests a license key nor creates an account.
+All three servers run on both JDKs. The CockroachDB fixture uses v26.2.14 for authorized single-node tests. Verify that the [CockroachDB Software License](https://www.cockroachlabs.com/cockroachdb-software-license/) covers the intended environment before running it elsewhere or changing versions.
 
 Use these fixtures only with synthetic data in an isolated environment. The ClickHouse job generates a temporary password. The Cassandra and CockroachDB jobs use unauthenticated single nodes on the disposable runner. The jobs do not test TLS, replication or failover. The standard Maven build checks that the optional adapters stay off the base consumer's classpath.
 

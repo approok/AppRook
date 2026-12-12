@@ -1,7 +1,7 @@
 {
   "change": "Run the Cassandra, ClickHouse and authorized CockroachDB integration tests separately on Java 21 and 25",
   "owner": "AppRook maintainers",
-  "next": "Review each hosted report and verify the CockroachDB jobs on main once authorized.",
+  "next": "Verify the six hosted jobs and match each report to the tested revision.",
   "impact": "process",
   "semver": "none",
   "target": "unassigned",
