@@ -1,0 +1,23 @@
+{
+  "change": "Expand the live SQL provider matrix on Java 21 and 25",
+  "owner": "AppRook maintainers",
+  "next": "Verify the hosted matrix on the pull request and enable the SQL Server entries after maintainer authorization.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "The provider runtime and its configuration remain compatible."},
+    "tests": {"state": "ready", "note": "GitHub-hosted jobs run MariaDB, Oracle Free and YugabyteDB on both JDKs. Authorized main-branch runs also include SQL Server. The runner checks reports for every selected class.", "files": [".github/workflows/live-sql-providers.yml", "providers/scripts/test-sql.ps1"]},
+    "catalog": {"state": "not-needed", "note": "The checks use the existing provider catalog."},
+    "guide": {"state": "ready", "note": "The SQL test guide describes fixtures, triggers, authorization and reports.", "files": ["providers/docs/sql-integration-tests.md"]},
+    "how-to": {"state": "not-needed", "note": "The SQL test guide includes the runner commands."},
+    "api": {"state": "not-needed", "note": "The workflow exercises the existing provider APIs."},
+    "configs": {"state": "not-needed", "note": "Only the Actions workflow uses the optional license authorization variable."},
+    "example": {"state": "not-needed", "note": "The existing integration fixtures exercise the provider scenarios."},
+    "json": {"state": "not-needed", "note": "The runner uses the existing environment-based fixture settings."},
+    "site": {"state": "not-needed", "note": "The change affects repository validation."},
+    "demo": {"state": "not-needed", "note": "The live transaction tests exercise the affected operations."},
+    "notes": {"state": "not-needed", "note": "The published provider behavior stays compatible."},
+    "migration": {"state": "not-needed", "note": "Existing callers can continue to use their current provider configuration."}
+  }
+}

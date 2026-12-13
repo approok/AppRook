@@ -27,18 +27,37 @@ a database. Use `-Settings path/to/settings.xml` for custom Maven settings or
 ## GitHub Actions
 
 The [Live SQL providers workflow](../../.github/workflows/live-sql-providers.yml)
-runs the PostgreSQL and MySQL transaction and builder suites on pull requests to
-`main` and pushes to `main` that change their build inputs. It can also be
-started manually from Actions. Each job uses disposable PostgreSQL 16.4 and
-MySQL 8.4.0 service containers and calls the external-mode runner. The fixture
-credentials are local to the job.
-The job runs the JDBC transaction, adapter, and connection-options unit tests
-and fixture-configuration unit tests before the two live suites.
+runs on pull requests to `main` and pushes to `main` that change SQL build or
+test inputs. It also runs nightly at 00:17 UTC and supports manual dispatch.
+Every job uses a disposable GitHub-hosted Ubuntu runner and runs on both JDK
+21 and JDK 25 through the matrix.
 
-Download `live-sql-failsafe-reports` from the workflow run for the per-engine
-JUnit results. The CI MySQL connection requires encryption with the container's
-temporary certificate. For certificate identity tests, use a test server
-configured for verified TLS with the external runner.
+| Engine | Fixture used by Actions | Coverage |
+| --- | --- | --- |
+| PostgreSQL and MySQL | Service containers in the same job | JDBC transaction, adapter and fixture unit tests, then both live transaction and builder suites. The MySQL connection requires encryption. |
+| MariaDB | Dedicated container and temporary test CA | Live transaction and builder suites, including trusted-certificate and wrong-host cases. |
+| Oracle Free | Testcontainers | Live transaction and builder suites with both direct and pooled Oracle data sources. |
+| YugabyteDB YSQL | Testcontainers | Single-node live transaction and builder suites. |
+| SQL Server Developer | Testcontainers on `main` after maintainer authorization | Live transaction suite. |
+
+Before enabling the SQL Server matrix entries, a maintainer must review and
+authorize the [Developer image terms](https://learn.microsoft.com/sql/linux/sql-server-linux-docker-container-deployment)
+and set the repository Actions variable `LIVE_SQL_MSSQL_LICENSE_ACCEPTED` to
+`true`. Pushes to `main`, nightly runs and manual runs on `main` can then start
+the licensed fixture. Pull requests and runs without authorization report SQL
+Server as untested in the job summary.
+
+The workflow uses `-RequireAllIntegrationTests` to fail if a selected class has
+no report, zero tests, skips or failures. Download the `live-sql-*` artifacts
+for the tested commit SHA and per-class JUnit results. The SQL workflow runs
+with disposable containers and fixture data on GitHub infrastructure. A
+separately operated K3s run can use the external-mode runner and keep its own
+results with its engine tag, JDK version and tested commit.
+
+The live fixtures cover the shared transaction contract below. Multi-node
+recovery, YugabyteDB discovery, Oracle and SQL Server certificate identity,
+event-loop scheduling, provider dependency isolation and release endurance
+need separate checks.
 
 ## What the shared contract checks
 
@@ -192,9 +211,10 @@ pwsh -File providers/scripts/test-sql.ps1 -Integration -DatabaseMode external -D
 
 `-Database oracle` selects both Oracle connection modes. Selected classes are
 passed to Maven Failsafe; a typo or zero matching tests fails rather than returning
-success. The script builds current workspace modules together in a temporary
-reactor, so the tests cannot accidentally use an old locally installed provider
-JAR. It does not install or deploy artifacts.
+success. Add `-RequireAllIntegrationTests` when every selected class and case
+must execute. For MariaDB that mode also requires the two TLS settings above.
+The script builds current workspace modules in the same Maven reactor so the
+tests use the provider JARs built from the checkout.
 
 ## Direct Maven settings and compatibility
 
@@ -262,8 +282,6 @@ own blocker after the deadline so delayed native cancellation does not prevent
 the test from observing an acknowledged rollback. Unresponsive cancellation can
 still produce the documented UNKNOWN outcome; it is not reclassified as rollback.
 
-The attachment contained no MySQL or PostgreSQL test endpoints, so those two
-server contracts remain unexecuted. Their test definitions and Docker/external
-runners are available. For the completed run, use the four selected classes' XML
-reports and `failsafe-summary.xml`; other class reports may be left over from
-earlier preflight attempts.
+The October run covered only the four suites listed above. Use those classes'
+XML reports and `failsafe-summary.xml` for its results. The MySQL and PostgreSQL
+suites have their own GitHub Actions reports.

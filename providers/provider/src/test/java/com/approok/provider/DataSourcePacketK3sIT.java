@@ -6,6 +6,7 @@ import static com.approok.provider.EmbeddedDataSourceTest.success;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -71,6 +72,13 @@ class DataSourcePacketK3sIT {
                 assertInstanceOf(SQLFeatureNotSupportedException.class,
                         EmbeddedDataSourceTest.<Connection>await(handler -> provider.getConnection(false, handler)).cause());
                 assertEquals(List.of(5), clickHousePage(provider, table, 4));
+                statement(provider, "ALTER TABLE " + table
+                        + " UPDATE note = 'updated' WHERE id = 3 SETTINGS mutations_sync = 1");
+                QueryResult changed = success(handler -> provider.executeQuery(
+                        "SELECT note FROM " + table + " WHERE id = ?", 0, 1, QueryParameter.of(3), handler));
+                assertEquals(List.of("updated"), changed.toJsonArray().stream().map(row -> row.getString("note")).toList());
+                statement(provider, "ALTER TABLE " + table + " DELETE WHERE id = 3 SETTINGS mutations_sync = 1");
+                assertEquals(List.of(4, 5), clickHousePage(provider, table, 2));
                 assertEquals(0, pool.getAllocatedConnectionCount());
             } finally {
                 statement(provider, "DROP TABLE " + table);
@@ -101,6 +109,13 @@ class DataSourcePacketK3sIT {
                 QueryResult rows = success(handler -> provider.executeQuery(
                         "SELECT note FROM " + table + " WHERE id >= ? ORDER BY id", 0, 5, QueryParameter.of(1), handler));
                 assertEquals(List.of("kept"), rows.toJsonArray().stream().map(row -> row.getString("note")).toList());
+                statement(provider, "UPDATE " + table + " SET note = ? WHERE id = ?", QueryParameter.of("updated", 2));
+                QueryResult changed = success(handler -> provider.executeQuery(
+                        "SELECT note FROM " + table + " WHERE id = ?", 0, 1, QueryParameter.of(2), handler));
+                assertEquals(List.of("updated"), changed.toJsonArray().stream().map(row -> row.getString("note")).toList());
+                statement(provider, "DELETE FROM " + table + " WHERE id = ?", QueryParameter.of(2));
+                QueryResult empty = success(handler -> provider.executeQuery("SELECT id FROM " + table, handler));
+                assertTrue(empty.toJsonArray().isEmpty());
                 assertEquals(2, pool.getAvailableConnections().size());
                 assertEquals(0, pool.getAllocatedConnectionCount());
             } finally {
@@ -145,6 +160,12 @@ class DataSourcePacketK3sIT {
                 }
                 assertEquals(List.of(2, 2, 1), sizes);
                 assertEquals(List.of(1, 2, 3, 4, 5), ids);
+                String key = " WHERE tenant = ? AND id = ?";
+                session.execute("UPDATE " + table + " SET note = ?" + key, "updated", "app", 3);
+                String read = "SELECT note FROM " + table + key;
+                assertEquals("updated", session.execute(read, "app", 3).one().getString("note"));
+                session.execute("DELETE FROM " + table + key, "app", 3);
+                assertNull(session.execute(read, "app", 3).one());
             } finally {
                 session.execute("DROP KEYSPACE " + keyspace);
             }
