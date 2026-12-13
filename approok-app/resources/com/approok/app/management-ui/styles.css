@@ -1203,9 +1203,10 @@ approok-node-inventory [hidden] { display: none !important; }
 .node-metric.expanded { display: grid; gap: 0.4rem; padding-top: 0.35rem; font-size: 1.2rem; }
 .node-metric.expanded .sample-plot { height: 3rem; }
 .node-metric.expanded :is(small, details) { font-family: var(--ar-font); }
+.console-content:has(.node-summary) { padding-block-end: calc(75svh + 2rem); }
 .node-summary {
   position: fixed;
-  inset: auto 1rem 1rem auto;
+  inset: auto min(var(--summary-inset, 1rem), max(1rem, 100vw - 26rem)) 1rem auto;
   z-index: 4;
   width: min(25rem, 95vw);
   max-height: 75svh;

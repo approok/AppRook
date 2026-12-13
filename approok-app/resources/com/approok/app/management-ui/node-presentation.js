@@ -204,16 +204,27 @@ export const NodeComparison = {
     let series = new Map();
     let restored = false;
 
-    function focusRow(id, panel, scroll) {
+    function focusRow(id, quick, scroll) {
       afterUpdate(() => {
         const list = root.value;
         if (!list?.isConnected) return;
         const row = [...list.querySelectorAll('tr[data-node-id]')].find(el => el.dataset.nodeId === id);
-        const target = row?.querySelector(panel ? '.quick-view' : 'a') ?? list;
+        const target = row?.querySelector(quick ? '.quick-view' : 'a') ?? list;
         if (scroll != null) window.scrollTo(0, scroll);
         target.focus({ preventScroll: true });
         const bounds = target.getBoundingClientRect();
         if (bounds.top < 0 || bounds.bottom > window.innerHeight) target.scrollIntoView({ block: 'nearest' });
+        const panel = list.querySelector('#node-summary');
+        if (!panel || !row) return;
+        const box = panel.getBoundingClientRect();
+        const focus = target.getBoundingClientRect();
+        if (focus.bottom <= box.top || focus.right <= box.left || focus.left >= box.right) return;
+        // Keep the saved scroll position when the panel fits beside the focused control.
+        if (focus.left >= box.width + 24) {
+          panel.style.setProperty('--summary-inset', window.innerWidth - focus.left + 12 + 'px');
+        } else {
+          window.scrollBy(0, focus.bottom - box.top + 12);
+        }
       });
     }
 
@@ -246,7 +257,7 @@ export const NodeComparison = {
         focusRow(null);
       } else if (step) {
         selected.value = step.panel ? id : null;
-        focusRow(id, step.panel, step.scroll);
+        focusRow(id, step.quick, step.scroll);
       }
       if (step) restored = true;
       series = updateJvmSeries(series, model.rows, { visibleNodeIds: visible, selectedNodeId: selected.value });

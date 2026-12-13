@@ -227,14 +227,15 @@ export const OverviewView = {
         if (metric) {
           const summary = metric.summarize(data);
           const value = summary[metric.value];
-          const samples = recordMetricSample(records[key].samples ?? [],
-            { value, observedAt: data.observedAt, partial: summary.partial }, Date.now());
-          records[key] = { data, summary, value, samples, error: false };
+          const { samples: previous = [], gap } = records[key];
+          const samples = recordMetricSample(previous,
+            { value, observedAt: data.observedAt, partial: summary.partial, gap }, Date.now());
+          records[key] = { data, summary, value, samples, error: false, gap: gap && samples === previous };
         } else {
           records[key] = { data, error: false };
         }
       } catch (error) {
-        if (!signal.aborted && error.status !== 401) records[key] = { ...records[key], error: true };
+        if (!signal.aborted && error.status !== 401) records[key] = { ...records[key], error: true, gap: true };
       }
     }
 

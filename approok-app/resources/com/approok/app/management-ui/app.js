@@ -229,9 +229,11 @@ const ConsoleView = {
       if (!next) return;
       event.preventDefault();
       const key = crypto.getRandomValues(new Uint32Array(4)).join('-');
+      const fullDetails = main.value.querySelector('#node-summary a');
       steps.set(key, {
         ...inventory.value?.capture(), source: section.id, nodeId: next,
-        panel: !!link.closest('#node-summary'), atlas: link.matches('.atlas-details-link'), scroll: window.scrollY,
+        panel: fullDetails?.hash === link.hash, quick: link === fullDetails,
+        atlas: link.matches('.atlas-details-link'), scroll: window.scrollY,
       });
       const state = { ...history.state, managementStep: key };
       history.replaceState(state, '');

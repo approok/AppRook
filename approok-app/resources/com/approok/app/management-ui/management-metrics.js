@@ -168,12 +168,12 @@ export function appendSample(points, sample, key) {
   return [...points.slice(-89).filter(point => point[key] >= time - 30 * 60_000), sample];
 }
 
-export function recordMetricSample(points, { value, observedAt, partial = false, previous }, receivedAt) {
+export function recordMetricSample(points, { value, observedAt, partial = false, previous, gap = false }, receivedAt) {
   if (previous) return points;
   const measured = positive(observedAt);
   return appendSample(points, {
     timeMs: measured ? observedAt : receivedAt, timeSource: measured ? 'observed' : 'received',
-    value: !partial && Number.isFinite(value) ? value : null, partial,
+    value: !partial && Number.isFinite(value) ? value : null, partial, gap,
   }, 'timeMs');
 }
 
@@ -227,7 +227,7 @@ export function samplePlot(points, { label, unit, bars = false, ceiling, compact
       const size = (right - left) * .65;
       marks.push(ui('rect', { ...attrs, x: px - size / 2, y: py, width: size, height: Math.max(1, bottom - py) }, title));
     } else {
-      if (previous && !point.partial && (!previous.endMs || previous.endMs === point.timeMs)) {
+      if (previous && !point.gap && !point.partial && (!previous.endMs || previous.endMs === point.timeMs)) {
         const line = 'M' + previous.x + ' ' + previous.y + 'L' + px + ' ' + py;
         stroke += line;
         fill += line + 'V' + bottom + 'H' + previous.x + 'Z';
