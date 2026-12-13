@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="system">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="light">
+    <meta name="color-scheme" content="light dark">
     <title>AppRook Management</title>
+    <script src="./management-theme.js"></script>
     <link rel="stylesheet" href="./styles.css">
     <script type="module" src="./app.js"></script>
   </head>
@@ -17,6 +18,7 @@
           <span class="management-action-clock" aria-hidden="true"></span>
           <div role="status">
             <p class="inventory-count" data-node-count></p>
+            <p class="observation" data-checked></p>
             <p class="observation" data-observation hidden>Last observed <time></time></p>
           </div>
         </div>
@@ -27,7 +29,7 @@
       </div>
       <p class="data-notice data-error" role="alert" data-list-error hidden></p>
       <p class="data-notice data-error" role="alert" data-health-error hidden></p>
-      <p class="data-notice data-warning" role="status" data-partial hidden>Partial health results. Some nodes did not return runtime information.</p>
+      <p class="data-notice data-warning" role="status" data-partial hidden>Partial coverage. The node list and health checks may be incomplete.</p>
       <p class="data-empty" role="status" data-empty>Loading nodes…</p>
       <section class="inventory-browser" aria-label="Node inventory" hidden>
         <div class="inventory-toolbar data-panel">
@@ -36,6 +38,7 @@
             <select aria-label="Application type" data-role></select>
             <select aria-label="Connection" data-connection></select>
             <select aria-label="Sort results" data-sort>
+              <option value="role">Group by role</option>
               <option value="status">Attention first</option>
               <option value="name">Name A–Z</option>
               <option value="metric">JVM CPU descending</option>
@@ -49,7 +52,7 @@
             </div>
           </div>
         </div>
-        <ul class="inventory-grid" tabindex="-1"></ul>
+        <div class="inventory-comparison" tabindex="-1" aria-label="Node inventory"></div>
         <p class="data-panel data-empty inventory-empty" hidden>No results match the current filters.</p>
         <nav class="inventory-pages" aria-label="Node inventory pages" hidden>
           <button class="data-button" type="button" data-previous>Previous</button>
@@ -57,22 +60,6 @@
           <button class="data-button" type="button" data-next>Next</button>
         </nav>
       </section>
-      <template data-node-card>
-        <li class="data-panel inventory-card">
-          <div class="inventory-card-header">
-            <div class="inventory-card-identity">
-              <span class="inventory-card-symbol" aria-hidden="true"></span>
-              <div><h3><a></a></h3><p class="node-role" data-card-role></p></div>
-            </div>
-            <span class="inventory-card-state"><span class="state-badge" data-card-health></span></span>
-          </div>
-          <dl class="inventory-card-fields">
-            <div><dt>Connection</dt><dd><span class="state-badge" data-card-link></span></dd></div>
-            <div><dt>JVM CPU</dt><dd><span data-cpu></span><meter min="0" max="100" aria-hidden="true"></meter></dd></div>
-            <div><dt>JVM heap</dt><dd><span data-heap></span><meter min="0" max="100" aria-hidden="true"></meter></dd></div>
-          </dl>
-        </li>
-      </template>
     </template>
   </body>
 </html>

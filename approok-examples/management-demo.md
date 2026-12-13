@@ -29,6 +29,16 @@ Use `:` as the classpath separator on macOS and Linux. In Eclipse, import the Ma
 
 When you open the console in a new run directory, AppRook Management shows **Create administrator**. Copy the one-time code from `management-user.wli.setup-code`, choose a username and password, and submit the form. Sign in with the account you just created. Management consumes the setup code and writes the password verifier to `management-user.wli`.
 
+### Set the console appearance
+
+On the sign-in page or in the console header, choose **Light** or **Dark**. Reload the page or sign out to check that the selection stays in effect. Choose **System** to clear the preference and follow the operating system again, including changes while the page is open.
+
+The preference is shared by accounts using the same browser profile, protocol, host and port. The browser stores only the theme choice. If storage is blocked, you can still sign in and switch themes for the current page. Initial administrator setup always uses its original light appearance.
+
+Select **Collapse menu** on desktop. Use Tab to reveal each icon's label, then Enter to open a page. Select **Expand menu** to restore the labels. Open **MQTT** to choose Overview, Brokers or Message flow. On small screens, open **Menu** and press Escape to close it or select a destination to focus its content. Menu layout resets when you sign out.
+
+### Exercise the demo
+
 Send these requests while the demo runs:
 
 ```powershell
@@ -50,6 +60,13 @@ The Management API exposes cluster membership through `/mgt/nodes/list`, topolog
 **Queues** lists `demo.orders.inbox`, a 12-entry QueueCache, and `demo.orders.worker`, a single-slot QueueWorker. The EventBus node feeds sample orders from the inbox into the worker. Each job takes about 2.4 seconds. The second job and every fourth job after it fail deliberately. Waiting and running counts change as jobs move through the queue. Completed and failed counts accumulate while the demo runs.
 
 **Consumers** lists the `demo.events.process` topic on the EventBus node. Recurring gateway dispatches generate deliveries. Order submissions also generate deliveries on the queue worker's add-entry topic. The end-to-end setup test verifies queue list and detail counters, plus consumer list and detail traffic.
+
+### Compare nodes
+
+1. Sign in and open **Overview**. Select a metric title to open its inventory, or expand its time range to read individual samples. The page refreshes every 20 seconds while visible. A partial queue count includes only stores that can be identified reliably.
+2. In **Traffic focus**, select HTTP, EventBus or TCP. Compare **Rate** with **Interval totals**. TCP uses KiB/s and KiB. Check the averaging window beside each route before comparing rates.
+3. Choose **Open Nodes**. Search or filter by application type and connection, then choose a health filter. Select **Attention first** to compare across roles. Each page holds up to 24 nodes. **Refresh list** updates membership. **Recheck health** requests fresh health and JVM readings.
+4. Select **Quick view** to inspect a node's ID, health check time and JVM measurement time. Press Escape to return to its row. Select **Full details** or the node name to open its timeline. Use the return link or browser Back to restore the previous view, filters and selection. Reloading the page, opening a direct link or ending the session clears that return context.
 
 ## Stream socket acknowledgements
 

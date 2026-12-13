@@ -1,4 +1,5 @@
 import { cell, mutable, onChangeOf, ui, whenMounted } from './management-dom.js';
+import { chartPalette, observeChart } from './management-metrics.js';
 import { count, errorMessage, measurement, timelineRefreshControl, useManagementData, useTimelineRefresh } from './management-view.js';
 
 const minute = 60_000;
@@ -129,9 +130,20 @@ export function timelinePoints(buckets, range, reading) {
   return points;
 }
 
-function drawSeries(ctx, series, x, y) {
-  ctx.strokeStyle = series.color;
-  ctx.fillStyle = series.color;
+// Resolve existing callers' series colors to the same theme tokens as their legends.
+function seriesToken(color) {
+  switch (color) {
+    case '#087966': return '--series-2';
+    case '#955519':
+    case '#724399': return '--series-3';
+    case '#a24529': return '--alert-ink';
+    default: return '--series-1';
+  }
+}
+
+function drawSeries(ctx, series, x, y, color) {
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
   ctx.lineWidth = 1.8;
   let previous;
   for (const point of series.points) {
@@ -166,8 +178,8 @@ export const TimelinePlot = {
       ctx.scale(ratio, ratio);
       const { fromMs, toMs } = props.range;
       const maximum = props.ceiling || Math.max(0.01, ...props.series.flatMap(line => line.points.map(point => point.value ?? 0)));
-      const style = getComputedStyle(element);
-      ctx.font = '11px ' + style.fontFamily;
+      const palette = chartPalette(element);
+      ctx.font = palette.font;
       const values = [maximum, maximum / 2, 0].map(value => ({ value, label: props.format(value) }));
       const widest = Math.max(...values.map(tick => ctx.measureText(tick.label).width));
       const left = 5;
@@ -177,8 +189,8 @@ export const TimelinePlot = {
       const x = at => left + (at - fromMs) / (toMs - fromMs) * (right - left);
       const y = value => bottom - Math.max(0, Math.min(1, value / maximum)) * (bottom - top);
       const clock = toMs - fromMs >= 6 * 60 * minute ? dayTime : shortTime;
-      ctx.strokeStyle = style.getPropertyValue('--line').trim();
-      ctx.fillStyle = style.color;
+      ctx.strokeStyle = palette.grid;
+      ctx.fillStyle = palette.text;
       ctx.textBaseline = 'middle';
       for (const { value, label } of values) {
         const position = y(value);
@@ -194,15 +206,12 @@ export const TimelinePlot = {
         ctx.textAlign = fraction === 0 ? 'left' : fraction === 1 ? 'right' : 'center';
         ctx.fillText(label, position, bottom + 7, Math.max(1, (right - left) / 2 - 4));
       }
-      for (const series of props.series) drawSeries(ctx, series, x, y);
+      for (const series of props.series) {
+        drawSeries(ctx, series, x, y, palette.color(seriesToken(series.color)));
+      }
     }
 
-    onChangeOf(canvas, (element, _, cleanup) => {
-      if (!element) return;
-      const observer = new ResizeObserver(draw);
-      observer.observe(element);
-      cleanup(() => observer.disconnect());
-    }, { flush: 'post' });
+    observeChart(canvas, draw);
     onChangeOf(() => [props.series, props.range, props.ceiling, props.format], draw, { flush: 'post' });
     return () => {
       const points = props.series.flatMap(series => series.points).filter(point => Number.isFinite(point.value));
@@ -225,7 +234,7 @@ export function timelineGraph({ title, range, series, format = count, ceiling, h
     ui('ul', { class: 'detail-timeline-legend' }, series.map(line => {
       const last = line.points.findLast(point => Number.isFinite(point.value));
       return ui('li', { key: line.label }, [
-        ui('span', { class: 'detail-timeline-swatch', style: { background: line.color }, 'aria-hidden': 'true' }),
+        ui('span', { class: 'detail-timeline-swatch', style: { background: 'var(' + seriesToken(line.color) + ')' }, 'aria-hidden': 'true' }),
         ui('span', line.label),
         ui('strong', format(last?.value)),
       ]);

@@ -1,0 +1,103 @@
+{
+  "change": "Refresh Management navigation, sign-in, overview metrics and node comparison",
+  "owner": "AppRook Management",
+  "next": "Include the Management interface changes in the 1.0.0 release notes.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "The embedded console ships local fonts, persistent themes, collapsible navigation, workload charts and node comparison.",
+      "files": [
+        "approok-app/resources/com/approok/app/management-ui/index.html",
+        "approok-app/resources/com/approok/app/management-ui/management-theme.js",
+        "approok-app/resources/com/approok/app/management-ui/styles.css",
+        "approok-app/resources/com/approok/app/management-ui/app.js",
+        "approok-app/resources/com/approok/app/management-ui/management-metrics.js",
+        "approok-app/resources/com/approok/app/management-ui/node-presentation.js",
+        "approok-app/resources/com/approok/app/management-ui/overview-view.js",
+        "approok-app/resources/com/approok/app/management-ui/nodes-inventory.js",
+        "approok-app/resources/com/approok/app/management-ui/node-timeline-view.js",
+        "approok-app/resources/com/approok/app/management-ui/traffic-history-view.js",
+        "approok-app/resources/com/approok/app/management-ui/node-resource-history-view.js",
+        "approok-app/resources/com/approok/app/management-ui/detail-timeline-view.js",
+        "approok-app/resources/com/approok/app/management-ui/space-grotesk-OFL.txt",
+        "approok-app/resources/com/approok/app/management-ui/space-mono-OFL.txt",
+        "approok-management/src/main/java/com/approok/management/ManagementUi.java",
+        "THIRD_PARTY_NOTICES.md"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Verify theme storage, packaged resources, metric coverage, traffic intervals, JVM measurements, node grouping and detail return selection.",
+      "files": [
+        "approok-app/src/test/js/management-theme.test.mjs",
+        "approok-app/src/test/js/management-metrics.test.mjs",
+        "approok-app/src/test/js/node-presentation.test.mjs",
+        "approok-app/src/test/js/node-return.test.mjs",
+        "approok-examples/src/test/java/com/approok/examples/management/ManagementDemoAssetsIntegrationTest.java",
+        "approok-management/src/test/java/com/approok/management/ManagementUiAssetsTest.java",
+        "approok-examples/src/test/java/com/approok/examples/management/ManagementDemoNodeResourcesIT.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The existing application and Management artifacts carry all resources."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "Explain the browser preference, setup page, dashboard measurements and node health.",
+      "files": [
+        "approok-app/docs/README.md",
+        "approok-examples/management-demo.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "Show how to adjust the theme, compare nodes and return from details.",
+      "files": [
+        "approok-examples/management-demo.md"
+      ]
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The existing Management UI serves additional static files. Public Java and management data APIs are unchanged."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The browser stores only light or dark in localStorage under approok.management.theme.v1. System removes that key. No server configuration changes."
+    },
+    "example": {
+      "state": "ready",
+      "note": "Verify script and font responses through the demo console.",
+      "files": [
+        "approok-examples/src/main/java/com/approok/examples/management/DemoProbe.java"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The demo uses existing settings."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The change is confined to the embedded console."
+    },
+    "demo": {
+      "state": "ready",
+      "note": "Exercise sign-in, navigation, traffic history and the quick panel.",
+      "files": [
+        "approok-examples/management-demo.md"
+      ]
+    },
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook release maintainer",
+      "note": "Summarize Management interface changes for 1.0.0."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "An absent preference follows the system. Keep the app and Management modules at the same version when upgrading or rolling back so that all required console files are available."
+    }
+  }
+}

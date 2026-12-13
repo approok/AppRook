@@ -132,14 +132,21 @@ final class DemoProbe implements AutoCloseable {
         require(script.contains("mountUi"), "Management UI did not serve its entry point");
         for (String asset : List.of("cache-views.js", "cluster-node-views.js", "detail-timeline-view.js", "http-server-views.js", "management-api.js",
                 "management-dom.js", "management-view.js", "infrastructure-history-view.js", "node-timeline-view.js", "node-resource-history-view.js",
-                "nodes-inventory.js",
+                "management-metrics.js", "management-theme.js", "node-presentation.js", "nodes-inventory.js",
                 "overview-view.js", "performance-history-view.js", "queue-consumer-views.js", "stream-view.js", "tcp-server-views.js",
                 "telemetry-health-view.js", "traffic-history-view.js", "traffic-view.js")) {
             managementAsset(asset, "text/javascript");
         }
         managementAsset("styles.css", "text/css");
         managementAsset("theme.css", "text/css");
-        managementAsset("inter-variable.woff2", "font/woff2");
+        for (String font : List.of("inter-variable.woff2", "space-grotesk-latin-wght-normal.woff2",
+                "space-grotesk-latin-ext-wght-normal.woff2", "space-mono-latin-400-normal.woff2",
+                "space-mono-latin-ext-400-normal.woff2", "space-mono-latin-700-normal.woff2",
+                "space-mono-latin-ext-700-normal.woff2")) {
+            byte[] bytes = managementAssetBytes(font, "font/woff2");
+            require(bytes.length > 4 && bytes[0] == 'w' && bytes[1] == 'O' && bytes[2] == 'F' && bytes[3] == '2',
+                    "Invalid Management WOFF2 asset " + font);
+        }
     }
 
     void verifyManagement(List<String> roles, String userName, String password) throws IOException, InterruptedException {
@@ -188,9 +195,14 @@ final class DemoProbe implements AutoCloseable {
     }
 
     private String managementAsset(String name, String mimeType) throws IOException, InterruptedException {
+        return new String(managementAssetBytes(name, mimeType), StandardCharsets.UTF_8);
+    }
+
+    private byte[] managementAssetBytes(String name, String mimeType) throws IOException, InterruptedException {
         URI uri = secure("/mgt/ui/" + name);
-        var reply = https.send(request(uri).GET().build(), HttpResponse.BodyHandlers.ofString());
+        var reply = https.send(request(uri).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
         require(reply.statusCode() == 200, "Management UI asset " + uri.getPath() + " returned " + reply.statusCode());
+        require(reply.body().length > 0, "Empty Management UI asset " + uri.getPath());
         String actual = reply.headers().firstValue("Content-Type").orElse("").split(";", 2)[0].strip();
         require(mimeType.equalsIgnoreCase(actual), "Unexpected Content-Type for " + uri.getPath() + ": " + actual);
         return reply.body();
