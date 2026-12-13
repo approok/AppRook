@@ -1,0 +1,123 @@
+name: Live MongoDB and Couchbase
+
+on:
+  pull_request:
+    branches: [main]
+    paths: &inputs
+      - '.github/workflows/live-log-stores.yml'
+      - '.mvn/**'
+      - 'pom.xml'
+      - 'approok-core/**'
+      - 'approok-log/**'
+      - 'approok-security/**'
+      - 'approok-web/**'
+      - 'providers/provider-core/**'
+      - 'providers/provider-mongodb/**'
+      - 'providers/provider-couchbase/**'
+      - 'providers/provider/**'
+      - 'providers/scripts/setup-couchbase.ps1'
+      - 'providers/scripts/test-log-store.ps1'
+  push:
+    branches: [main]
+    paths: *inputs
+  schedule:
+    - cron: '53 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  log-store:
+    name: ${{ matrix.server.name }} (Java ${{ matrix.java }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['21', '25']
+        server:
+          - name: mongodb
+            image: mongo:8.0.40-noble@sha256:0383db8ebb6859be8b9e6bcfebb36b1e312cdcc12253fe2f66113d150d7dee00
+            test: MongoDbLogStoreIT
+          - name: couchbase
+            image: couchbase:community-7.6.2@sha256:17be644d37788917947cf55b5edcb2cdf334e268d0de6d7e26559bc93dc82d99
+            test: CouchBaseLogStoreIT
+    steps:
+      - name: Check out the tested revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Java ${{ matrix.java }}
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      - name: Run provider and LogStore tests on a disposable server
+        shell: bash
+        env:
+          SERVER: ${{ matrix.server.name }}
+          IMAGE: ${{ matrix.server.image }}
+        run: |
+          git rev-parse HEAD | tee tested-revision.txt
+          cleanup() {
+            if [[ -n ${container:-} ]]; then
+              docker rm -fv "$container" >/dev/null || true
+            fi
+          }
+          trap cleanup EXIT
+          password=$(openssl rand -hex 24)
+          printf '::add-mask::%s\n' "$password"
+          export "APPROOK_IT_${SERVER^^}_USER=approok_it"
+          export "APPROOK_IT_${SERVER^^}_PASSWORD=$password"
+          forward() {
+            local endpoint
+            endpoint=$(docker port "$container" "$2/tcp")
+            export "APPROOK_IT_${SERVER^^}_$1=${endpoint##*:}"
+          }
+
+          if [[ "$SERVER" == mongodb ]]; then
+            container=$(docker run --detach --publish 127.0.0.1::27017 --memory 2g --cpus 2 \
+              "$IMAGE" bash -ec '
+                openssl rand -base64 512 > /tmp/fixture.key
+                chmod 400 /tmp/fixture.key
+                chown mongodb /tmp/fixture.key
+                exec docker-entrypoint.sh mongod --bind_ip_all --keyFile /tmp/fixture.key \
+                  --replSet approok-it --setParameter enableTestCommands=1 --wiredTigerCacheSizeGB 0.5')
+            forward PORT 27017
+            for attempt in {1..30}; do
+              if docker exec "$container" mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' >/dev/null 2>&1; then
+                break
+              fi
+              sleep 1
+            done
+            docker exec -i --env APPROOK_IT_MONGODB_PASSWORD "$container" mongosh --quiet --file /dev/stdin <<'JS'
+          rs.initiate({_id:"approok-it", members:[{_id:0, host:"localhost:27017"}]});
+          for (let i = 0; i < 90 && !db.hello().isWritablePrimary; ++i) { sleep(500); }
+          if (!db.hello().isWritablePrimary) quit(2);
+          db.getSiblingDB("admin").createUser({
+            user:"approok_it", pwd:process.env.APPROOK_IT_MONGODB_PASSWORD, roles:["root"]
+          });
+          JS
+          else
+            container=$(docker run --detach --memory 5g --cpus 2 \
+              --publish 127.0.0.1::8091 --publish 127.0.0.1::8093 --publish 127.0.0.1::11210 "$IMAGE")
+            forward MANAGER_PORT 8091
+            forward QUERY_PORT 8093
+            forward KV_PORT 11210
+            pwsh -NoProfile -File providers/scripts/setup-couchbase.ps1
+          fi
+          pwsh -NoProfile -File providers/scripts/test-log-store.ps1 -Server "$SERVER"
+
+      - name: Upload revision and Surefire report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-${{ matrix.server.name }}-java-${{ matrix.java }}
+          path: |
+            tested-revision.txt
+            approok-log/target/surefire-reports/TEST-com.approok.log.${{ matrix.server.test }}.xml
