@@ -30,11 +30,12 @@
     },
     "tests": {
       "state": "ready",
-      "note": "Verify theme storage, packaged resources, metric coverage, traffic intervals, JVM measurements and node grouping.",
+      "note": "Verify theme storage, packaged resources, metric coverage, traffic intervals, JVM measurements, node grouping and detail return selection.",
       "files": [
         "approok-app/src/test/js/management-theme.test.mjs",
         "approok-app/src/test/js/management-metrics.test.mjs",
         "approok-app/src/test/js/node-presentation.test.mjs",
+        "approok-app/src/test/js/node-return.test.mjs",
         "approok-examples/src/test/java/com/approok/examples/management/ManagementDemoAssetsIntegrationTest.java",
         "approok-management/src/test/java/com/approok/management/ManagementUiAssetsTest.java",
         "approok-examples/src/test/java/com/approok/examples/management/ManagementDemoNodeResourcesIT.java"

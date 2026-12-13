@@ -229,10 +229,10 @@ const ConsoleView = {
       if (!next) return;
       event.preventDefault();
       const key = crypto.getRandomValues(new Uint32Array(4)).join('-');
-      const fullDetails = main.value.querySelector('#node-summary a');
+      const panel = main.value.querySelector('#node-summary');
       steps.set(key, {
         ...inventory.value?.capture(), source: section.id, nodeId: next,
-        panel: fullDetails?.hash === link.hash, quick: link === fullDetails,
+        panelNodeId: panel?.dataset.nodeId ?? null, quick: link === panel?.querySelector('a'),
         atlas: link.matches('.atlas-details-link'), scroll: window.scrollY,
       });
       const state = { ...history.state, managementStep: key };
@@ -243,7 +243,10 @@ const ConsoleView = {
 
     function replaceNode(nodeId, range) {
       const { step } = route.value;
-      if (step) step.nodeId = nodeId;
+      if (step) {
+        if (step.panelNodeId === step.nodeId) step.panelNodeId = nodeId;
+        step.nodeId = nodeId;
+      }
       history.replaceState(history.state, '', '#nodes?' + new URLSearchParams({ nodeId, range }));
       navigate();
     }

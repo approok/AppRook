@@ -141,6 +141,12 @@ export function updateJvmSeries(previous, rows, { visibleNodeIds, selectedNodeId
   return series;
 }
 
+export function resolveNodeReturn(step, rows, visibleNodeIds) {
+  if (!visibleNodeIds.includes(step.nodeId)) return { focusNodeId: null, panelNodeId: null };
+  const panelNodeId = rows.some(row => row.nodeId === step.panelNodeId) ? step.panelNodeId : null;
+  return { focusNodeId: step.nodeId, panelNodeId };
+}
+
 const metrics = [['cpuPercent', 'JVM CPU'], ['heapPercent', 'JVM heap']];
 const columns = ['Node', 'Connection', 'Health', 'JVM CPU', 'JVM heap', 'Measured', 'Summary'];
 const shortTime = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' });
@@ -160,7 +166,8 @@ function nodeMetric(row, samples, key, label, expanded = false) {
 }
 
 function quickPanel(row, samples, close) {
-  return ui('aside', { id: 'node-summary', class: 'node-summary', 'aria-labelledby': 'node-summary-name' }, [
+  return ui('aside', { id: 'node-summary', class: 'node-summary', 'data-node-id': row.nodeId,
+    'aria-labelledby': 'node-summary-name' }, [
     ui('div', { class: 'comparison-heading' }, [
       ui('span', { class: 'observation' }, row.role),
       ui('button', { type: 'button', class: 'data-button', onClick: close, 'data-close-summary': '' }, 'Close'),
@@ -249,17 +256,21 @@ export const NodeComparison = {
     onChangeOf(() => props.model, model => {
       if (!model.ready) return;
       const step = !restored && model.restore;
-      const id = step ? step.nodeId : selected.value;
       const visible = model.groups.flatMap(group => group.rows.map(row => row.nodeId));
-      if ((id && !model.rows.some(row => row.nodeId === id)) || (step && !visible.includes(id))) {
+      if (step) {
+        const { focusNodeId, panelNodeId } = resolveNodeReturn(step, model.rows, visible);
+        selected.value = panelNodeId;
+        if (!focusNodeId || (step.panelNodeId && !panelNodeId)) {
+          notice.value = 'The selected node is no longer in this list.';
+        }
+        if (focusNodeId) focusRow(focusNodeId, step.quick, step.scroll);
+        else focusRow(null);
+        restored = true;
+      } else if (selected.value && !model.rows.some(row => row.nodeId === selected.value)) {
         selected.value = null;
         notice.value = 'The selected node is no longer in this list.';
         focusRow(null);
-      } else if (step) {
-        selected.value = step.panel ? id : null;
-        focusRow(id, step.quick, step.scroll);
       }
-      if (step) restored = true;
       series = updateJvmSeries(series, model.rows, { visibleNodeIds: visible, selectedNodeId: selected.value });
     }, { immediate: true });
 
