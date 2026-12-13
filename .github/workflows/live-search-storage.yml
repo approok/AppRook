@@ -1,0 +1,131 @@
+name: Live Elasticsearch and S3-compatible storage
+
+on:
+  pull_request:
+    branches: [main]
+    paths: &inputs
+      - '.github/workflows/live-search-storage.yml'
+      - '.mvn/**'
+      - 'pom.xml'
+      - 'approok-core/**'
+      - 'approok-security/**'
+      - 'providers/provider-core/**'
+      - 'providers/provider-elasticsearch/**'
+      - 'providers/provider-s3/**'
+      - 'providers/provider/**'
+      - 'providers/provider-integration-tests/**'
+      - 'providers/scripts/test-search-storage.ps1'
+  push:
+    branches: [main]
+    paths: *inputs
+  schedule:
+    - cron: '39 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    name: ${{ matrix.server }} (Java ${{ matrix.java }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['21', '25']
+        server: [elasticsearch, rustfs]
+    steps:
+      - name: Check out the tested revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Java ${{ matrix.java }}
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      - name: Test the provider and base consumer
+        shell: bash
+        env:
+          SERVER: ${{ matrix.server }}
+        run: |
+          git rev-parse HEAD | tee tested-revision.txt
+          fixture=$(mktemp -d "$RUNNER_TEMP/search-storage.XXXXXX")
+          cleanup() {
+            if [[ -n ${container:-} ]]; then
+              docker rm -fv "$container" >/dev/null || true
+            fi
+            rm -f "$fixture/tls.key" "$fixture/tls.crt"
+            rmdir "$fixture"
+          }
+          trap cleanup EXIT
+          password=$(openssl rand -hex 24)
+          printf '::add-mask::%s\n' "$password"
+          case "$SERVER" in
+            elasticsearch)
+              image=elastic/elasticsearch:9.6.0@sha256:af6b869f3145a0f58406a780a6a212e50f54ab52f7eee94b402790d45858cb17
+              export ELASTIC_PASSWORD="$password"
+              openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' \
+                -addext 'subjectAltName=IP:127.0.0.1' -keyout "$fixture/tls.key" -out "$fixture/tls.crt" 2>/dev/null
+              # Give the non-root Elasticsearch process read access to the temporary key.
+              chmod 640 "$fixture/tls.key" "$fixture/tls.crt"
+              config=/usr/share/elasticsearch/config
+              container=$(docker run --detach --publish 127.0.0.1::9200 --memory 3g --cpus 2 \
+                --group-add "$(stat -c %g "$fixture/tls.key")" \
+                --mount "type=bind,source=$fixture/tls.key,target=$config/tls.key,readonly" \
+                --mount "type=bind,source=$fixture/tls.crt,target=$config/tls.crt,readonly" \
+                --env ELASTIC_PASSWORD --env 'ES_JAVA_OPTS=-Xms768m -Xmx768m' \
+                --env discovery.type=single-node --env node.store.allow_mmap=false \
+                --env xpack.security.enabled=true --env xpack.security.autoconfiguration.enabled=false \
+                --env xpack.security.http.ssl.enabled=true --env xpack.security.http.ssl.key=tls.key \
+                --env xpack.security.http.ssl.certificate=tls.crt "$image")
+              endpoint=$(docker port "$container" 9200/tcp)
+              export APPROOK_IT_ES_URL="https://$endpoint" APPROOK_IT_ES_CA="$fixture/tls.crt"
+              export APPROOK_IT_ES_USER=elastic APPROOK_IT_ES_PASSWORD="$password"
+              ready() {
+                printf 'user = "elastic:%s"\n' "$password" | curl --config - --cacert "$fixture/tls.crt" \
+                  --noproxy '*' --fail --silent --max-time 5 "$APPROOK_IT_ES_URL/_cluster/health?wait_for_status=yellow&timeout=2s"
+              }
+              ;;
+            rustfs)
+              image=rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+              RUSTFS_ACCESS_KEY=$(openssl rand -hex 10)
+              printf '::add-mask::%s\n' "$RUSTFS_ACCESS_KEY"
+              export RUSTFS_ACCESS_KEY RUSTFS_SECRET_KEY="$password"
+              container=$(docker run --detach --publish 127.0.0.1::9000 --memory 3g --cpus 2 \
+                --env RUSTFS_ACCESS_KEY --env RUSTFS_SECRET_KEY --env RUSTFS_CONSOLE_ENABLE=false "$image")
+              endpoint=$(docker port "$container" 9000/tcp)
+              export APPROOK_IT_RUSTFS_ENDPOINT="http://$endpoint"
+              export APPROOK_IT_RUSTFS_ACCESS_KEY="$RUSTFS_ACCESS_KEY" APPROOK_IT_RUSTFS_SECRET_KEY="$password"
+              ready() {
+                curl --noproxy '*' --fail --silent --max-time 5 "$APPROOK_IT_RUSTFS_ENDPOINT/health"
+              }
+              ;;
+            *) exit 1 ;;
+          esac
+          for attempt in {1..60}; do
+            if ready >/dev/null; then
+              break
+            fi
+            sleep 3
+          done
+          ready >/dev/null
+          pwsh -NoProfile -File providers/scripts/test-search-storage.ps1 -Server "$SERVER"
+
+      - name: Upload revision and Surefire reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-${{ matrix.server }}-java-${{ matrix.java }}
+          path: |
+            tested-revision.txt
+            providers/provider/target/surefire-reports/TEST-com.approok.provider.ElasticsearchLogSearchIT.xml
+            providers/provider/target/surefire-reports/TEST-com.approok.provider.S3ObjectStorageIT.xml
+            providers/provider/target/surefire-reports/TEST-com.approok.provider.s3.S3ShutdownTest.xml
+            providers/provider-integration-tests/target/surefire-reports/TEST-com.approok.provider.integration.OptionalElasticsearchDependencyTest.xml
+            providers/provider-integration-tests/target/surefire-reports/TEST-com.approok.provider.integration.OptionalS3DependencyTest.xml

@@ -90,3 +90,27 @@ For the server suite, point the environment at dedicated disposable databases. T
 ```powershell
 mvn -pl providers/provider -am "-Dtest=DataSourcePacketK3sIT" "-Dsurefire.failIfNoSpecifiedTests=false" test
 ```
+
+### Test one server
+
+The [live data source workflow](../../.github/workflows/live-data-sources.yml) runs on GitHub-hosted machines for relevant pull requests to main and pushes to main, every day at 01:17 UTC and on manual dispatch. Each job starts one disposable container with a port published on loopback. No cluster credentials or local runners are required.
+
+| Server | Java | Required cases per job | Checks |
+| --- | --- | ---: | --- |
+| Cassandra 5.0.9 | 21, 25 | 2 | Shared session, native CQL pages, update and deletion, repeated close and unreachable contact point |
+| ClickHouse 26.8.63.7 | 21, 25 | 1 | Parameterized inserts, ordered pages, synchronous mutations, authentication failure, unsupported transactions and returned connections |
+| CockroachDB v26.2.14 | 21, 25 | 1 | Commit, rollback, parameterized update and deletion, and both connections returned to the pool |
+
+All three servers run on both JDKs. The CockroachDB fixture uses v26.2.14 for authorized single-node tests. Verify that the [CockroachDB Software License](https://www.cockroachlabs.com/cockroachdb-software-license/) covers the intended environment before running it elsewhere or changing versions.
+
+Use these fixtures only with synthetic data in an isolated environment. The ClickHouse job generates a temporary password. The Cassandra and CockroachDB jobs use unauthenticated single nodes on the disposable runner. The jobs do not test TLS, replication or failover. The standard Maven build checks that the optional adapters stay off the base consumer's classpath.
+
+To run a single suite, forward the server to loopback and set just its environment variables from the list above. For ClickHouse use a JDBC URL such as `jdbc:clickhouse://127.0.0.1:8123/default` and supply the password through the process environment. Use the configured local data center for Cassandra. For CockroachDB use a dedicated authorized node with a PostgreSQL JDBC URL. Run the matching command from the repository root with PowerShell 7.
+
+```powershell
+pwsh -NoProfile -File providers/scripts/test-data-source.ps1 -Server cassandra
+pwsh -NoProfile -File providers/scripts/test-data-source.ps1 -Server clickhouse
+pwsh -NoProfile -File providers/scripts/test-data-source.ps1 -Server cockroachdb
+```
+
+The runner removes the previous XML report and requires the exact test methods for the selected server. A missing report, an unexpected case, a skip or a failed test fails the job. Inspect `providers/provider/target/surefire-reports/TEST-com.approok.provider.DataSourcePacketK3sIT.xml` locally. Hosted jobs upload the report and `tested-revision.txt` in `live-<server>-java-<version>`.
