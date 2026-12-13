@@ -1,0 +1,122 @@
+name: Live Cassandra, ClickHouse and CockroachDB
+
+on:
+  pull_request:
+    branches: [main]
+    paths: &inputs
+      - '.github/workflows/live-data-sources.yml'
+      - '.mvn/**'
+      - 'pom.xml'
+      - 'approok-core/**'
+      - 'approok-security/**'
+      - 'providers/provider-core/**'
+      - 'providers/provider-cassandra/**'
+      - 'providers/provider-clickhouse/**'
+      - 'providers/provider-cockroachdb/**'
+      - 'providers/provider/**'
+      - 'providers/scripts/test-data-source.ps1'
+  push:
+    branches: [main]
+    paths: *inputs
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  data-source:
+    name: ${{ matrix.server }} (Java ${{ matrix.java }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['21', '25']
+        server: [cassandra, clickhouse, cockroachdb]
+    steps:
+      - name: Check out the tested revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Java ${{ matrix.java }}
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      - name: Test the selected data source on a disposable server
+        shell: bash
+        env:
+          SERVER: ${{ matrix.server }}
+        run: |
+          git rev-parse HEAD | tee tested-revision.txt
+          cleanup() {
+            if [[ -n ${container:-} ]]; then
+              docker rm -fv "$container" >/dev/null || true
+            fi
+          }
+          trap cleanup EXIT
+          case "$SERVER" in
+            cassandra)
+              image=cassandra:5.0.9@sha256:2f273c245a9252da83fae68a926036c4ed7988c69a847c7b6e73e8f802eada31
+              container=$(docker run --detach --publish 127.0.0.1::9042 --memory 3g --cpus 2 \
+                --env MAX_HEAP_SIZE=1024M --env HEAP_NEWSIZE=200M --env CASSANDRA_NUM_TOKENS=16 \
+                --env CASSANDRA_DC=datacenter1 "$image")
+              endpoint=$(docker port "$container" 9042/tcp)
+              export APPROOK_IT_CASSANDRA_HOST=127.0.0.1 APPROOK_IT_CASSANDRA_PORT="${endpoint##*:}"
+              export APPROOK_IT_CASSANDRA_DC=datacenter1
+              ready() {
+                docker exec "$container" cqlsh -e 'SELECT release_version FROM system.local'
+              }
+              ;;
+            clickhouse)
+              image=clickhouse/clickhouse-server:26.8.63.7@sha256:5239fbba6f3d517704efd17c8265c68703cb07cbbda761f5abc8c3c6b4424987
+              export CLICKHOUSE_USER=approok_it
+              CLICKHOUSE_PASSWORD=$(openssl rand -hex 24)
+              printf '::add-mask::%s\n' "$CLICKHOUSE_PASSWORD"
+              export CLICKHOUSE_PASSWORD
+              container=$(docker run --detach --publish 127.0.0.1::8123 --memory 3g --cpus 2 \
+                --env CLICKHOUSE_USER --env CLICKHOUSE_PASSWORD "$image")
+              endpoint=$(docker port "$container" 8123/tcp)
+              export APPROOK_IT_CLICKHOUSE_URL="jdbc:clickhouse://$endpoint/default"
+              export APPROOK_IT_CLICKHOUSE_USER="$CLICKHOUSE_USER" APPROOK_IT_CLICKHOUSE_PASSWORD="$CLICKHOUSE_PASSWORD"
+              ready() {
+                curl --fail --silent --max-time 5 "http://$endpoint/ping" | grep -qx 'Ok\.'
+              }
+              ;;
+            cockroachdb)
+              image=cockroachdb/cockroach:v26.2.14@sha256:96c58aa46ef65bfa61ac7c0cafd28d5fa551e137d71e418867561cbe17c90217
+              container=$(docker run --detach --publish 127.0.0.1::26257 --memory 3g --cpus 2 \
+                "$image" start-single-node --insecure --http-addr=127.0.0.1:8080 \
+                --store=type=mem,size=768MiB --cache=128MiB --max-sql-memory=128MiB)
+              endpoint=$(docker port "$container" 26257/tcp)
+              export APPROOK_IT_COCKROACH_URL="jdbc:postgresql://$endpoint/defaultdb?sslmode=disable"
+              export APPROOK_IT_COCKROACH_USER=root
+              ready() {
+                docker exec "$container" /cockroach/cockroach sql --insecure --host=127.0.0.1:26257 -e 'SELECT 1'
+              }
+              ;;
+            *) exit 1 ;;
+          esac
+          for attempt in {1..60}; do
+            if ready >/dev/null 2>&1; then
+              break
+            fi
+            sleep 3
+          done
+          ready
+          pwsh -NoProfile -File providers/scripts/test-data-source.ps1 -Server "$SERVER"
+
+      - name: Upload revision and Surefire report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-${{ matrix.server }}-java-${{ matrix.java }}
+          path: |
+            tested-revision.txt
+            providers/provider/target/surefire-reports/TEST-com.approok.provider.DataSourcePacketK3sIT.xml
