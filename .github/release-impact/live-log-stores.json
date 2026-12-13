@@ -1,0 +1,23 @@
+{
+  "change": "Run live MongoDB and Couchbase LogStore checks on Java 21 and 25",
+  "owner": "AppRook maintainers",
+  "next": "Verify both authenticated servers and their per-JDK reports on the pull request.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "The change exercises the existing providers and logging application."},
+    "tests": {"state": "ready", "note": "Each job checks a disposable server and requires a complete LogStore report.", "files": [".github/workflows/live-log-stores.yml", "providers/scripts/setup-couchbase.ps1", "providers/scripts/test-log-store.ps1", "approok-log/src/test/java/com/approok/log/MongoDbLogStoreIT.java", "approok-log/src/test/java/com/approok/log/CouchBaseLogStoreIT.java"]},
+    "catalog": {"state": "not-needed", "note": "Both providers already exist."},
+    "guide": {"state": "ready", "note": "The guide describes coverage and workflow triggers.", "files": ["providers/docs/log-store-integration-tests.md"]},
+    "how-to": {"state": "ready", "note": "The guide covers isolated server setup, commands and reports.", "files": ["providers/docs/log-store-integration-tests.md"]},
+    "api": {"state": "not-needed", "note": "Public interfaces are unchanged."},
+    "configs": {"state": "not-needed", "note": "Only test environment variables are used."},
+    "example": {"state": "not-needed", "note": "The existing logging application serves as the consumer."},
+    "json": {"state": "not-needed", "note": "Fixtures use temporary environment variables."},
+    "site": {"state": "not-needed", "note": "Test instructions are in the repository."},
+    "demo": {"state": "not-needed", "note": "The integration suites demonstrate the behavior."},
+    "notes": {"state": "not-needed", "note": "Only test and CI coverage changes."},
+    "migration": {"state": "not-needed", "note": "Existing port-only MongoDB test runs remain supported."}
+  }
+}
