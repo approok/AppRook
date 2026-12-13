@@ -20,6 +20,8 @@ on:
       - 'approok-security/**'
       - 'providers/**'
   workflow_dispatch:
+  schedule:
+    - cron: '17 0 * * *'
 
 permissions:
   contents: read
@@ -66,7 +68,8 @@ jobs:
           --health-timeout 5s
           --health-retries 24
     steps:
-      - name: Download sources for the tested commit
+      - &download_sources
+        name: Download sources for the tested commit
         shell: bash
         env:
           SOURCE_TOKEN: ${{ github.token }}
@@ -81,7 +84,8 @@ jobs:
               "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/tarball/$SOURCE_SHA"
           tar --extract --gzip --file "$archive" --strip-components=1
 
-      - name: Set up Java ${{ matrix.java }}
+      - &setup_java
+        name: Set up Java ${{ matrix.java }}
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -100,13 +104,105 @@ jobs:
           APPROOK_IT_MYSQL_URL: "jdbc:mysql://127.0.0.1:${{ job.services.mysql.ports['3306'] }}/approok_it?sslMode=REQUIRED"
           APPROOK_IT_MYSQL_USER: approok_it
           APPROOK_IT_MYSQL_PASSWORD: mysql-ci-only
-        run: ./providers/scripts/test-sql.ps1 -Integration -DatabaseMode external -Database postgresql,mysql
+        run: ./providers/scripts/test-sql.ps1 -Integration -RequireAllIntegrationTests -DatabaseMode external -Database postgresql,mysql
+
+      - name: Report SQL Server availability
+        if: >-
+          ${{ !cancelled() && matrix.java == '25' &&
+          (github.event_name == 'pull_request' || github.ref != 'refs/heads/main' ||
+          vars.LIVE_SQL_MSSQL_LICENSE_ACCEPTED != 'true') }}
+        shell: bash
+        run: echo 'SQL Server on Java 21 and 25 was **not run**. It requires a main-branch run and maintainer authorization for the Developer container license.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Failsafe reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: live-sql-failsafe-reports-java-${{ matrix.java }}
+          path: |
+            tested-revision.txt
+            providers/provider-integration-tests/target/failsafe-reports/
+
+  additional-transactions:
+    name: ${{ matrix.database }} transactions (Java ${{ matrix.java }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['21', '25']
+        database: >-
+          ${{ fromJSON(github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+          vars.LIVE_SQL_MSSQL_LICENSE_ACCEPTED == 'true' && '["mariadb","oracle","yugabytedb","mssql"]' ||
+          '["mariadb","oracle","yugabytedb"]') }}
+    steps:
+      - *download_sources
+      - *setup_java
+
+      - name: Run MariaDB with certificate and hostname verification
+        if: matrix.database == 'mariadb'
+        shell: bash
+        run: |
+          fixture_dir=$(mktemp -d "$RUNNER_TEMP/mariadb-tls.XXXXXX")
+          trap 'docker rm -fv approok-mariadb-ci >/dev/null 2>&1 || true; rm -rf -- "$fixture_dir"' EXIT
+          mkdir "$fixture_dir/server"
+          openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 1 -subj '/CN=AppRook SQL test CA' \
+            -keyout "$fixture_dir/ca.key" -out "$fixture_dir/server/ca.pem"
+          openssl req -newkey rsa:2048 -nodes -sha256 -subj '/CN=127.0.0.1' \
+            -keyout "$fixture_dir/server/server.key" -out "$fixture_dir/server.csr"
+          printf '%s\n' 'subjectAltName=IP:127.0.0.1' 'extendedKeyUsage=serverAuth' > "$fixture_dir/extensions"
+          openssl x509 -req -sha256 -days 1 -in "$fixture_dir/server.csr" \
+            -CA "$fixture_dir/server/ca.pem" -CAkey "$fixture_dir/ca.key" -CAcreateserial \
+            -extfile "$fixture_dir/extensions" -out "$fixture_dir/server/server.pem"
+          chmod a+r "$fixture_dir/server/server.key"
+
+          MARIADB_ROOT_PASSWORD=$(openssl rand -hex 24)
+          MARIADB_PASSWORD=$(openssl rand -hex 24)
+          export MARIADB_ROOT_PASSWORD MARIADB_PASSWORD
+          printf '::add-mask::%s\n' "$MARIADB_ROOT_PASSWORD" "$MARIADB_PASSWORD"
+          docker run --detach --name approok-mariadb-ci --publish 127.0.0.1::3306 \
+            --env MARIADB_ROOT_PASSWORD --env MARIADB_PASSWORD \
+            --env MARIADB_USER=approok_it --env MARIADB_DATABASE=approok_it \
+            --mount "type=bind,src=$fixture_dir/server,dst=/run/test-tls,readonly" mariadb:11.8.6-noble \
+            --ssl-ca=/run/test-tls/ca.pem --ssl-cert=/run/test-tls/server.pem \
+            --ssl-key=/run/test-tls/server.key --require-secure-transport=ON
+          ready=false
+          for attempt in {1..60}; do
+            if docker exec approok-mariadb-ci healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [[ $ready != true ]]; then
+            echo 'MariaDB did not become ready' >&2
+            exit 1
+          fi
+          endpoint=$(docker port approok-mariadb-ci 3306/tcp)
+          export APPROOK_IT_MARIADB_TLS_CA="$fixture_dir/server/ca.pem"
+          export APPROOK_IT_MARIADB_TLS_WRONG_HOST=localhost
+          export APPROOK_IT_MARIADB_URL="jdbc:mariadb://$endpoint/approok_it?sslMode=verify-full&serverSslCert=$APPROOK_IT_MARIADB_TLS_CA"
+          export APPROOK_IT_MARIADB_USER=approok_it
+          export APPROOK_IT_MARIADB_PASSWORD="$MARIADB_PASSWORD"
+          pwsh -NoProfile -File providers/scripts/test-sql.ps1 -Integration -RequireAllIntegrationTests -DatabaseMode external -Database mariadb
+
+      - name: Run Oracle or YugabyteDB
+        if: matrix.database == 'oracle' || matrix.database == 'yugabytedb'
+        shell: pwsh
+        env:
+          DATABASE: ${{ matrix.database }}
+        run: ./providers/scripts/test-sql.ps1 -Integration -RequireAllIntegrationTests -Database $env:DATABASE
+
+      - name: Run authorized SQL Server Developer fixture
+        if: matrix.database == 'mssql'
+        shell: pwsh
+        run: ./providers/scripts/test-sql.ps1 -Integration -RequireAllIntegrationTests -Database mssql -AcceptMssqlLicense
+
+      - name: Upload Failsafe reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-sql-${{ matrix.database }}-failsafe-reports-java-${{ matrix.java }}
           path: |
             tested-revision.txt
             providers/provider-integration-tests/target/failsafe-reports/
