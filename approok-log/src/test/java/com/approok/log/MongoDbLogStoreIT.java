@@ -35,12 +35,12 @@ import com.approok.cache.QueueCache;
 import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.async.AsyncResult;
+import com.approok.core.async.Future;
 import com.approok.core.async.Handler;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonObject;
 import com.approok.core.log.Log;
-import com.approok.core.log.Logger;
 import com.approok.core.type.LogLevel;
 import com.approok.log.config.LoggerConfig;
 import com.approok.log.store.LogStoreProvider;
@@ -54,9 +54,15 @@ import com.approok.provider.mongodb.MongoDbConnectionOptions;
 import com.approok.provider.mongodb.MongoDbConnectionPool;
 import com.approok.provider.mongodb.MongoDbProvider;
 import com.approok.web.config.HttpServerConfig;
+import com.mongodb.AuthenticationMechanism;
+import com.mongodb.ConnectionString;
+import com.mongodb.MongoClientSettings;
+import com.mongodb.MongoCredential;
+import com.mongodb.MongoSocketException;
 import com.mongodb.MongoTimeoutException;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
+import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 
 /**
@@ -67,6 +73,8 @@ import com.mongodb.client.MongoDatabase;
 class MongoDbLogStoreIT {
     private static final String REPLICA_SET = "approok-it";
     private static final String HOST = "127.0.0.1";
+    private static final String USER = System.getenv("APPROOK_IT_MONGODB_USER");
+    private static final String PASSWORD = System.getenv("APPROOK_IT_MONGODB_PASSWORD");
     private static final int READ_LIMIT = 32;
     private static int port;
 
@@ -74,6 +82,7 @@ class MongoDbLogStoreIT {
     static void requireReplicaSet() {
         String configuredPort = System.getenv("APPROOK_IT_MONGODB_PORT");
         assertNotNull(configuredPort, "Forward a dedicated approok-it replica set and set APPROOK_IT_MONGODB_PORT");
+        assertEquals(USER == null, PASSWORD == null, "Set both MongoDB authentication variables together");
         port = Integer.parseInt(configuredPort);
         try (MongoClient client = nativeClient()) {
             Document hello = client.getDatabase("admin").runCommand(new Document("hello", 1));
@@ -96,6 +105,61 @@ class MongoDbLogStoreIT {
             assertTrue(hello.getBoolean("isWritablePrimary", false));
             provider.releaseConnection(client);
             assertSame(client, MongoDbLogStoreIT.<MongoClient>success(provider::getConnection));
+        }
+    }
+
+    @Test
+    void sharedClientRecoversAfterTheServerDropsAConnection() throws Exception {
+        try (var observer = nativeClient();
+                var pool = new MongoDbConnectionPool().setConnectionOptions(options(port, "admin"))) {
+            MongoDbProvider provider = assertInstanceOf(MongoDbProvider.class, success(DataSourceProviderBuilder.noSqlProvider()
+                    .setConnectionType(ConnectionType.MongoDB).setNoSQLConnectionPool(pool)::build));
+            MongoClient client = success(provider::getConnection);
+            var admin = observer.getDatabase("admin");
+            var target = client.getDatabase("admin");
+            var ping = new Document("ping", 1);
+            assertEquals(1.0, target.runCommand(ping).getDouble("ok"));
+            admin.runCommand(new Document("configureFailPoint", "failCommand")
+                    .append("mode", new Document("times", 1))
+                    .append("data", new Document("failCommands", List.of("ping"))
+                            .append("appName", "approok-mongo-log-it").append("closeConnection", true)));
+            try {
+                assertThrows(MongoSocketException.class, () -> target.runCommand(ping));
+            } finally {
+                admin.runCommand(new Document("configureFailPoint", "failCommand").append("mode", "off"));
+            }
+            assertSame(client, MongoDbLogStoreIT.<MongoClient>success(provider::getConnection));
+            assertEquals(1.0, target.runCommand(ping).getDouble("ok"));
+        }
+    }
+
+    @Test
+    void collectionSupportsFilteredUpdatesDeletionAndTransactionRollback() throws Exception {
+        String database = "approok_crud_it_" + UUID.randomUUID().toString().replace("-", "");
+        try (var pool = new MongoDbConnectionPool().setConnectionOptions(options(port, database))) {
+            MongoDbProvider provider = assertInstanceOf(MongoDbProvider.class, success(DataSourceProviderBuilder.noSqlProvider()
+                    .setConnectionType(ConnectionType.MongoDB).setNoSQLConnectionPool(pool)::build));
+            MongoClient client = success(provider::getConnection);
+            try {
+                MongoCollection<Document> orders = success(handler -> provider.createCollection(database, "orders", handler));
+                var id = new Document("_id", "order-1");
+                orders.insertOne(new Document(id).append("amount", 5));
+                assertEquals(1, orders.updateOne(id, new Document("$inc", new Document("amount", 2))).getModifiedCount());
+                MongoCollection<Document> reader = success(handler -> provider.getCollection(database, "orders", handler));
+                assertEquals(7, reader.find(id).first().getInteger("amount"));
+                try (var session = client.startSession()) {
+                    session.startTransaction();
+                    assertEquals(1, orders.deleteOne(session, id).getDeletedCount());
+                    assertNull(reader.find(session, id).first());
+                    session.abortTransaction();
+                }
+                assertEquals(7, reader.find(id).first().getInteger("amount"));
+                assertEquals(1, orders.deleteOne(id).getDeletedCount());
+                assertNull(reader.find(id).first());
+            } finally {
+                client.getDatabase(database).drop();
+                provider.releaseConnection(client);
+            }
         }
     }
 
@@ -400,15 +464,26 @@ class MongoDbLogStoreIT {
     }
 
     private static MongoClient nativeClient() {
-        return MongoClients.create("mongodb://" + HOST + ":" + port
+        var uri = new ConnectionString("mongodb://" + HOST + ":" + port
                 + "/?directConnection=true&replicaSet=" + REPLICA_SET
                 + "&serverSelectionTimeoutMS=2500&connectTimeoutMS=1000&socketTimeoutMS=8000");
+        var settings = MongoClientSettings.builder().applyConnectionString(uri);
+        if (USER != null) {
+            settings.credential(MongoCredential.createScramSha256Credential(USER, "admin", PASSWORD.toCharArray()));
+        }
+        return MongoClients.create(settings.build());
     }
 
     private static MongoDbConnectionOptions options(int targetPort, String database) {
         var settings = new MongoDbConnectionOptions();
         settings.setHosts(List.of(HOST + ":" + targetPort));
         settings.setDatabase(database);
+        if (USER != null) {
+            settings.setUser(USER);
+            settings.setPassword(PASSWORD);
+            settings.setAuthenticationDb("admin");
+            settings.setAuthMechanism(AuthenticationMechanism.SCRAM_SHA_256);
+        }
         settings.setDirectConnection(true);
         settings.setReplicaSet(REPLICA_SET);
         settings.setServerSelectionTimeoutMS(1500);
@@ -467,10 +542,10 @@ class MongoDbLogStoreIT {
                     super.runOnContext(action);
                 }
 
-                @Override public Logger logger() {
+                @Override public void drainLogOutputs(Handler<AsyncResult<Void>> handler) {
                     var failure = stopFailure;
-                    if (failure != null) throw failure;
-                    return super.logger();
+                    if (failure != null) handler.handle(Future.failedFuture(failure));
+                    else super.drainLogOutputs(handler);
                 }
             };
             application.setClusterConfig(new ClusterConfig("local"));
