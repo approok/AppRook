@@ -43,7 +43,6 @@ import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonObject;
 import com.approok.core.log.Log;
-import com.approok.core.log.Logger;
 import com.approok.core.type.LogLevel;
 import com.approok.log.config.LoggerConfig;
 import com.approok.log.store.CouchBaseLogStoreProvider;
@@ -118,9 +117,12 @@ class CouchBaseLogStoreIT {
             collection.insert(key, record);
             try {
                 assertEquals("builder round trip", collection.get(key).contentAsObject().getString("message"));
+                collection.replace(key, record.put("message", "updated"));
+                assertEquals("updated", collection.get(key).contentAsObject().getString("message"));
             } finally {
                 collection.remove(key);
             }
+            assertFalse(collection.exists(key).exists());
         } finally {
             provider.releaseConnection(cluster);
             environment.shutdown();
@@ -579,10 +581,10 @@ class CouchBaseLogStoreIT {
                     super.runOnContext(action);
                 }
 
-                @Override public Logger logger() {
+                @Override public void drainLogOutputs(Handler<AsyncResult<Void>> handler) {
                     var failure = stopFailure;
-                    if (failure != null) throw failure;
-                    return super.logger();
+                    if (failure != null) handler.handle(Future.failedFuture(failure));
+                    else super.drainLogOutputs(handler);
                 }
             };
             application.setClusterConfig(new ClusterConfig("local"));

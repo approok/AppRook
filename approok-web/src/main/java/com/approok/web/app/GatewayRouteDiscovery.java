@@ -116,8 +116,11 @@ final class GatewayRouteDiscovery implements AutoCloseable {
     }
     private void prune(HttpEndpoint endpoint) {
         var server = application.webServer();
-        if (endpoint != null && !table.containsEndpoint(endpoint) && server != null && server.getProxyClient() != null)
-            server.getProxyClient().health().forget(endpoint);
+        var client = server == null ? null : server.getProxyClient();
+        if (endpoint != null && client != null && !table.containsEndpoint(endpoint)) {
+            client.health().forget(endpoint);
+            client.retireEndpoint(endpoint);
+        }
     }
     private void reply(AbstractInteractMessage request, JsonObject payload) {
         request.setNodeId(application.id()).setCode(TcpMessageCode.TCP_HTTP_ROUTES_ACK).replySuccess(payload);

@@ -140,8 +140,11 @@ class HttpProxyLifecycleTest {
             DefaultLastHttpContent body = last("cancel me");
             channel.writeInbound(request("POST"), body);
             await(() -> f.pool.endpointSnapshots().getFirst().waiters == 1);
+            assertEquals(1, f.pool.activeRequests(f.endpoint));
             channel.close();
             await(() -> f.pool.endpointSnapshots().getFirst().waiters == 0);
+            assertEquals(0, f.pool.activeRequests(f.endpoint));
+            assertEquals(1, f.pool.endpointSnapshots().getFirst().queueWaits);
             f.pool.release(f.endpoint, held);
             await(() -> f.pool.totalIdleSockets() == 1);
             channel.runPendingTasks(); channel.checkException();
@@ -161,6 +164,8 @@ class HttpProxyLifecycleTest {
             FullHttpResponse response = channel.readOutbound();
             assertEquals(HttpResponseStatus.GATEWAY_TIMEOUT, response.status()); response.release();
             assertNull(channel.readOutbound()); assertEquals(0, body.refCnt()); channel.checkException();
+            assertEquals(0, f.pool.activeRequests(f.endpoint));
+            assertEquals(1, f.pool.endpointSnapshots().getFirst().finishedAssignments);
             f.pool.invalidate(held); channel.finishAndReleaseAll();
         }
     }

@@ -54,3 +54,24 @@ rights in the `approok-es-it-*` prefix.
 ```powershell
 mvn -pl :provider -am test '-Dtest=ElasticsearchLogSearchIT' '-Dsurefire.failIfNoSpecifiedTests=false'
 ```
+
+To reproduce the [hosted checks](../../.github/workflows/live-search-storage.yml),
+use a disposable node at `https://127.0.0.1:<port>`. Set `APPROOK_IT_ES_CA`
+to a PEM file containing the issuing CA certificate or the self-signed
+server certificate. The server certificate must cover the loopback IP. The runner
+creates a temporary trust store for the test JVM and removes it on exit.
+
+```powershell
+pwsh -NoProfile -File providers/scripts/test-search-storage.ps1 -Server elasticsearch
+```
+
+The nine integration tests cover indexing, search after reopening the provider,
+filters, pagination, conflicts, rejected credentials, input validation and
+callback handling during shutdown. A separate consumer test checks that the
+base builder still works without the Elasticsearch adapter.
+
+The workflow runs Elasticsearch 9.6.0 on Java 21 and 25 for relevant pull
+requests and pushes to main, nightly and on manual dispatch. Each hosted job
+starts its own container and uploads the tested revision and Surefire XML in
+`live-elasticsearch-java-<version>`. Missing, incomplete or skipped suites fail
+the check.

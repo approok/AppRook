@@ -69,11 +69,16 @@ class S3ObjectStorageIT {
                 bucket = env("APPROOK_IT_AWS_S3_BUCKET");
                 options = ObjectStorageConnectionOptions.aws(bucket, region);
             }
-            case "ceph" -> {
-                bucket = env("APPROOK_IT_CEPH_S3_BUCKET");
-                URI endpoint = URI.create(env("APPROOK_IT_CEPH_S3_ENDPOINT"));
-                var access = env("APPROOK_IT_CEPH_S3_ACCESS_KEY");
-                var secret = env("APPROOK_IT_CEPH_S3_SECRET_KEY");
+            case "ceph", "rustfs" -> {
+                boolean local = backend.equals("rustfs");
+                String settings = local ? "APPROOK_IT_RUSTFS_" : "APPROOK_IT_CEPH_S3_";
+                URI endpoint = URI.create(env(settings + "ENDPOINT"));
+                if (local) {
+                    assertEquals("127.0.0.1", endpoint.getHost(), "Use the disposable loopback RustFS endpoint");
+                }
+                bucket = local ? "approok-rustfs-" + UUID.randomUUID() : env(settings + "BUCKET");
+                var access = env(settings + "ACCESS_KEY");
+                var secret = env(settings + "SECRET_KEY");
                 options = ObjectStorageConnectionOptions.s3Compatible(bucket, region, endpoint, access, secret);
                 builder.endpointOverride(endpoint).forcePathStyle(true)
                         .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(access, secret)));
@@ -84,12 +89,19 @@ class S3ObjectStorageIT {
                 bucket = "approok-moto-" + UUID.randomUUID();
                 options = ObjectStorageConnectionOptions.aws(bucket, region);
             }
-            default -> throw new IllegalArgumentException("Set -Dapprook.it.s3.backend=aws, ceph or moto");
+            default -> throw new IllegalArgumentException("Set -Dapprook.it.s3.backend=aws, ceph, rustfs or moto");
         }
         observer = builder.build();
-        if (backend.equals("moto")) {
+        if (backend.equals("moto") || backend.equals("rustfs")) {
             observer.createBucket(request -> request.bucket(bucket));
             ownsBucket = true;
+            if (backend.equals("rustfs")) {
+                var invalid = AwsBasicCredentials.create(options.accessKeyId(), UUID.randomUUID().toString());
+                try (var rejected = builder.credentialsProvider(StaticCredentialsProvider.create(invalid)).build()) {
+                    var failure = assertThrows(S3Exception.class, () -> rejected.headBucket(request -> request.bucket(bucket)));
+                    assertEquals(403, failure.statusCode(), "The local bucket must reject an invalid signature");
+                }
+            }
         } else {
             observer.headBucket(request -> request.bucket(bucket));
             if (backend.equals("aws")) {
@@ -143,6 +155,20 @@ class S3ObjectStorageIT {
         assertEquals(-1L, Files.mismatch(source, target));
         S3ObjectStorageIT.<Void>success(handler -> provider.delete(key, handler));
         assertMissingObject(key);
+    }
+
+    @Test
+    void aNewProviderReadsTheReplacementObject() throws Exception {
+        String key = prefix + "overwrite";
+        Path source = Files.writeString(files.resolve("value.txt"), "first");
+        S3ObjectStorageIT.<Void>success(handler -> provider.put(key, source, handler));
+        Files.writeString(source, "replacement");
+        S3ObjectStorageIT.<Void>success(handler -> provider.put(key, source, handler));
+        closeProvider();
+        buildProvider();
+        Path target = files.resolve("read-back.txt");
+        S3ObjectStorageIT.<Void>success(handler -> provider.get(key, target, handler));
+        assertEquals("replacement", Files.readString(target));
     }
 
     @Test

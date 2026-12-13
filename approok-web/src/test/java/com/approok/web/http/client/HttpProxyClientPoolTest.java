@@ -83,6 +83,106 @@ class HttpProxyClientPoolTest {
         }
     }
 
+    @Test void snapshotCountsAndDurationsDescribeTheSameFinishedAssignments() throws Exception {
+        try (var f = new ProxyTestSupport(new HttpClientConfig()); var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            int count = 20000;
+            var assignments = new ArrayList<HttpProxyClientPool.EndpointAssignment>(count);
+            for (int i = 0; i < count; i++) assignments.add(f.pool.beginAssignment(f.endpoint, null));
+            var start = new CountDownLatch(1);
+            List<Future<?>> writers = new ArrayList<>();
+            for (int group = 0; group < 4; group++) {
+                var batch = assignments.subList(group * count / 4, (group + 1) * count / 4);
+                writers.add(workers.submit(() -> {
+                    start.await();
+                    batch.forEach(HttpProxyClientPool.EndpointAssignment::close);
+                    return null;
+                }));
+            }
+            start.countDown();
+            var previous = f.pool.endpointSnapshots().getFirst();
+            for (int i = 0; i < count; i++) {
+                var current = f.pool.endpointSnapshots().getFirst();
+                assertEquals(count, current.activeRequests + current.finishedAssignments);
+                if (previous.finishedAssignments == current.finishedAssignments) {
+                    assertEquals(previous.assignmentNanos, current.assignmentNanos);
+                }
+                previous = current;
+                if (current.activeRequests == 0) break;
+            }
+            for (var writer : writers) writer.get(5, TimeUnit.SECONDS);
+            assertEquals(count, f.pool.endpointSnapshots().getFirst().finishedAssignments);
+        }
+    }
+
+    @Test void retiredEndpointDrainsAndRejoinRetainsItsLiveMeasurement() throws Exception {
+        try (var f = new ProxyTestSupport(new HttpClientConfig().setIdleSocketTimeout(0))) {
+            var owned = new AtomicBoolean(true);
+            java.util.function.Predicate<HttpEndpoint> catalog = ignored -> owned.get();
+            var held = f.pool.beginAssignment(f.endpoint, catalog);
+            var socket = result(f.pool.acquire(f.endpoint));
+            owned.set(false);
+            f.pool.retireEndpoint(f.endpoint);
+            held.close();
+            assertEquals(1, f.pool.endpointSnapshots().getFirst().connections);
+            owned.set(true);
+            var next = f.pool.beginAssignment(f.endpoint, catalog);
+            f.pool.release(f.endpoint, socket);
+            await(() -> f.pool.totalIdleSockets() == 1);
+            next.close();
+            assertEquals(2, f.pool.endpointSnapshots().getFirst().finishedAssignments);
+            owned.set(false);
+            f.pool.retireEndpoint(f.endpoint);
+            await(() -> f.pool.endpointSnapshots().isEmpty());
+            // A previously reserved exchange may only reach its source event loop after retirement.
+            var returning = f.pool.beginAssignment(f.endpoint, catalog);
+            var uploading = f.pool.beginAssignment(f.endpoint, catalog);
+            var lateSocket = result(f.pool.acquire(f.endpoint));
+            returning.close();
+            f.pool.release(f.endpoint, lateSocket);
+            await(() -> f.pool.totalIdleSockets() == 1);
+            uploading.close();
+            await(() -> f.pool.endpointSnapshots().isEmpty());
+        }
+    }
+
+    @Test void retiringCatalogAtSharedAddressPreservesIndependentConnection() throws Exception {
+        try (var f = new ProxyTestSupport(new HttpClientConfig().setIdleSocketTimeout(0))) {
+            var owned = new AtomicBoolean(true);
+            var independent = f.pool.beginAssignment(f.endpoint, null);
+            var socket = result(f.pool.acquire(f.endpoint));
+            independent.close();
+            f.pool.release(f.endpoint, socket);
+            await(() -> f.pool.totalIdleSockets() == 1);
+            // The first catalog never forwarded traffic at this address.
+            f.pool.retireEndpoint(f.endpoint);
+            assertSame(socket, result(f.pool.acquire(f.endpoint)));
+            // A later catalog shares the address and then withdraws while a lease is out.
+            var catalog = f.pool.beginAssignment(f.endpoint, ignored -> owned.get());
+            owned.set(false);
+            f.pool.retireEndpoint(f.endpoint);
+            catalog.close();
+            f.pool.release(f.endpoint, socket);
+            await(() -> f.pool.totalIdleSockets() == 1);
+            assertSame(socket, result(f.pool.acquire(f.endpoint)));
+            assertEquals(2, f.pool.endpointSnapshots().getFirst().finishedAssignments);
+        }
+    }
+
+    @Test void alternateAcquisitionUsesOnlyImmediateCapacity() throws Exception {
+        try (var f = new ProxyTestSupport(new HttpClientConfig().setMaxConnectionsPerEndpoint(1))) {
+            var held = result(f.pool.acquire(f.endpoint));
+            var failure = assertThrows(ExecutionException.class,
+                    () -> result(f.pool.acquireCancellable(f.endpoint, false).future()));
+            assertTrue(assertInstanceOf(HttpProxyClientPool.PoolOverloadedException.class, failure.getCause()).isEndpointOnly());
+            var snapshot = f.pool.endpointSnapshots().getFirst();
+            assertEquals(0, snapshot.waiters);
+            assertEquals(0, snapshot.queueWaits);
+            f.pool.release(f.endpoint, held);
+            await(() -> f.pool.totalIdleSockets() == 1);
+            assertSame(held, result(f.pool.acquireCancellable(f.endpoint, false).future()));
+        }
+    }
+
     @Test void closingPoolRejectsWaitersAndFutureAcquiresAndClosesLeases() throws Exception {
         try (ProxyTestSupport f = new ProxyTestSupport(new HttpClientConfig().setMaxConnectionsPerEndpoint(1))) {
             HttpMessageSocket<HttpServerResponse> held = result(f.pool.acquire(f.endpoint));

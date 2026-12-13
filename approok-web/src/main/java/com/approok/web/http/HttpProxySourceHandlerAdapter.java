@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 
 import com.approok.core.socket.AbstractServer;
 import com.approok.web.app.GatewayApplication;
@@ -50,6 +51,7 @@ public class HttpProxySourceHandlerAdapter extends ChannelInboundHandlerAdapter 
     private final HttpServerConfig config;
     private final GatewayConfig gatewayConfig;
     private final HttpProxyClientPool client;
+    private final Predicate<HttpEndpoint> catalogContains;
     private final long maxRequestBodyBytes;
     private final long maxQueuedFrames;
     private Channel source;
@@ -68,6 +70,15 @@ public class HttpProxySourceHandlerAdapter extends ChannelInboundHandlerAdapter 
         HttpMessageSocket<HttpServerResponse> socket;
         HttpProxyClientPool.Acquisition acquisition;
         HttpEndpointHealth.Permit healthPermit;
+        HttpProxyClientPool.EndpointAssignment assignment;
+        boolean upstreamWriteStarted, spareCapacityOnly;
+
+        void endAssignment() {
+            if (assignment != null) {
+                assignment.close();
+                assignment = null;
+            }
+        }
         ScheduledFuture<?> deadline, responseTimer;
         long bytes;
         int attempt, retries, reroutes, pendingWrites;
@@ -99,6 +110,7 @@ public class HttpProxySourceHandlerAdapter extends ChannelInboundHandlerAdapter 
         // Scale the frame budget for larger uploads while still bounding tiny or empty chunks.
         this.maxQueuedFrames = Math.max(DEFAULT_MAX_QUEUED_FRAMES, Math.ceilDiv(maxRequestBodyBytes, BYTES_PER_QUEUED_FRAME));
         this.client = Objects.requireNonNull(client);
+        catalogContains = server.getContext() instanceof GatewayApplication gateway ? gateway.getRouteTable()::containsEndpoint : null;
     }
     /** {@return the server} */
     public HttpProxyServer getServer() { return (HttpProxyServer) server; }
@@ -222,6 +234,7 @@ public class HttpProxySourceHandlerAdapter extends ChannelInboundHandlerAdapter 
                     fail(e, HttpResponseStatus.SERVICE_UNAVAILABLE);
                     return;
                 }
+                e.assignment = client.beginAssignment(e.endpoint, e.request.hasRouteReservation() ? catalogContains : null);
                 acquireIfReady(e);
             }));
         } catch (Exception failure) {
@@ -236,7 +249,7 @@ public class HttpProxySourceHandlerAdapter extends ChannelInboundHandlerAdapter 
             return;
         }
         int attempt = ++e.attempt;
-        e.acquisition = client.acquireCancellable(e.endpoint);
+        e.acquisition = client.acquireCancellable(e.endpoint, !e.spareCapacityOnly);
         e.acquisition.future().onComplete(result -> onSource(() -> {
             if (!valid(e) || e.attempt != attempt) {
                 if (result.succeeded()) client.invalidate(result.result());
@@ -245,7 +258,11 @@ public class HttpProxySourceHandlerAdapter extends ChannelInboundHandlerAdapter 
             e.acquisition = null;
             if (result.failed()) {
                 completeHealth(e, !client.isClosed() && isEndpointFailure(result.cause()) ? -1 : 0);
-                if (isRefused(result.cause())) reroute(e, statusFor(result.cause()));
+                if (!e.upstreamWriteStarted && gatewayConfig.isRerouteOnEndpointQueueFull()
+                        && result.cause() instanceof HttpProxyClientPool.PoolOverloadedException full && full.isEndpointOnly()) {
+                    e.spareCapacityOnly = true;
+                    reroute(e, HttpResponseStatus.SERVICE_UNAVAILABLE);
+                } else if (isRefused(result.cause())) reroute(e, statusFor(result.cause()));
                 else fail(e, statusFor(result.cause()));
                 return;
             }
@@ -256,6 +273,7 @@ public class HttpProxySourceHandlerAdapter extends ChannelInboundHandlerAdapter 
 
     private void reroute(Exchange e, HttpResponseStatus exhausted) {
         if (e.reroutes++ >= 3) { fail(e, exhausted); return; }
+        e.endAssignment();
         e.request.detachRouteReservation(false).run();
         e.excluded.add(e.endpoint);
         e.endpoint = null;
@@ -324,6 +342,7 @@ public class HttpProxySourceHandlerAdapter extends ChannelInboundHandlerAdapter 
                 outbound = content.retainedDuplicate();
             } else continue;
             String targetNodeId = frame instanceof HttpRequest ? e.endpoint.targetNodeId() : null;
+            e.upstreamWriteStarted = true;
             socket.write(outbound).addListener(f -> {
                 if (!f.isSuccess()) {
                     onSource(() -> upstreamFailed(e, attempt, socket));
@@ -514,6 +533,7 @@ public class HttpProxySourceHandlerAdapter extends ChannelInboundHandlerAdapter 
     private void finish(Exchange e, boolean reusable) {
         if (e == null || e.terminal) return;
         e.terminal = true;
+        e.endAssignment();
         if (current == e) current = null;
         if (e.deadline != null) e.deadline.cancel(false);
         completeHealth(e, 0);
