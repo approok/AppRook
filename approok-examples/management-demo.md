@@ -61,6 +61,13 @@ The Management API exposes cluster membership through `/mgt/nodes/list`, topolog
 
 **Consumers** lists the `demo.events.process` topic on the EventBus node. Recurring gateway dispatches generate deliveries. Order submissions also generate deliveries on the queue worker's add-entry topic. The end-to-end setup test verifies queue list and detail counters, plus consumer list and detail traffic.
 
+### Compare nodes
+
+1. Sign in and open **Overview**. Select a metric title to open its inventory, or expand its time range to read individual samples. The page refreshes every 20 seconds while visible. A partial queue count includes only stores that can be identified reliably.
+2. In **Traffic focus**, select HTTP, EventBus or TCP. Compare **Rate** with **Interval totals**. TCP uses KiB/s and KiB. Check the averaging window beside each route before comparing rates.
+3. Choose **Open Nodes**. Search or filter by application type and connection, then choose a health filter. Select **Attention first** to compare across roles. Each page holds up to 24 nodes. **Refresh list** updates membership. **Recheck health** requests fresh health and JVM readings.
+4. Select **Quick view** to inspect a node's ID, health check time and JVM measurement time. Press Escape to return to its row. Select **Full details** or the node name to open its timeline. Use the return link or browser Back to restore the previous view, filters and selection. Reloading the page, opening a direct link or ending the session clears that return context.
+
 ## Stream socket acknowledgements
 
 Open **Runtime → Stream** to inspect socket senders in the Management JVM. Set `APPROOK_DEMO_STREAM_TRAFFIC=true` before running `ManagementDemoLauncher` to exercise two real loopback transfers. The receiver verifies one 12,305-byte file and interrupts the other after reading 8,192 bytes. Its last acknowledged position is 4,096 bytes. The demo repeats both transfers with paced acknowledgements so in-flight parts are visible.

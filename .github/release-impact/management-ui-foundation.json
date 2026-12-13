@@ -1,14 +1,14 @@
 {
-  "change": "Add persistent themes, local typography and collapsible navigation to Management",
+  "change": "Refresh Management navigation, sign-in, overview metrics and node comparison",
   "owner": "AppRook Management",
-  "next": "Include the console appearance and navigation changes in the 1.0.0 release notes.",
+  "next": "Include the Management interface changes in the 1.0.0 release notes.",
   "impact": "feature",
   "semver": "minor",
   "target": "1.0.0",
   "outputs": {
     "code": {
       "state": "ready",
-      "note": "The embedded console ships local fonts, a shared theme selector, theme-aware charts and collapsible navigation.",
+      "note": "The embedded console ships local fonts, persistent themes, collapsible navigation, workload charts and node comparison.",
       "files": [
         "approok-app/resources/com/approok/app/management-ui/index.html",
         "approok-app/resources/com/approok/app/management-ui/management-theme.js",
@@ -16,6 +16,9 @@
         "approok-app/resources/com/approok/app/management-ui/app.js",
         "approok-app/resources/com/approok/app/management-ui/management-metrics.js",
         "approok-app/resources/com/approok/app/management-ui/node-presentation.js",
+        "approok-app/resources/com/approok/app/management-ui/overview-view.js",
+        "approok-app/resources/com/approok/app/management-ui/nodes-inventory.js",
+        "approok-app/resources/com/approok/app/management-ui/node-timeline-view.js",
         "approok-app/resources/com/approok/app/management-ui/traffic-history-view.js",
         "approok-app/resources/com/approok/app/management-ui/node-resource-history-view.js",
         "approok-app/resources/com/approok/app/management-ui/detail-timeline-view.js",
@@ -27,9 +30,11 @@
     },
     "tests": {
       "state": "ready",
-      "note": "Verify first paint, storage fallback, packaged resources, font checksums and the node health response.",
+      "note": "Verify theme storage, packaged resources, metric coverage, traffic intervals, JVM measurements and node grouping.",
       "files": [
         "approok-app/src/test/js/management-theme.test.mjs",
+        "approok-app/src/test/js/management-metrics.test.mjs",
+        "approok-app/src/test/js/node-presentation.test.mjs",
         "approok-examples/src/test/java/com/approok/examples/management/ManagementDemoAssetsIntegrationTest.java",
         "approok-management/src/test/java/com/approok/management/ManagementUiAssetsTest.java",
         "approok-examples/src/test/java/com/approok/examples/management/ManagementDemoNodeResourcesIT.java"
@@ -41,7 +46,7 @@
     },
     "guide": {
       "state": "ready",
-      "note": "Document the system default, browser preference, reset and the separate setup page.",
+      "note": "Explain the browser preference, setup page, dashboard measurements and node health.",
       "files": [
         "approok-app/docs/README.md",
         "approok-examples/management-demo.md"
@@ -49,7 +54,7 @@
     },
     "how-to": {
       "state": "ready",
-      "note": "Show how to switch themes and navigate with the keyboard.",
+      "note": "Show how to adjust the theme, compare nodes and return from details.",
       "files": [
         "approok-examples/management-demo.md"
       ]
@@ -79,7 +84,7 @@
     },
     "demo": {
       "state": "ready",
-      "note": "Exercise the theme selector, sign-out and menu controls.",
+      "note": "Exercise sign-in, navigation, traffic history and the quick panel.",
       "files": [
         "approok-examples/management-demo.md"
       ]
@@ -87,7 +92,7 @@
     "notes": {
       "state": "pending",
       "owner": "AppRook release maintainer",
-      "note": "Summarize Management themes and navigation for 1.0.0."
+      "note": "Summarize Management interface changes for 1.0.0."
     },
     "migration": {
       "state": "not-needed",

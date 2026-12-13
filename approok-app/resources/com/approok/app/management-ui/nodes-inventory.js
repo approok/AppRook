@@ -1,71 +1,18 @@
 import { requestManagement } from './management-api.js';
+import { afterUpdate, cell, mountUi, ui } from './management-dom.js';
+import { joinNodeObservations, NodeComparison, selectNodePage, stateInfo } from './node-presentation.js';
 
-const pageSize = 24;
 const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const numbers = new Intl.NumberFormat();
-const decimals = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
-const states = new Map([
-  ['local', ['Local', 'local']],
-  ['connected', ['Connected', 'good']],
-  ['disconnected', ['Disconnected', 'danger']],
-  ['healthy', ['Healthy', 'good']],
-  ['timeout', ['Timed out', 'warning']],
-  ['unavailable', ['Unavailable', 'danger']],
-  ['checking', ['Checking…', 'neutral']],
-  ['unchecked', ['Not checked', 'neutral']],
-]);
-const priority = { danger: 0, warning: 1, good: 2, neutral: 3 };
-const stateInfo = value => states.get(value) ?? ['Unknown', 'neutral'];
 
-function cardData(node, health, checking) {
-  const jvm = health?.runtime?.resources?.jvm;
-  const heapUsed = jvm?.heapUsedBytes;
-  const heapMax = jvm?.heapMaxBytes;
-  return {
-    id: node.nodeId,
-    name: node.name || node.nodeId,
-    role: node.role,
-    health: stateInfo(health?.status ?? (checking ? 'checking' : 'unchecked')),
-    connection: stateInfo(node.communication),
-    cpu: jvm?.cpuPercent,
-    heap: Number.isFinite(heapUsed) && Number.isFinite(heapMax) && heapMax > 0 ? heapUsed / heapMax * 100 : null,
-  };
-}
-
-function setBadge(element, [label, tone]) {
-  element.textContent = label;
-  element.className = 'state-badge state-' + tone;
-}
-
-function nodeCard(template, row) {
-  const card = template.content.firstElementChild.cloneNode(true);
-  const link = card.querySelector('a');
-  card.dataset.nodeId = row.id;
-  link.href = '#nodes?' + new URLSearchParams({ nodeId: row.id });
-  link.textContent = row.name;
-  const role = card.querySelector('[data-card-role]');
-  role.textContent = row.role ?? '';
-  role.hidden = !row.role;
-  setBadge(card.querySelector('[data-card-health]'), row.health);
-  setBadge(card.querySelector('[data-card-link]'), row.connection);
-  for (const key of ['cpu', 'heap']) {
-    const value = card.querySelector('[data-' + key + ']');
-    const meter = value.nextElementSibling;
-    value.textContent = Number.isFinite(row[key]) ? decimals.format(row[key]) + '%' : '—';
-    meter.hidden = !Number.isFinite(row[key]);
-    if (!meter.hidden) meter.value = Math.max(0, Math.min(100, row[key]));
-  }
-  return card;
-}
-
-function selectOptions(select, label, values) {
+function selectOptions(select, label, values, display = value => value) {
   const current = select.value;
   const distinct = new Set(values.filter(Boolean));
   if (current) distinct.add(current);
   const options = ['', ...[...distinct].sort(order.compare)];
   if (options.length === select.options.length && options.every((value, index) => value === select.options[index].value)) return;
-  select.replaceChildren(...options.map(value => new Option(value || label, value)));
+  select.replaceChildren(...options.map(value => new Option(value ? display(value) : label, value)));
   select.value = current;
 }
 
@@ -91,21 +38,39 @@ function mountInventory(host, signal) {
   const connection = one('[data-connection]');
   const sort = one('[data-sort]');
   const clear = one('[data-clear]');
-  const grid = one('.inventory-grid');
+  const grid = one('.inventory-comparison');
   const filters = one('.inventory-status-filters');
   const previous = one('[data-previous]');
   const next = one('[data-next]');
-  const cardTemplate = one('template[data-node-card]');
   const list = { snapshot: null, busy: false, error: '' };
-  const health = { byNode: new Map(), busy: false, error: '' };
+  const health = { snapshot: null, busy: false, error: '' };
+  const model = cell({ ready: false, groups: [], rows: [] });
+  mountUi(grid, { initialize: () => () => ui(NodeComparison, { model: model.value, signal }) });
   let status = '';
   let page = 1;
+  let restore = null;
+
+  host.capture = () => ({ query: search.value, type: role.value, connection: connection.value,
+    sort: sort.value, health: status, page });
+  host.restore = step => {
+    restore = step;
+    search.value = step.query;
+    sort.value = step.sort;
+    status = step.health;
+    page = step.page;
+    render();
+  };
 
   function render() {
-    const rows = (list.snapshot?.nodes ?? []).map(node => cardData(node, health.byNode.get(node.nodeId), health.busy));
+    const snapshot = state => state.snapshot && { ...state.snapshot, previous: !!state.error };
+    const report = joinNodeObservations(snapshot(list), snapshot(health));
+    const { rows } = report;
+    const ready = [list, health].every(state => state.snapshot || state.error);
+    const checked = report.healthObservedAt;
+    one('[data-checked]').textContent = Number.isFinite(checked) ? 'Health checked ' + dateTime.format(checked) : '';
     const context = one('[data-context]');
     context.hidden = !list.snapshot;
-    one('[data-node-count]').textContent = rows.length + (rows.length === 1 ? ' node' : ' nodes');
+    one('[data-node-count]').textContent = (report.healthyCount == null ? '—' : report.healthyCount + ' / ' + rows.length) + ' healthy';
     const observed = one('[data-observation]');
     const observedAt = list.snapshot?.observedAt;
     observed.hidden = !Number.isFinite(observedAt);
@@ -123,64 +88,46 @@ function mountInventory(host, signal) {
       one(action).disabled = state.busy;
       const notice = one('[data-' + key + '-error]');
       notice.hidden = !state.error;
-      notice.textContent = state.error;
+      notice.textContent = state.error && state.snapshot ? state.error + ' Showing the previous observation.' : state.error;
     }
-    one('[data-partial]').hidden = !rows.some(row => ['Timed out', 'Unavailable'].includes(row.health[0]));
-    one('.inventory-browser').hidden = !rows.length;
+    one('[data-partial]').hidden = !ready || !report.partial;
+    one('.inventory-browser').hidden = !list.snapshot && !ready;
     const empty = one('[data-empty]');
     empty.hidden = rows.length > 0;
     empty.textContent = list.snapshot ? 'No nodes observed.'
       : list.error ? 'Node inventory is unavailable.' : 'Loading nodes…';
-    if (!rows.length) return;
 
-    selectOptions(role, 'All application types', rows.map(row => row.role));
-    selectOptions(connection, 'All connections', rows.map(row => row.connection[0]));
-    const term = search.value.trim().toLocaleLowerCase();
-    const eligible = rows.filter(row => (!role.value || row.role === role.value)
-      && (!connection.value || row.connection[0] === connection.value)
-      && [row.name, row.role, row.id, row.health[0], row.connection[0]].filter(Boolean)
-        .join(' ').toLocaleLowerCase().includes(term));
-    const counts = new Map(rows.map(row => [row.health[0], 0]));
-    if (status) counts.set(status, 0);
-    for (const row of eligible) counts.set(row.health[0], counts.get(row.health[0]) + 1);
-
+    selectOptions(role, 'All application types', [...rows.map(row => row.role), restore?.type]);
+    selectOptions(connection, 'All connections', [...rows.map(row => row.communication), restore?.connection],
+      value => stateInfo(value)[0]);
+    if (restore) {
+      role.value = restore.type;
+      connection.value = restore.connection;
+    }
+    const result = selectNodePage(rows, { ...host.capture(), restoreNodeId: ready && restore?.nodeId });
+    const counts = result.healthCounts;
     const focus = document.activeElement;
     const focusedFilter = filters.contains(focus) ? focus.dataset.status : undefined;
-    const focusedNode = grid.contains(focus) ? focus.closest('[data-node-id]')?.dataset.nodeId : undefined;
-    const statusButtons = [statusFilter('All', '', eligible.length, !status),
-      ...[...counts].sort(([a], [b]) => order.compare(a, b))
-        .map(([label, count]) => statusFilter(label, label, count, status === label))];
+    const states = new Set([...Object.keys(counts), status || 'all']);
+    const labels = new Map([['all', 'All'], ['attention', 'Attention']]);
+    const statusButtons = [...states].map(key => statusFilter(labels.get(key) ?? stateInfo(key)[0],
+      key, counts[key] ?? 0, key === (status || 'all')));
     filters.replaceChildren(...statusButtons);
     if (focusedFilter !== undefined) (statusButtons.find(button => button.dataset.status === focusedFilter) ?? search).focus();
 
-    const metric = row => Number.isFinite(row.cpu) ? row.cpu : -Infinity;
-    const matching = eligible.filter(row => !status || status === row.health[0]).sort((a, b) => {
-      const alphabetical = order.compare(a.name, b.name);
-      if (sort.value === 'name') return alphabetical;
-      if (sort.value === 'metric') return metric(b) - metric(a) || alphabetical;
-      return priority[a.health[1]] - priority[b.health[1]] || alphabetical;
-    });
-    one('[data-result-count]').textContent = numbers.format(matching.length) + ' of ' + numbers.format(rows.length);
+    one('[data-result-count]').textContent = numbers.format(result.total) + ' of ' + numbers.format(rows.length);
     clear.hidden = !(search.value || role.value || connection.value || status);
-    const lastPage = Math.max(1, Math.ceil(matching.length / pageSize));
-    page = Math.min(page, lastPage);
-    const start = (page - 1) * pageSize;
-    const cards = matching.slice(start, start + pageSize).map(row => nodeCard(cardTemplate, row));
-    grid.replaceChildren(...cards);
-    grid.hidden = cards.length === 0;
-    one('.inventory-empty').hidden = cards.length > 0;
-    if (focusedNode !== undefined) {
-      (cards.find(card => card.dataset.nodeId === focusedNode)?.querySelector('a') ?? (grid.hidden ? search : grid))
-        .focus({ preventScroll: true });
-    }
-
-    one('.inventory-pages').hidden = lastPage === 1;
-    one('[data-page]').textContent = 'Page ' + numbers.format(page) + ' of ' + numbers.format(lastPage);
-    previous.disabled = page === 1;
-    next.disabled = page === lastPage;
+    if (!restore || ready) page = result.page;
+    model.value = { rows, groups: result.groups, ready, restore };
+    if (ready) restore = null;
+    one('.inventory-empty').hidden = !rows.length || result.rows.length > 0;
+    one('.inventory-pages').hidden = result.pageCount === 1;
+    one('[data-page]').textContent = 'Page ' + numbers.format(result.page) + ' of ' + numbers.format(result.pageCount);
+    previous.disabled = result.page === 1;
+    next.disabled = result.page === result.pageCount;
   }
 
-  async function refresh(state, path, apply, errorMessage) {
+  async function refresh(state, path, errorMessage) {
     if (state.busy || signal.aborted) return;
     state.busy = true;
     state.error = '';
@@ -196,7 +143,7 @@ function mountInventory(host, signal) {
       const snapshot = await response.json();
       signal.throwIfAborted();
       if (!Array.isArray(snapshot?.nodes)) throw new Error('Invalid node observation');
-      apply(snapshot);
+      state.snapshot = snapshot;
     } catch {
       if (!signal.aborted) state.error = errorMessage;
     } finally {
@@ -207,14 +154,11 @@ function mountInventory(host, signal) {
     }
   }
 
-  const refreshList = () => refresh(list, 'nodes/list', snapshot => { list.snapshot = snapshot; },
-    'Could not load the node list. Try refreshing.');
-  const recheckHealth = () => refresh(health, 'nodes/health', snapshot => {
-    health.byNode = new Map(snapshot.nodes.map(node => [node.nodeId, node]));
-  }, 'Could not check node health. Try again.');
+  const refreshList = () => refresh(list, 'nodes/list', 'Could not load the node list. Try refreshing.');
+  const recheckHealth = () => refresh(health, 'nodes/health', 'Could not check node health. Try again.');
   const listen = (element, event, handler) => element.addEventListener(event, handler, { signal });
-  const resetPage = () => { page = 1; render(); };
-  const movePage = change => { page += change; render(); grid.focus(); };
+  const resetPage = () => { restore = null; page = 1; render(); };
+  const movePage = change => { page += change; render(); afterUpdate(() => grid.focus()); };
   listen(one('[data-refresh]'), 'click', refreshList);
   listen(one('[data-recheck]'), 'click', recheckHealth);
   listen(search, 'input', resetPage);
@@ -222,7 +166,7 @@ function mountInventory(host, signal) {
   listen(filters, 'click', event => {
     const button = event.target.closest('button[data-status]');
     if (!button) return;
-    status = button.dataset.status;
+    status = button.dataset.status === 'all' ? '' : button.dataset.status;
     resetPage();
   });
   listen(clear, 'click', () => {
@@ -246,5 +190,7 @@ customElements.define('approok-node-inventory', class extends HTMLElement {
 
   disconnectedCallback() {
     this.#lifecycle.abort();
+    delete this.capture;
+    delete this.restore;
   }
 });

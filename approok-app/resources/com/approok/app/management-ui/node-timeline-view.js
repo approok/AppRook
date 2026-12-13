@@ -1,6 +1,6 @@
 import { afterUpdate, cell, mutable, onChangeOf, selectValue, ui, whenMounted } from './management-dom.js';
 import {
-  action, actionBar, actionLink, consumerTopicLabel, CopyConsumerTopic, count, errorMessage, listenerState, measurement, nodeName, observation, pageBanner,
+  action, actionBar, consumerTopicLabel, CopyConsumerTopic, count, errorMessage, listenerState, measurement, nodeName, observation, pageBanner,
   percentageOf, properties, socketAddress, stateBadge, timelineRefreshControl, timestamp, useManagementData,
 } from './management-view.js';
 import { gcHistory, NodeResourceHistoryView } from './node-resource-history-view.js';
@@ -227,8 +227,7 @@ export const NodeTimelineView = {  initialize(props, { emit }) {
         errors.workloadHistory = '';
         workloadHistory.value = result;
         if (mode === 'live' && result?.currentNodeId && result.currentNodeId !== props.nodeId) {
-          const params = new URLSearchParams({ nodeId: result.currentNodeId, range: timeline.minutes.value });
-          location.replace('#nodes?' + params);
+          emit('replace-node', result.currentNodeId, timeline.minutes.value);
         }
       }).catch(unavailable('workloadHistory', 'Could not refresh workload history. Any points shown are from the previous observation.'));
       await Promise.all([detailRequest, workloadsRequest, resourcesRequest, historyRequest]);
@@ -402,7 +401,8 @@ export const NodeTimelineView = {  initialize(props, { emit }) {
             : 'Node runtime and workload activity' }),
         ui('div', { class: 'data-page node-timeline-page' }, [
           actionBar(detail.value && observation(health?.checkedAt ?? detail.value.observedAt, 'Last health check'), [
-            actionLink('#nodes', 'Back to Nodes'),
+            ui('a', { class: 'data-button', href: '#' + (props.returnTo ?? 'nodes'), 'data-return': '' },
+              props.returnTo === 'overview' ? 'Back to Overview' : 'Back to Nodes'),
             node && action('Copy node ID', 'Copying…', false, copyId),
             node && ui('button', { type: 'button', class: 'data-button', 'aria-expanded': displayHistory.value,
               onClick: () => {

@@ -3,7 +3,7 @@ import { authenticate, clearManagementCredentials } from './management-api.js';
 import { ClustersView } from './cluster-node-views.js';
 import './nodes-inventory.js';
 import { NodeTimelineView } from './node-timeline-view.js';
-import { decorativeTopology, pageBanner } from './management-view.js';
+import { pageBanner } from './management-view.js';
 import { CachesView } from './cache-views.js';
 import { HttpServersView } from './http-server-views.js';
 import { TcpServersView } from './tcp-server-views.js';
@@ -46,13 +46,6 @@ const sections = [...groups.flatMap(group => group.sections), ...mqttSections];
 const overview = {
   id: 'overview', title: 'Overview', description: 'Monitor cluster health, workloads, and traffic from one dashboard.',
 };
-const managementCapabilities = [
-  ['Clusters & nodes', 'Map connections and check node health.'],
-  ['HTTP & TCP servers', 'Track listeners, traffic, and errors.'],
-  ['Caches & queues', 'Inspect cache placement, queue depth, and worker activity.'],
-  ['EventBus consumers', 'See message rates and handler timings by topic.'],
-];
-
 const iconPaths = {
   system: 'M3 4h18v13H3z M12 17v3 M8 20h8',
   light: 'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
@@ -110,23 +103,6 @@ function brand() {
   ]);
 }
 
-function loginIntro() {
-  return ui('aside', { class: 'login-intro', 'aria-label': 'AppRook Management' }, [
-    brand(),
-    ui('div', { class: 'login-overview' }, [
-      ui('div', { class: 'login-hero' }, [
-        ui('h2', ['See your cluster. ', ui('span', 'Follow the traffic.')]),
-        decorativeTopology(),
-      ]),
-      ui('ul', { class: 'login-capabilities', 'aria-label': 'Management capabilities', role: 'list' },
-        managementCapabilities.map(([title, description]) => ui('li', { key: title }, [
-          ui('strong', title),
-          ui('p', description),
-        ]))),
-    ]),
-  ]);
-}
-
 const LoginView = {
   initialize(props, { emit }) {
     const userName = cell('');
@@ -164,11 +140,11 @@ const LoginView = {
       }
     }
 
-    return () => ui('main', { class: 'login' }, [
-      loginIntro(),
+    return () => ui('main', { class: 'management-login' }, [
       ui('section', { class: 'login-panel', 'aria-labelledby': 'sign-in-heading' }, [
         ui(ThemePicker),
         ui('div', { class: 'login-card' }, [
+          brand(),
           ui('h1', { id: 'sign-in-heading' }, 'Sign in'),
           ui('p', { class: 'login-copy' }, 'Use your AppRook management account.'),
           props.notice && ui('p', { class: 'login-notice', role: 'status' }, props.notice),
@@ -216,11 +192,15 @@ const ConsoleView = {
     const menuOpen = cell(false);
     const collapsed = cell(false);
     const mobile = window.matchMedia('(max-width: 840px)');
+    const inventory = cell(null);
+    const steps = new Map();
     function readRoute() {
       const [id, query] = location.hash.slice(1).split('?', 2);
       const params = new URLSearchParams(query);
+      const section = sections.find(section => section.id === id) ?? overview;
+      const step = steps.get(history.state?.managementStep);
       return {
-        section: sections.find(section => section.id === id) ?? overview,
+        section, step,
         nodeId: id === 'nodes' ? params.get('nodeId') : null,
         resourceId: params.get('id'),
         topic: params.get('topic'),
@@ -232,16 +212,55 @@ const ConsoleView = {
     const current = selectValue(() => route.value.section);
     const unauthorized = () => emit('unauthorized');
 
+    function followNode(event) {
+      if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target.closest('a[href]');
+      if (!link || link.target || link.hasAttribute('download')) return;
+      const { section, step, nodeId } = route.value;
+      if (nodeId != null) {
+        if (step && link.hasAttribute('data-return')) {
+          event.preventDefault();
+          history.back();
+        }
+        return;
+      }
+      if (!['overview', 'nodes'].includes(section.id) || !link.hash.startsWith('#nodes?')) return;
+      const next = new URLSearchParams(link.hash.slice(7)).get('nodeId');
+      if (!next) return;
+      event.preventDefault();
+      const key = crypto.getRandomValues(new Uint32Array(4)).join('-');
+      steps.set(key, {
+        ...inventory.value?.capture(), source: section.id, nodeId: next,
+        panel: !!link.closest('#node-summary'), atlas: link.matches('.atlas-details-link'), scroll: window.scrollY,
+      });
+      const state = { ...history.state, managementStep: key };
+      history.replaceState(state, '');
+      history.pushState(state, '', link.hash);
+      navigate();
+    }
+
+    function replaceNode(nodeId, range) {
+      const { step } = route.value;
+      if (step) step.nodeId = nodeId;
+      history.replaceState(history.state, '', '#nodes?' + new URLSearchParams({ nodeId, range }));
+      navigate();
+    }
+
     function navigate() {
       route.value = readRoute();
       if (mqttSections.includes(route.value.section)) mqttOpen.value = true;
       if (route.value.nodeId == null) maintenanceOpen.value = false;
       menuOpen.value = false;
       window.scrollTo(0, 0);
-      main.value?.focus({ preventScroll: true });
+      const { section, nodeId, step } = route.value;
+      afterUpdate(() => {
+        main.value?.focus({ preventScroll: true });
+        if (nodeId == null && section.id === 'nodes' && step?.source === 'nodes') inventory.value?.restore(step);
+      });
     }
     function closeMenu(event) {
       if (event.key !== 'Escape' || !menuOpen.value) return;
+      event.preventDefault();
       menuOpen.value = false;
       menuButton.value?.focus();
     }
@@ -250,13 +269,14 @@ const ConsoleView = {
     }
     whenMounted(() => {
       window.addEventListener('hashchange', navigate);
-      window.addEventListener('keydown', closeMenu);
+      window.addEventListener('keydown', closeMenu, true);
       mobile.addEventListener('change', resetMenu);
       main.value?.focus({ preventScroll: true });
     });
     whenRemoved(() => {
+      steps.clear();
       window.removeEventListener('hashchange', navigate);
-      window.removeEventListener('keydown', closeMenu);
+      window.removeEventListener('keydown', closeMenu, true);
       mobile.removeEventListener('change', resetMenu);
     });
 
@@ -292,12 +312,13 @@ const ConsoleView = {
     function sectionContent() {
       switch (current.value.id) {
         case 'overview':
-          return ui(OverviewView, { onUnauthorized: unauthorized });
+          return ui(OverviewView, { restore: route.value.step, onUnauthorized: unauthorized });
         case 'clusters':
           return ui(ClustersView, { onUnauthorized: unauthorized });
         case 'nodes':
-          return route.value.nodeId == null ? ui('approok-node-inventory', { class: 'data-page', onUnauthorized: unauthorized })
+          return route.value.nodeId == null ? ui('approok-node-inventory', { bind: inventory, class: 'data-page', onUnauthorized: unauthorized })
             : ui(NodeTimelineView, { key: route.value.nodeId, nodeId: route.value.nodeId,
+              returnTo: route.value.step?.source, onReplaceNode: replaceNode,
               maintenanceOpen: maintenanceOpen.value,
               onToggleMaintenance: open => { maintenanceOpen.value = open; },
               onUnauthorized: unauthorized,
@@ -372,8 +393,9 @@ const ConsoleView = {
             ui('button', { type: 'button', class: 'text-button', onClick: () => emit('sign-out') }, 'Sign out'),
           ]),
         ]),
-        ui('main', { id: 'workspace', bind: main, tabindex: '-1', class: 'console-content' }, [
-          route.value.nodeId == null && pageBanner(current.value),
+        ui('main', { id: 'workspace', bind: main, tabindex: '-1', class: 'console-content', onClick: followNode }, [
+          route.value.nodeId == null && (['overview', 'nodes'].includes(current.value.id)
+            ? ui('h1', { class: 'compact-heading' }, current.value.title) : pageBanner(current.value)),
           sectionContent(),
         ]),
       ]),
