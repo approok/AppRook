@@ -1,0 +1,23 @@
+{
+  "change": "Run live Redis and Valkey checks independently on Java 21 and 25",
+  "owner": "AppRook maintainers",
+  "next": "Verify the four hosted jobs and their per-server test reports on the pull request.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "The change exercises the existing key-value implementation."},
+    "tests": {"state": "ready", "note": "Each job exercises an authenticated server, reads a stored value after reconnecting with a fresh provider and checks both builders without the optional adapter.", "files": [".github/workflows/live-redis-valkey.yml", "providers/scripts/test-redis-valkey.ps1", "providers/provider/src/test/java/com/approok/provider/RedisValkeyIT.java", "providers/provider-integration-tests/src/test/java/com/approok/provider/integration/OptionalRedisDependencyTest.java"]},
+    "catalog": {"state": "not-needed", "note": "The existing adapter supports both servers."},
+    "guide": {"state": "ready", "note": "The adapter README covers the workflow, schedule, scope and reports.", "files": ["providers/provider-redis/README.md"]},
+    "how-to": {"state": "ready", "note": "Local commands cover single-server and combined runs.", "files": ["providers/provider-redis/README.md"]},
+    "api": {"state": "not-needed", "note": "The tests use the current builder and provider interfaces."},
+    "configs": {"state": "not-needed", "note": "The selector applies only to integration tests."},
+    "example": {"state": "not-needed", "note": "The existing key-value example already covers both connection types."},
+    "json": {"state": "not-needed", "note": "The fixtures read process environment variables."},
+    "site": {"state": "not-needed", "note": "The test instructions live in the adapter README."},
+    "demo": {"state": "not-needed", "note": "Dedicated test jobs verify the server behavior."},
+    "notes": {"state": "not-needed", "note": "This is a CI change."},
+    "migration": {"state": "not-needed", "note": "Existing Maven invocations still run both servers by default."}
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "change": "Test Elasticsearch and S3-compatible storage on Java 21 and 25 with disposable servers",
+  "owner": "AppRook maintainers",
+  "next": "Check the hosted reports against the tested revision. Track AWS S3 validation separately.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "The tests use existing provider operations."},
+    "tests": {"state": "ready", "note": "The runner checks the live suites, shutdown tests and optional dependency isolation.", "files": [".github/workflows/live-search-storage.yml", "providers/scripts/test-search-storage.ps1", "providers/provider/src/test/java/com/approok/provider/ElasticsearchLogSearchIT.java", "providers/provider/src/test/java/com/approok/provider/S3ObjectStorageIT.java"]},
+    "catalog": {"state": "not-needed", "note": "The adapter list and dependencies are unchanged."},
+    "guide": {"state": "ready", "note": "The provider guides describe the test coverage and separate RustFS from AWS.", "files": ["providers/provider-elasticsearch/README.md", "providers/provider-s3/README.md"]},
+    "how-to": {"state": "ready", "note": "Both guides include the test settings and commands.", "files": ["providers/provider-elasticsearch/README.md", "providers/provider-s3/README.md"]},
+    "api": {"state": "not-needed", "note": "Public APIs are unchanged."},
+    "configs": {"state": "not-needed", "note": "Only disposable test servers require configuration."},
+    "example": {"state": "not-needed", "note": "Existing builders and examples still apply."},
+    "json": {"state": "not-needed", "note": "Test settings use process environment variables."},
+    "site": {"state": "not-needed", "note": "The test instructions live in the repository."},
+    "demo": {"state": "not-needed", "note": "The integration tests exercise the providers."},
+    "notes": {"state": "not-needed", "note": "This change covers test automation and documentation."},
+    "migration": {"state": "not-needed", "note": "All existing test modes remain available."}
+  }
+}
