@@ -1,4 +1,5 @@
 import { cell, mutable, onChangeOf, ui, whenMounted } from './management-dom.js';
+import { chartPalette, observeChart } from './management-metrics.js';
 import { actionBar, count, errorMessage, observation, properties, stateBadge, tablePanel, timelineRefreshControl,
   useManagementData, useTimelineRefresh } from './management-view.js';
 
@@ -95,8 +96,8 @@ export const HistoryChart = {
       element.height = Math.ceil(height * scale);
       const context = element.getContext('2d');
       context.scale(scale, scale);
-      const style = getComputedStyle(element);
-      context.font = '11px ' + style.fontFamily;
+      const palette = chartPalette(element);
+      context.font = palette.font;
       const points = props.points;
       const max = Math.max(1, ...points.map(point => point.amount ?? 0));
       const format = props.format ?? count;
@@ -108,27 +109,21 @@ export const HistoryChart = {
       context.textBaseline = 'middle';
       for (const fraction of [0, 0.5, 1]) {
         const y = Math.round(bottom - fraction * (bottom - top)) + 0.5;
-        context.fillStyle = '#4b665f';
+        context.fillStyle = palette.text;
         context.fillText(format(max * fraction), 3, y);
-        context.fillStyle = '#dce8e4';
+        context.fillStyle = palette.grid;
         context.fillRect(left, y, right - left, 1);
       }
-      const color = style.getPropertyValue('--traffic-series').trim() || '#1767c4';
       points.forEach((point, index) => {
         const x = left + index * step;
         const barWidth = Math.max(1, step - Math.min(3, step / 4));
         const barHeight = point.amount == null ? 3 : Math.max(2, (bottom - top) * point.amount / max);
-        context.fillStyle = point.status === 'missing' ? '#ccd8d4' : point.status === 'partial' ? '#9b5e1a' : color;
+        context.fillStyle = point.status === 'missing' ? palette.missing
+          : point.status === 'partial' ? palette.partial : palette.traffic;
         context.fillRect(x, bottom - barHeight, barWidth, barHeight);
       });
     }
-    onChangeOf(canvas, (element, _, onCleanup) => {
-      if (!element) return;
-      const observer = new ResizeObserver(draw);
-      observer.observe(element);
-      draw();
-      onCleanup(() => observer.disconnect());
-    }, { flush: 'post' });
+    observeChart(canvas, draw);
     onChangeOf(() => [props.points, props.metric], draw, { flush: 'post' });
     return () => ui('canvas', { bind: canvas, class: 'history-chart', role: 'img', 'aria-label': props.label,
       'data-protocol': props.metric }, 'Exact bucket values are available in Bucket details.');

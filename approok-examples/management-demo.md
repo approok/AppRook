@@ -29,6 +29,16 @@ Use `:` as the classpath separator on macOS and Linux. In Eclipse, import the Ma
 
 When you open the console in a new run directory, AppRook Management shows **Create administrator**. Copy the one-time code from `management-user.wli.setup-code`, choose a username and password, and submit the form. Sign in with the account you just created. Management consumes the setup code and writes the password verifier to `management-user.wli`.
 
+### Set the console appearance
+
+On the sign-in page or in the console header, choose **Light** or **Dark**. Reload the page or sign out to check that the selection stays in effect. Choose **System** to clear the preference and follow the operating system again, including changes while the page is open.
+
+The preference is shared by accounts using the same browser profile, protocol, host and port. The browser stores only the theme choice. If storage is blocked, you can still sign in and switch themes for the current page. Initial administrator setup always uses its original light appearance.
+
+Select **Collapse menu** on desktop. Use Tab to reveal each icon's label, then Enter to open a page. Select **Expand menu** to restore the labels. Open **MQTT** to choose Overview, Brokers or Message flow. On small screens, open **Menu** and press Escape to close it or select a destination to focus its content. Menu layout resets when you sign out.
+
+### Exercise the demo
+
 Send these requests while the demo runs:
 
 ```powershell

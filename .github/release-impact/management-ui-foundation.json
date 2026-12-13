@@ -1,0 +1,97 @@
+{
+  "change": "Add persistent themes, local typography and collapsible navigation to Management",
+  "owner": "AppRook Management",
+  "next": "Include the console appearance and navigation changes in the 1.0.0 release notes.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "The embedded console ships local fonts, a shared theme selector, theme-aware charts and collapsible navigation.",
+      "files": [
+        "approok-app/resources/com/approok/app/management-ui/index.html",
+        "approok-app/resources/com/approok/app/management-ui/management-theme.js",
+        "approok-app/resources/com/approok/app/management-ui/styles.css",
+        "approok-app/resources/com/approok/app/management-ui/app.js",
+        "approok-app/resources/com/approok/app/management-ui/management-metrics.js",
+        "approok-app/resources/com/approok/app/management-ui/node-presentation.js",
+        "approok-app/resources/com/approok/app/management-ui/traffic-history-view.js",
+        "approok-app/resources/com/approok/app/management-ui/node-resource-history-view.js",
+        "approok-app/resources/com/approok/app/management-ui/detail-timeline-view.js",
+        "approok-app/resources/com/approok/app/management-ui/space-grotesk-OFL.txt",
+        "approok-app/resources/com/approok/app/management-ui/space-mono-OFL.txt",
+        "approok-management/src/main/java/com/approok/management/ManagementUi.java",
+        "THIRD_PARTY_NOTICES.md"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Verify first paint, storage fallback, packaged resources, font checksums and the node health response.",
+      "files": [
+        "approok-app/src/test/js/management-theme.test.mjs",
+        "approok-examples/src/test/java/com/approok/examples/management/ManagementDemoAssetsIntegrationTest.java",
+        "approok-management/src/test/java/com/approok/management/ManagementUiAssetsTest.java",
+        "approok-examples/src/test/java/com/approok/examples/management/ManagementDemoNodeResourcesIT.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The existing application and Management artifacts carry all resources."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "Document the system default, browser preference, reset and the separate setup page.",
+      "files": [
+        "approok-app/docs/README.md",
+        "approok-examples/management-demo.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "Show how to switch themes and navigate with the keyboard.",
+      "files": [
+        "approok-examples/management-demo.md"
+      ]
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The existing Management UI serves additional static files. Public Java and management data APIs are unchanged."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The browser stores only light or dark in localStorage under approok.management.theme.v1. System removes that key. No server configuration changes."
+    },
+    "example": {
+      "state": "ready",
+      "note": "Verify script and font responses through the demo console.",
+      "files": [
+        "approok-examples/src/main/java/com/approok/examples/management/DemoProbe.java"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The demo uses existing settings."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The change is confined to the embedded console."
+    },
+    "demo": {
+      "state": "ready",
+      "note": "Exercise the theme selector, sign-out and menu controls.",
+      "files": [
+        "approok-examples/management-demo.md"
+      ]
+    },
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook release maintainer",
+      "note": "Summarize Management themes and navigation for 1.0.0."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "An absent preference follows the system. Keep the app and Management modules at the same version when upgrading or rolling back so that all required console files are available."
+    }
+  }
+}

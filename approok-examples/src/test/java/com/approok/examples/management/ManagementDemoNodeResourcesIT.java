@@ -115,8 +115,8 @@ class ManagementDemoNodeResourcesIT {
                     } while (!refreshed(nodes, earliestNewSample) && System.nanoTime() < refreshDeadline);
                     assertTrue(refreshed(nodes, earliestNewSample), "Expected all nodes to sample again at the configured cadence");
                 }
-                System.out.printf("Verified 7 healthy nodes via port %d (JVM=%b, environment=%b)%n",
-                        base + 5, jvmEnabled, environmentEnabled);
+                System.out.printf("Verified %d healthy nodes via port %d (JVM=%b, environment=%b)%n",
+                        nodes.size(), base + 5, jvmEnabled, environmentEnabled);
             }
         } finally {
             ManagementDemoSetupIT.stopDemo(launcher, run);
@@ -138,7 +138,7 @@ class ManagementDemoNodeResourcesIT {
     }
 
     private static List<JsonObject> healthyNodes(HttpClient client, String origin, String auth) throws Exception {
-        var health = get(client, origin, "healthCheck", auth);
+        var health = get(client, origin, "health", auth);
         assertFalse(health.getBoolean("partial", true));
         var nodes = health.getJsonArray("nodes");
         assertEquals(ManagementDemoLauncher.ROLES.size(), nodes.size());

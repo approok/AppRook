@@ -28,12 +28,14 @@ See the [Management local administrator migration plan](../../docs/management-lo
 
 ## Management UI/UX contract
 
-- Use the compact Management shell on authenticated pages. The header has a 48 px baseline height and the page banner starts 16 px below it. Allow extra height when controls need more room, especially on touch screens.
+- Use the compact Management shell on authenticated pages. Keep the page banner 16 px below the header and allow the header to wrap on small screens. Desktop navigation can collapse to icons with labels on focus. On mobile, Escape returns focus to Menu and selecting a page moves focus to the main content.
+- Use Space Grotesk for headings and controls, and Space Mono for measurements, times and identifiers. Both families ship with the console. Mark problems with text and symbols as well as color. Use the same palette for charts and legends. Changing themes must redraw paused charts without fetching samples or changing the time range.
 - Use the Atlas Ring banner for each top-level view with a 154 px baseline height. Place the page title and a short description on the left and the decorative AppRook topology artwork on the right. The artwork is hidden from assistive technology. Show the selected resource name in the detail content below the shared page banner.
 - Place the page action bar 12 px below the banner and before the content, with a 52 px baseline height. Put the last successful observation and any inventory count on the left when available. Put navigation and secondary actions before the primary action. Use one filled primary button for refresh or retry and outlined buttons for secondary actions. A refresh keeps its busy label and disabled state until the request completes. On narrow screens, move observation context above the wrapping actions and provide 44 px touch targets.
 - Use the same action bar for detail actions when a view has its own controls. Keep filters and form submissions within the sections they affect. The Traffic action bar holds the Live and History controls. Overview keeps the Topology Atlas first, then Operating metrics and Traffic focus.
 - Keep the existing live readings visible during a refresh. Label stale or partial observations, show missing values as unavailable, and reserve zero for an observed zero. Preserve visible keyboard focus, route navigation and meaningful status announcements.
-- Sign-in and first-administrator setup use the shared split layout with the AppRook introduction beside the form. Their primary actions stay in the form.
+- Sign-in and authenticated pages share a theme selector. The default, **System**, follows the operating system. **Light** or **Dark** stores only `light` or `dark` under `approok.management.theme.v1` in local storage. The preference belongs to the browser profile and origin, including the port, and survives sign-out. **System** removes that key. If saving fails, the page applies the selection and reports that it is temporary.
+- First-administrator setup retains its light theme and original typography. Keep its primary action and the sign-in action inside their respective forms. Deploy the app and Management modules together so the console and its required assets match.
 
 ## Cluster and node API
 

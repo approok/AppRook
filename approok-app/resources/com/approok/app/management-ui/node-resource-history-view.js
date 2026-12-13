@@ -1,13 +1,8 @@
 import { cell, mutable, onChangeOf, ui, whenMounted } from './management-dom.js';
+import { chartPalette, observeChart } from './management-metrics.js';
 import { count, errorMessage, stateBadge, tablePanel, timelineRefreshControl, useManagementData, useTimelineRefresh } from './management-view.js';
+import { resourceMetrics as metrics } from './node-presentation.js';
 
-const metrics = {
-  JVM_CPU: ['Process CPU', '%', '#1767c4'], HEAP_USED: ['Heap used', 'B', '#1767c4'],
-  HEAP_COMMITTED: ['Heap committed', 'B', '#854ba5'], HEAP_MAX: ['Heap max', 'B', '#955519'],
-  ENV_CPU: ['Environment CPU', '%', '#1767c4'], RAM_USED: ['RAM used', 'B', '#1767c4'], RAM_TOTAL: ['RAM total', 'B', '#854ba5'],
-  GC_COUNT: ['GC pauses', 'count', '#1767c4'], GC_TOTAL: ['Total pause time', 'ms', '#1767c4'],
-  GC_LONGEST: ['Longest pause', 'ms', '#854ba5'],
-};
 const decimals = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const pauseDuration = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 });
 const dateLabel = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -67,7 +62,8 @@ const ResourceChart = {
       element.height = Math.ceil(height * ratio);
       const ctx = element.getContext('2d');
       ctx.scale(ratio, ratio);
-      ctx.font = '11px ' + getComputedStyle(element).fontFamily;
+      const palette = chartPalette(element);
+      ctx.font = palette.font;
       const unit = metrics[props.series[0]][1];
       const minimum = unit === 'ms' ? 0.001 : 1;
       const highest = Math.max(minimum, ...props.points.flatMap(point => props.series.map(key => point.metrics[key]?.average ?? 0)));
@@ -81,22 +77,22 @@ const ResourceChart = {
       ctx.textBaseline = 'middle';
       for (const fraction of [0, 0.5, 1]) {
         const at = y(fraction * max);
-        ctx.fillStyle = '#48645b';
+        ctx.fillStyle = palette.text;
         ctx.fillText(amount(fraction * max, unit), 3, at);
-        ctx.fillStyle = '#dce7e2';
+        ctx.fillStyle = palette.grid;
         ctx.fillRect(left, at, width - left - 8, 1);
       }
       const from = props.points[0].fromMs;
       const to = props.points.at(-1).toMs;
       const axis = to - from >= 86400000 ? axisDate : axisTime;
-      ctx.fillStyle = '#48645b';
+      ctx.fillStyle = palette.text;
       ctx.fillText(axis.format(from), left, height - 10);
       ctx.textAlign = 'right';
       ctx.fillText(axis.format(to), right, height - 10);
       for (const key of props.series) {
         let previous;
         ctx.lineWidth = 1.8;
-        ctx.strokeStyle = ctx.fillStyle = metrics[key][2];
+        ctx.strokeStyle = ctx.fillStyle = palette.color(metrics[key][2]);
         props.points.forEach((point, index) => {
           const value = point.metrics[key];
           if (!value) { previous = null; return; }
@@ -110,13 +106,7 @@ const ResourceChart = {
         });
       }
     }
-    onChangeOf(canvas, (element, _, onCleanup) => {
-      if (!element) return;
-      const observer = new ResizeObserver(draw);
-      observer.observe(element);
-      draw();
-      onCleanup(() => observer.disconnect());
-    }, { flush: 'post' });
+    observeChart(canvas, draw);
     onChangeOf(() => props.points, draw, { flush: 'post' });
     return () => ui('canvas', { bind: canvas, class: 'resource-history-chart', role: 'img', 'aria-label': [props.title, props.aggregate, 'per UTC bucket'].filter(Boolean).join(' ') });
   },
