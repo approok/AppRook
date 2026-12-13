@@ -14,7 +14,7 @@ AppRook is the open-source release of WiLabs, a Java platform that has run data-
 
 ## Proven in production
 
-- **Since 2020** in production
+- **Since 2020** in production -generally closed banking systems
 - **30+** bank-scale institutions, **100+** large enterprises
 - **Up to ~400 nodes** in a single deployment
 - **Audited** by bank security teams and Turkey's banking regulator (BDDK)
