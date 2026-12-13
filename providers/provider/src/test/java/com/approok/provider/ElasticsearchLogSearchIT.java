@@ -97,6 +97,14 @@ class ElasticsearchLogSearchIT {
     }
 
     @Test
+    void aNewProviderSearchesTheExistingIndex() throws Exception {
+        done(handler -> provider.index("reopen", record(100, LogLevel.INFO, "saved log", "orders", null, null), handler));
+        done(provider::close);
+        provider = success(builder(password)::build);
+        assertEquals(List.of("reopen"), ids(find(emptyQuery())));
+    }
+
+    @Test
     void appliesAnalyzedTextAndExactProducerTrackingLevelAndTimeFilters() throws Exception {
         var requests = new ArrayList<CompletableFuture<AsyncResult<Void>>>();
         add(requests, "by-name", record(1000, LogLevel.ERROR, "payment gateway retry", "orders", "other-node", "target"));
