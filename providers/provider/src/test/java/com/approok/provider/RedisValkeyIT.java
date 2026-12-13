@@ -13,6 +13,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -28,7 +29,7 @@ import java.util.function.Consumer;
 
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import com.approok.core.Context;
 import com.approok.core.app.AppRookConfig;
@@ -48,8 +49,14 @@ class RedisValkeyIT {
     private static final Duration TTL = Duration.ofSeconds(20);
     private static final int MAX_PENDING_OPERATIONS = 256;
 
+    private static Server[] servers() {
+        String selected = System.getProperty("approok.it.keyvalue");
+        if (selected == null) return Server.values();
+        return new Server[] {Server.valueOf(selected.toUpperCase(Locale.ROOT))};
+    }
+
     @ParameterizedTest
-    @EnumSource
+    @MethodSource("servers")
     void builderReadsReplacesAndExpiresUtf8Values(Server server) throws Exception {
         var provider = connect(server);
         try {
@@ -72,7 +79,7 @@ class RedisValkeyIT {
     }
 
     @ParameterizedTest
-    @EnumSource
+    @MethodSource("servers")
     void conditionalWriteHasOneWinnerAcrossTwoConnections(Server server) throws Exception {
         var first = connect(server);
         try {
@@ -102,7 +109,7 @@ class RedisValkeyIT {
     }
 
     @ParameterizedTest
-    @EnumSource
+    @MethodSource("servers")
     void reportsBadCredentialsWithoutPublishingAProvider(Server server) throws Exception {
         String wrong = "rejected-" + UUID.randomUUID();
         var settings = options(server.port(), wrong);
@@ -123,12 +130,12 @@ class RedisValkeyIT {
     }
 
     @ParameterizedTest
-    @EnumSource
+    @MethodSource("servers")
     void reportsConnectionLossForAnOutstandingReadAndRejectsLaterCommands(Server server) throws Exception {
+        String key = key();
         try (var relay = new ReplyGate(server.port())) {
             var provider = success(builder(server, options(relay.port(), server.password()))::build);
             try {
-                String key = key();
                 RedisValkeyIT.<Void>success(handler -> provider.put(key, "stored", TTL, handler));
                 relay.holdReplies = true;
                 var pending = new CompletableFuture<AsyncResult<Optional<String>>>();
@@ -146,10 +153,16 @@ class RedisValkeyIT {
                 success(provider::close);
             }
         }
+        var replacement = connect(server);
+        try {
+            assertEquals(Optional.of("stored"), get(replacement, key));
+        } finally {
+            success(replacement::close);
+        }
     }
 
     @ParameterizedTest
-    @EnumSource
+    @MethodSource("servers")
     void commandTimeoutFailsAndALaterReadCanStillComplete(Server server) throws Exception {
         try (var relay = new ReplyGate(server.port())) {
             var provider = success(builder(server, options(relay.port(), server.password()))::build);
@@ -173,7 +186,7 @@ class RedisValkeyIT {
     }
 
     @ParameterizedTest
-    @EnumSource
+    @MethodSource("servers")
     void closeCompletesBothCallersAfterClosingTheTransport(Server server) throws Exception {
         try (var relay = new ReplyGate(server.port())) {
             var provider = success(builder(server, options(relay.port(), server.password()))::build);
@@ -197,7 +210,7 @@ class RedisValkeyIT {
     }
 
     @ParameterizedTest
-    @EnumSource
+    @MethodSource("servers")
     void callbacksUseTheAppRookContextAndKeepTheCallersTrace(Server server) throws Exception {
         var context = new Context(contextConfig()) { };
         String trace = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
@@ -223,7 +236,7 @@ class RedisValkeyIT {
     }
 
     @ParameterizedTest
-    @EnumSource
+    @MethodSource("servers")
     void stalledContextBoundsPendingRepliesAndRecoversAfterDelivery(Server server) throws Exception {
         var blocked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
@@ -298,7 +311,7 @@ class RedisValkeyIT {
     }
 
     @ParameterizedTest
-    @EnumSource
+    @MethodSource("servers")
     void invalidTtlFailsWithoutCreatingAKey(Server server) throws Exception {
         var provider = connect(server);
         try {
