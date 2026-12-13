@@ -1,6 +1,6 @@
 # Live MongoDB and Couchbase tests
 
-[Live MongoDB and Couchbase](../../.github/workflows/live-log-stores.yml) runs a separate job for each server on Java 21 and 25. It runs for changes to the listed paths on pull requests to main and pushes to main, daily at 00:53 UTC, and on manual dispatch. Jobs use GitHub-hosted runners and fresh authenticated containers bound to loopback. They have no connection to a local cluster.
+[Live MongoDB and Couchbase](../../.github/workflows/live-log-stores.yml) runs a separate Java 21 job for each server. The candidate workflow selects this group for related changes on the queued pull request and on main. The independent schedule still runs daily at 00:53 UTC and supports manual dispatch. Jobs use GitHub-hosted runners and fresh authenticated containers bound to loopback. They have no connection to a local cluster.
 
 | Server | Suite | Minimum cases | Server-specific checks |
 | --- | --- | ---: | --- |

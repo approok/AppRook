@@ -3,53 +3,131 @@ name: Java checks
 on:
   pull_request:
     branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft, labeled, unlabeled]
   push:
     branches: [main]
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
-  group: java-checks-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: java-checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  java-checks:
-    name: Java ${{ matrix.java }} build and smoke test
+  scope:
+    name: Select checks for the candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      draft: ${{ steps.pr.outputs.draft }}
+      queued: ${{ steps.pr.outputs.queued }}
+      content_only: ${{ steps.scope.outputs.content_only }}
+      draft_modules: ${{ steps.scope.outputs.draft_modules }}
+      sql: ${{ steps.scope.outputs.sql }}
+      data_sources: ${{ steps.scope.outputs.data_sources }}
+      log_stores: ${{ steps.scope.outputs.log_stores }}
+      redis_valkey: ${{ steps.scope.outputs.redis_valkey }}
+      search_storage: ${{ steps.scope.outputs.search_storage }}
+      duckdb: ${{ steps.scope.outputs.duckdb }}
+    steps:
+      - name: Read the current pull request state
+        id: pr
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          live="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
+          jq -e --arg head "$PR_HEAD" --arg base "$PR_BASE" --arg merge "$GITHUB_SHA" '
+            .state == "open" and .head.sha == $head and .base.ref == "main" and
+            .base.sha == $base and .merge_commit_sha == $merge and (.draft | type == "boolean")
+          ' <<< "$live" >/dev/null
+          jq -r '"draft=\(.draft)", "queued=\((.draft | not) and any(.labels[]; .name == "ci:merge-candidate"))"' \
+            <<< "$live" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare the complete change
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          args=(--base "$BASE_SHA" --head "$GITHUB_SHA" --output "$GITHUB_OUTPUT")
+          if [[ "$GITHUB_EVENT_NAME" == 'pull_request' ]]; then
+            args+=(--pr-head "$PR_HEAD")
+          fi
+          python3 -B scripts/ci_scope.py "${args[@]}"
+
+  delivery:
+    name: Delivery and content
+    needs: scope
+    uses: ./.github/workflows/release-trace.yml
+    with:
+      phase: delivery
+
+  draft-java:
+    name: Draft Java 21 module tests
+    needs: [scope, delivery]
+    if: >-
+      ${{ github.event_name == 'pull_request' && needs.scope.outputs.draft == 'true' &&
+      needs.scope.outputs.draft_modules != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Maven 3.10.0
+        run: bash scripts/ci_maven.sh
+      - name: Run the selected modules and their dependencies
+        env:
+          MODULES: ${{ needs.scope.outputs.draft_modules }}
+        run: |
+          [[ "$MODULES" =~ ^[A-Za-z0-9_./-]+(,[A-Za-z0-9_./-]+)*$ && "$MODULES" != -* ]]
+          mvn -B -ntp -pl "$MODULES" -am test
+
+  java:
+    name: Java 21 candidate build and smoke test
+    needs: [scope, delivery]
+    if: >-
+      ${{ !cancelled() && needs.scope.result == 'success' &&
+      needs.scope.outputs.content_only == 'false' &&
+      ((github.event_name == 'push') ||
+      (needs.delivery.result == 'success' && needs.scope.outputs.queued == 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        java: ['21', '25']
-    defaults:
-      run:
-        shell: bash
-    steps:
+    env:
+      CI_JAVA: '21'
+    steps: &build_steps
       - name: Check out sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Set up Java ${{ matrix.java }}
+      - name: Set up Java ${{ env.CI_JAVA }}
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: ${{ matrix.java }}
+          java-version: ${{ env.CI_JAVA }}
           cache: maven
 
       - name: Install Maven 3.10.0
-        run: |
-          archive="$RUNNER_TEMP/apache-maven-3.10.0-bin.tar.gz"
-          curl --fail --silent --show-error --location --proto '=https' \
-            https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.0/apache-maven-3.10.0-bin.tar.gz \
-            --output "$archive"
-          printf '%s  %s\n' \
-            908b1501bfb420bf7c8affb855534a9c407fd6099367bfb9f2f2dcb8e9799102bffb84518cde74c679bd76870247c6528683abdd620581bffa90f95d92d175aa \
-            "$archive" | sha512sum --check
-          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP"
-          printf '%s\n' "$RUNNER_TEMP/apache-maven-3.10.0/bin" >> "$GITHUB_PATH"
+        run: bash scripts/ci_maven.sh
 
       - name: Build and run the default tests
         run: |
@@ -62,3 +140,126 @@ jobs:
             com.approok.examples.helloworld.HelloWorld)"
           printf '%s\n' "$output"
           grep -Fq 'Hello from AppRook! Application: hello-world' <<< "$output"
+
+  # This real build preserves the currently required check during the protection transition.
+  legacy-java:
+    name: Java 25 build and smoke test
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI_JAVA: '25'
+    steps: *build_steps
+
+  sql:
+    needs: [scope, delivery]
+    if: >-
+      ${{ !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.sql == 'true' &&
+      (github.event_name == 'push' ||
+      (needs.delivery.result == 'success' && needs.scope.outputs.queued == 'true')) }}
+    uses: ./.github/workflows/live-sql-providers.yml
+
+  data_sources:
+    needs: [scope, delivery]
+    if: >-
+      ${{ !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.data_sources == 'true' &&
+      (github.event_name == 'push' ||
+      (needs.delivery.result == 'success' && needs.scope.outputs.queued == 'true')) }}
+    uses: ./.github/workflows/live-data-sources.yml
+
+  log_stores:
+    needs: [scope, delivery]
+    if: >-
+      ${{ !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.log_stores == 'true' &&
+      (github.event_name == 'push' ||
+      (needs.delivery.result == 'success' && needs.scope.outputs.queued == 'true')) }}
+    uses: ./.github/workflows/live-log-stores.yml
+
+  redis_valkey:
+    needs: [scope, delivery]
+    if: >-
+      ${{ !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.redis_valkey == 'true' &&
+      (github.event_name == 'push' ||
+      (needs.delivery.result == 'success' && needs.scope.outputs.queued == 'true')) }}
+    uses: ./.github/workflows/live-redis-valkey.yml
+
+  search_storage:
+    needs: [scope, delivery]
+    if: >-
+      ${{ !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.search_storage == 'true' &&
+      (github.event_name == 'push' ||
+      (needs.delivery.result == 'success' && needs.scope.outputs.queued == 'true')) }}
+    uses: ./.github/workflows/live-search-storage.yml
+
+  duckdb:
+    needs: [scope, delivery]
+    if: >-
+      ${{ !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.duckdb == 'true' &&
+      (github.event_name == 'push' ||
+      (needs.delivery.result == 'success' && needs.scope.outputs.queued == 'true')) }}
+    uses: ./.github/workflows/release-trace.yml
+    with:
+      phase: duckdb
+
+  merge-ready:
+    name: AppRook / merge-ready
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    needs: [scope, delivery, java, sql, data_sources, log_stores, redis_valkey, search_storage, duckdb]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_HEAD: ${{ github.event.pull_request.head.sha }}
+      PR_BASE: ${{ github.event.pull_request.base.sha }}
+      RESULTS: ${{ toJSON(needs) }}
+    steps:
+      - name: Verify required results and the current pull request
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_RUN_ATTEMPT:-}" != '1' ]]; then
+            echo 'Merge readiness requires attempt 1 of a new workflow run. Remove and reapply ci:merge-candidate.' >&2
+            exit 1
+          fi
+          live="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
+          base="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          jq -e --arg head "$PR_HEAD" --arg base "$PR_BASE" --arg tip "$base" --arg merge "$GITHUB_SHA" '
+            .state == "open" and (.draft | not) and .head.sha == $head and
+            .base.ref == "main" and .base.sha == $base and $base == $tip and
+            .merge_commit_sha == $merge and any(.labels[]; .name == "ci:merge-candidate")
+          ' <<< "$live" >/dev/null || {
+            echo 'Merge readiness requires the queued, ready PR and its current test merge commit.' >&2
+            exit 1
+          }
+
+          python3 -B - <<'PY'
+          import json
+          import os
+          import sys
+
+          groups = ("sql", "data_sources", "log_stores", "redis_valkey", "search_storage", "duckdb")
+          results = json.loads(os.environ["RESULTS"])
+          outputs = results["scope"]["outputs"]
+
+          required = {"scope", "delivery"}
+          errors = []
+          for key in ("content_only", *groups):
+              if outputs.get(key) not in {"true", "false"}:
+                  errors.append(f"Missing or invalid scope value for {key}.")
+          if outputs.get("content_only") == "false":
+              required.add("java")
+          required.update(group for group in groups if outputs.get(group) == "true")
+          for job in sorted(required):
+              outcome = results.get(job, {}).get("result", "missing")
+              print(f"{job}: {outcome}")
+              if outcome != "success":
+                  errors.append(f"{job} must complete successfully.")
+          for job in ({"java", *groups} - required):
+              if results.get(job, {}).get("result") != "skipped":
+                  errors.append(f"{job} has an unexpected result outside its scope.")
+          if errors:
+              sys.exit("\n".join(errors))
+          PY
+          printf 'Run %s, attempt %s, candidate %s, head %s, base %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$PR_HEAD" "$PR_BASE" >> "$GITHUB_STEP_SUMMARY"

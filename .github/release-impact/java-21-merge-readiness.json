@@ -1,0 +1,91 @@
+{
+  "change": "Check current pull request merge candidates with Java 21 and report delivery per merged change",
+  "owner": "AppRook maintainers",
+  "next": "Confirm the native protection and current GitHub evidence before retiring the Java 25 compatibility check.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "The Java workflow selects checks from the complete change, tracks the GitHub test merge revision and reports individual main integrations.",
+      "files": [
+        ".github/workflows/java-ci.yml",
+        ".github/workflows/release-trace.yml",
+        "scripts/ci_scope.py",
+        "scripts/ci_delivery.py",
+        "scripts/ci_maven.sh",
+        "scripts/check-developer-docs.ps1"
+      ]
+    },
+    "tests": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "After normal activation is authorized, verify the actual required jobs and their run attempts on GitHub. No execution evidence is claimed for this candidate.",
+      "files": [
+        ".github/workflows/java-ci.yml",
+        ".github/workflows/release-trace.yml",
+        ".github/workflows/live-data-sources.yml",
+        ".github/workflows/live-log-stores.yml",
+        ".github/workflows/live-redis-valkey.yml",
+        ".github/workflows/live-search-storage.yml",
+        ".github/workflows/live-sql-providers.yml"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "No package or reactor module is added or removed."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The contribution guide documents how maintainers select a candidate and read its aggregate result.",
+      "files": [
+        "CONTRIBUTING.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "The hosted SQL and logging fixture instructions describe Java 21 selection and retained schedules.",
+      "files": [
+        "providers/docs/sql-integration-tests.md",
+        "providers/docs/log-store-integration-tests.md"
+      ]
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The Java APIs, wire protocol and persistence formats are unchanged."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "No runtime configuration changes. Candidate ordering uses a repository label."
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "The existing Hello World and DuckDB consumers remain the smoke checks."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The change adds no runtime JSON configuration."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The change updates repository contribution and integration guidance."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "Production behavior and the demo sources are unchanged."
+    },
+    "notes": {
+      "state": "not-needed",
+      "note": "The transition affects repository checks and leaves the published runtime unchanged."
+    },
+    "migration": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Keep the current genuine Java 25 check until the aggregate is active and enforced by a trusted native workflow source.",
+      "files": [
+        "CONTRIBUTING.md"
+      ]
+    }
+  }
+}
