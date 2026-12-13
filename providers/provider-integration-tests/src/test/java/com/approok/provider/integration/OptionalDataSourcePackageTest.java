@@ -40,6 +40,11 @@ class OptionalDataSourcePackageTest {
     }
 
     @Test
+    void clickHouseDriverIsAbsentWithoutItsAdapter() {
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("com.clickhouse.jdbc.ClickHouseDriver"));
+    }
+
+    @Test
     void googleDriverIsAbsentWithoutTheBigQueryAdapter() {
         assertThrows(ClassNotFoundException.class, () -> Class.forName("com.google.cloud.bigquery.jdbc.BigQueryDriver"));
     }
