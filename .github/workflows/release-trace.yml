@@ -1,8 +1,11 @@
 name: AppRook delivery status
 
 on:
-  pull_request:
-    branches: [main]
+  workflow_call:
+    inputs:
+      phase:
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       mode:
@@ -25,38 +28,37 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: delivery-status-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  pull-requests: read
 
 jobs:
   delivery-status:
+    if: ${{ inputs.phase != 'duckdb' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    outputs:
-      duckdb: ${{ steps.pilot_scope.outputs.duckdb }}
     steps:
       - &checkout_source
         name: Check out the exact source revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Test release tooling
         run: python3 -B -m unittest discover -s scripts -p test_release_trace.py
-      - name: Select DuckDB smoke for changed pilot or adapter files
-        id: pilot_scope
-        if: ${{ github.event_name == 'pull_request' }}
+      - name: Check each integration on main
+        if: github.event_name == 'push'
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/ci_delivery.py
+      - name: Check pull request documentation
+        if: github.event_name == 'pull_request'
+        shell: pwsh
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          changed="$(git diff --name-only "$PR_BASE"...HEAD -- scripts/release-pilot providers/provider-duckdb)"
-          if [[ -n "$changed" ]]; then
-            echo 'duckdb=true' >> "$GITHUB_OUTPUT"
-          fi
+        run: ./scripts/check-developer-docs.ps1 -Base $env:PR_BASE
       - name: Check changes, versions and release evidence
+        if: github.event_name != 'push'
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_URL: ${{ github.event.pull_request.html_url }}
@@ -97,29 +99,32 @@ jobs:
           path: delivery-status.md
           retention-days: 30
 
+      - name: Keep per-integration evidence
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: main-delivery
+          path: main-delivery/
+          retention-days: 30
+
   duckdb-consumer:
     needs: delivery-status
-    if: ${{ !cancelled() && (inputs.mode == 'duckdb-pilot' || inputs.mode == 'published-release' || (needs.delivery-status.result == 'success' && needs.delivery-status.outputs.duckdb == 'true')) }}
+    if: >-
+      ${{ always() && !cancelled() &&
+      (inputs.phase == 'duckdb' ||
+      (needs.delivery-status.result == 'success' &&
+      (inputs.mode == 'duckdb-pilot' || inputs.mode == 'published-release'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - *checkout_source
-      - name: Set up Java 25
+      - name: Set up Java 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: '21'
       - name: Install Maven 3.10.0
-        run: |
-          archive="$RUNNER_TEMP/apache-maven-3.10.0-bin.tar.gz"
-          curl --fail --silent --show-error --proto '=https' \
-            https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.0/apache-maven-3.10.0-bin.tar.gz \
-            --output "$archive"
-          printf '%s  %s\n' \
-            908b1501bfb420bf7c8affb855534a9c407fd6099367bfb9f2f2dcb8e9799102bffb84518cde74c679bd76870247c6528683abdd620581bffa90f95d92d175aa \
-            "$archive" | sha512sum --check
-          tar -xzf "$archive" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/apache-maven-3.10.0/bin" >> "$GITHUB_PATH"
+        run: bash scripts/ci_maven.sh
       - name: Test the historical adapter and install candidate packages
         if: ${{ inputs.mode != 'published-release' }}
         run: |

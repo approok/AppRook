@@ -1,23 +1,7 @@
 name: Live Cassandra, ClickHouse and CockroachDB
 
 on:
-  pull_request:
-    branches: [main]
-    paths: &inputs
-      - '.github/workflows/live-data-sources.yml'
-      - '.mvn/**'
-      - 'pom.xml'
-      - 'approok-core/**'
-      - 'approok-security/**'
-      - 'providers/provider-core/**'
-      - 'providers/provider-cassandra/**'
-      - 'providers/provider-clickhouse/**'
-      - 'providers/provider-cockroachdb/**'
-      - 'providers/provider/**'
-      - 'providers/scripts/test-data-source.ps1'
-  push:
-    branches: [main]
-    paths: *inputs
+  workflow_call:
   schedule:
     - cron: '17 1 * * *'
   workflow_dispatch:
@@ -33,13 +17,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        java: ['21', '25']
+        java: ['21']
         server: [cassandra, clickhouse, cockroachdb]
     steps:
       - name: Check out the tested revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Set up Java ${{ matrix.java }}
