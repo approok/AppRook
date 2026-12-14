@@ -16,7 +16,7 @@ Use `appRookConfig` for runtime settings in an application JSON profile and `app
 }
 ```
 
-The launcher checks `appRookConfig`, `AppRookConfig`, `wiLabsConfig`, and `WiLabsConfig` in that order and uses the first key present. It applies that section alone and reports startup failure if the selected section is invalid. With all four keys omitted, the launcher uses the framework defaults.
+The launcher checks `appRookConfig`, `AppRookConfig`, `wiLabsConfig`, and `WiLabsConfig` in that order for ordinary runtime settings. It reports startup failure if the first present section is invalid and uses framework defaults if all four are omitted. Explicit `securityProfile` settings across the sections must agree with each other and with `APPROOK_SECURITY_PROFILE` when set. The default is Production. [Security profile selection and migration](../../docs/developer/configs/startup.md#select-a-security-profile)
 
 For Java startup, create an `AppRookConfig` with `AppRookConfig.defaultConfig()` or `AppRookConfig.of(JsonObject)` and pass it to an application constructor or `ApplicationBuilder.setAppRookConfig`. Existing applications with a public `(String, WiLabsConfig)` constructor can still use the builder. The builder also supports a public `(String, AppRookConfig)` constructor and selects the overload matching its configuration when both exist.
 

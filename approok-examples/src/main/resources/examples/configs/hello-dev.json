@@ -3,7 +3,8 @@
   "name": "hello-dev",
   "appRookConfig": {
     "contextThreadCount": 1,
-    "workerThreadCount": 1
+    "workerThreadCount": 1,
+    "securityProfile": "Development"
   },
   "eventBusConfig": {},
   "logger": {

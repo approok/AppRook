@@ -98,6 +98,27 @@ class SecurityProfileStartupIntegrationTest {
     }
 
     @Test
+    void runtimeSectionListCannotHideAnInvalidOrConflictingProfile() {
+        assertAll(
+                () -> assertRejected(launchConfig(runtimeSectionList(true), Map.of()), "wiLabsConfig"),
+                () -> assertRejected(launchConfig(runtimeSectionList("PRODUCTION"), Map.of()), "wiLabsConfig"));
+    }
+
+    @Test
+    void runtimeSectionListWithMatchingProfilesStillMergesOrdinarySettings() throws Exception {
+        String output = launchConfig(runtimeSectionList("DEVELOPMENT"), Map.of());
+        assertAll(
+                () -> assertProfile("DEVELOPMENT", output),
+                () -> assertTrue(output.lines().anyMatch("CONFIGURED_THREADS=1/3"::equals), output));
+    }
+
+    private static JsonObject runtimeSectionList(Object earlierProfile) {
+        return new JsonObject().put("wiLabsConfig", new JsonArray()
+                .add(settings(earlierProfile).put("workerThreadCount", 2))
+                .add(new JsonObject().put("securityProfile", "DEVELOPMENT").put("workerThreadCount", 3)));
+    }
+
+    @Test
     void shadowedAliasCannotHideAnotherProfileSelection() {
         assertAll(
                 () -> assertRejected(launchConfig(new JsonObject().put("appRookConfig", settings("PRODUCTION"))
@@ -296,6 +317,8 @@ class SecurityProfileStartupIntegrationTest {
 
         @Override
         public void deployed(WiApplication app) {
+            var config = app.getAppRookConfig();
+            System.out.println("CONFIGURED_THREADS=" + config.getContextThreadCount() + "/" + config.getWorkerThreadCount());
             outcome.complete(new Startup(app, null));
         }
 

@@ -1,0 +1,87 @@
+{
+  "change": "Select a security profile at application startup",
+  "owner": "AppRook maintainers",
+  "next": "Include the profile selection and migration guidance in the 1.0.0 release notes.",
+  "impact": "feature",
+  "semver": "major",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Application bootstrap defaults to Production and rejects invalid or conflicting explicit profiles before deployment.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/app/SecurityProfile.java",
+        "approok-core/src/main/java/com/approok/core/app/WiApplication.java",
+        "approok-app/src/main/java/com/approok/app/ApplicationInitializer.java",
+        "approok-management/src/main/java/com/approok/management/ManagementApplication.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Unit and subprocess coverage checks deployment profile stability, legacy views, conflicting JSON list entries, environment selections and rejection before resources open.",
+      "files": [
+        "approok-core/src/test/java/com/approok/core/app/SecurityProfileConfigTest.java",
+        "approok-app/src/test/java/com/approok/app/SecurityProfileStartupIntegrationTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "Profile selection ships in the existing Core and App artifacts."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The startup guide describes the supported profiles and how explicit selections interact.",
+      "files": ["docs/developer/configs/startup.md"]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "The startup guide shows configuration, restart, verification and rollback steps.",
+      "files": ["docs/developer/configs/startup.md"]
+    },
+    "api": {
+      "state": "ready",
+      "note": "The Java API provides SecurityProfile and accessors on runtime settings and the legacy view.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/app/SecurityProfile.java",
+        "approok-core/src/main/java/com/approok/core/app/WiLabsConfig.java",
+        "approok-core/src/main/java/com/approok/core/app/AppRookConfig.java"
+      ]
+    },
+    "configs": {
+      "state": "ready",
+      "note": "The launcher accepts a runtime securityProfile field and APPROOK_SECURITY_PROFILE. Invalid or conflicting selections stop startup.",
+      "files": ["docs/developer/configs/startup.md", "approok-app/docs/README.md"]
+    },
+    "example": {
+      "state": "ready",
+      "note": "The local greeting launcher can run the configuration that selects Development explicitly.",
+      "files": [
+        "approok-examples/src/main/java/com/approok/examples/configs/ConfiguredHelloApp.java",
+        "approok-examples/src/main/resources/examples/configs/hello-dev.json"
+      ]
+    },
+    "json": {
+      "state": "ready",
+      "note": "The local greeting resource includes an explicit profile with ordinary runtime thread settings.",
+      "files": ["approok-examples/src/main/resources/examples/configs/hello-dev.json"]
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The configuration and migration instructions ship in the existing startup guide."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The starter application and startup guide provide a runnable profile selection example."
+    },
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Describe the Production default, strict profile validation and explicit Legacy selection in the 1.0.0 release notes."
+    },
+    "migration": {
+      "state": "ready",
+      "note": "Audit all startup sources for agreement and restore the verified previous binary, settings and network controls as a unit on rollback.",
+      "files": ["docs/developer/configs/startup.md"]
+    }
+  }
+}
