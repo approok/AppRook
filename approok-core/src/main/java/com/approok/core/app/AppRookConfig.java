@@ -75,6 +75,21 @@ public class AppRookConfig extends WiLabsConfig {
 		}
 
 		@Override
+		public SecurityProfile getSecurityProfile() {
+			return delegate.getSecurityProfile();
+		}
+
+		@Override
+		public void setSecurityProfile(SecurityProfile profile) {
+			delegate.setSecurityProfile(profile);
+		}
+
+		@Override
+		SecurityProfile configuredSecurityProfile() {
+			return delegate.configuredSecurityProfile();
+		}
+
+		@Override
 		public SnapshotPolicy getCacheSnapshotPolicy() {
 			return delegate.getCacheSnapshotPolicy();
 		}

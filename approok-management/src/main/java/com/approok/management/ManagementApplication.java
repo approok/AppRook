@@ -159,7 +159,14 @@ public class ManagementApplication extends RestAPIApplication {
 	public <T extends WiApplication> void deploy(Handler<AsyncResult<T>> handler) {
 		Promise<T> deployment = Promise.promise();
 		deployment.future().onComplete(handler);
-		var telemetryConfig = getAppRookConfig().getTelemetryConfig();
+		var runtimeConfig = getAppRookConfig();
+		try {
+			runtimeConfig.getSecurityProfile();
+		} catch (IllegalArgumentException failure) {
+			deployment.tryFail(failure);
+			return;
+		}
+		var telemetryConfig = runtimeConfig.getTelemetryConfig();
 		try {
 			if (telemetryConfig != null && telemetryConfig.trends() != null && telemetryConfig.trends().enabled()) {
 				trendService = new TrafficTrendService(this, telemetryConfig.trends());

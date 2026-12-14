@@ -61,6 +61,7 @@ public abstract class WiApplication extends Context {
 	private EventBusConfig eventBusConfig;
 	/** Runtime configuration. */
 	private WiLabsConfig wiLabsConfig;
+	private volatile SecurityProfile deploymentSecurityProfile;
 	private transient volatile long clusterTelemetryTimerId = -1;
 	private transient CompletableFuture<AsyncResult<Void>> tracingShutdown;
 	private transient CompletableFuture<Void> stoppingSignal;
@@ -83,7 +84,7 @@ public abstract class WiApplication extends Context {
 	 */
 	@Deprecated
 	public WiApplication(String name, WiLabsConfig wiLabsConfig) {
-		super(wiLabsConfig);
+		super(validateStartupConfig(wiLabsConfig));
 		try {
 			setId(WiUUID.timeBasedUUID().toString());
 			setName(name);
@@ -92,12 +93,39 @@ public abstract class WiApplication extends Context {
 		}
 	}
 
+	private static WiLabsConfig validateStartupConfig(WiLabsConfig config) {
+		config.getSecurityProfile();
+		return config;
+	}
+
+	/**
+	 * Returns the validated profile for this deployment, independent of live settings edits.
+	 *
+	 * @throws IllegalStateException if deployment has not selected a profile
+	 */
+	final SecurityProfile deploymentSecurityProfile() {
+		SecurityProfile selected = deploymentSecurityProfile;
+		if (selected == null) {
+			throw new IllegalStateException("The application has not selected a security profile for deployment");
+		}
+		return selected;
+	}
+
 	/**
 	 * Starts the application using its configuration.
 	 * @param <T> application type expected by the caller
 	 * @param handler receives the deployed application or a startup failure
 	 */
 	public <T extends WiApplication> void deploy(Handler<AsyncResult<T>> handler) {
+		AppRookConfig runtime;
+		SecurityProfile startupProfile;
+		try {
+			runtime = getAppRookConfig();
+			startupProfile = runtime.getSecurityProfile();
+		} catch (RuntimeException failure) {
+			handler.handle(Future.failedFuture(failure));
+			return;
+		}
 		synchronized (this) {
 			if (tracingShutdown != null && tracingShutdown.isDone()) tracingShutdown = null;
 			if (stoppingSignal != null && stoppingSignal.isDone()) stoppingSignal = null;
@@ -125,7 +153,7 @@ public abstract class WiApplication extends Context {
 		};
 		try {
 			if (eventBus != null) eventBus.close();
-			AppRookConfig runtime = getAppRookConfig();
+			deploymentSecurityProfile = startupProfile;
 			WiTelemetryConfig telemetry = runtime.resolveTelemetryProducer();
 			boolean configuredProducer = runtime.getWiTelemetryConfig() != null
 					|| (runtime.getTelemetryConfig() != null && runtime.getTelemetryConfig().producer() != null);

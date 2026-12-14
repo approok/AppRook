@@ -4,9 +4,12 @@ import com.approok.core.json.Json;
 import com.approok.core.json.JsonObject;
 import com.approok.core.telemetry.TelemetryConfig;
 import com.approok.core.telemetry.WiTelemetryConfig;
+import com.fasterxml.jackson.annotation.JsonGetter;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
+import com.fasterxml.jackson.databind.JsonNode;
 
 import java.io.Serializable;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
@@ -38,6 +41,9 @@ public class WiLabsConfig implements Serializable {
 	private int contextThreadCount;
 	/** Worker thread count. */
 	private int workerThreadCount;
+	/** Explicit startup selections, kept outside the legacy Java serialized form. */
+	private transient volatile SecurityProfile javaSecurityProfile;
+	private transient SecurityProfile jsonSecurityProfile;
 	/**
 	 * Legacy producer settings used when the unified telemetry configuration is absent.
 	 */
@@ -162,6 +168,47 @@ public class WiLabsConfig implements Serializable {
 	public static WiLabsConfig of(JsonObject config) {
 		WiLabsConfig wiLabsConfig = Json.decodeValue(config.encode(), WiLabsConfig.class);
 		return wiLabsConfig;
+	}
+
+	/**
+	 * Resolves the profile this configuration supplies for the next application startup.
+	 *
+	 * @return the selected profile, defaulting to Production
+	 * @throws IllegalArgumentException if an explicit selection is invalid or selections conflict
+	 */
+	@JsonIgnore
+	public SecurityProfile getSecurityProfile() {
+		return SecurityProfile.resolve(configuredSecurityProfile());
+	}
+
+	/**
+	 * Sets an explicit startup profile before constructing or deploying the application.
+	 * Supply the profile again after reading a Java serialized configuration.
+	 *
+	 * @param profile the profile to select
+	 * @throws IllegalArgumentException if the profile is null
+	 */
+	@JsonIgnore
+	public void setSecurityProfile(SecurityProfile profile) {
+		if (profile == null) {
+			throw new IllegalArgumentException("securityProfile must specify Production, Development or Legacy");
+		}
+		this.javaSecurityProfile = profile;
+	}
+
+	@JsonGetter("securityProfile")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	SecurityProfile configuredSecurityProfile() {
+		SecurityProfile javaProfile = javaSecurityProfile;
+		if (javaProfile != null && jsonSecurityProfile != null && javaProfile != jsonSecurityProfile) {
+			throw new IllegalArgumentException("Conflicting Java and JSON securityProfile selections");
+		}
+		return javaProfile == null ? jsonSecurityProfile : javaProfile;
+	}
+
+	@JsonSetter("securityProfile")
+	private void readSecurityProfile(JsonNode value) {
+		this.jsonSecurityProfile = SecurityProfile.fromJson(value == null ? null : value.textValue());
 	}
 
 	/** {@return the optional legacy telemetry producer settings} */

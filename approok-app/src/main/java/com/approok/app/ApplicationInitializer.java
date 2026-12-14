@@ -22,6 +22,7 @@ import com.approok.auth.OAuthConnectionsApplication;
 import com.approok.core.Arguments;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.app.EventBusApplication;
+import com.approok.core.app.SecurityProfile;
 import com.approok.core.app.WiApplication;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Future;
@@ -31,6 +32,7 @@ import com.approok.core.eventbus.EventBusConfig;
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonDecodeException;
+import com.approok.core.json.JsonEncodeException;
 import com.approok.core.json.JsonObject;
 import com.approok.core.lang.FileLangProvider;
 import com.approok.core.lang.FileLangProviderConfig;
@@ -74,13 +76,15 @@ import com.approok.web.log.WebLogOutputProvider;
 /**
  * Loads launch arguments and configuration, creates the configured runtime type, then dispatches
  * lifecycle hooks. Use {@link AbstractApplication#init(Class, String[])} for ordinary launches.
- * Runtime settings come from the first present key in this order: {@code appRookConfig},
- * {@code AppRookConfig}, {@code wiLabsConfig}, {@code WiLabsConfig}.
+ * Ordinary runtime settings come from the first present key in this order: {@code appRookConfig},
+ * {@code AppRookConfig}, {@code wiLabsConfig}, {@code WiLabsConfig}. Explicit security profile
+ * selections across these sections and the environment must agree.
  */
 public class ApplicationInitializer {
 
 	private static final List<String> RUNTIME_CONFIG_KEYS =
 			List.of("appRookConfig", "AppRookConfig", "wiLabsConfig", "WiLabsConfig");
+	private static final String SECURITY_PROFILE = "securityProfile";
 
 	private AbstractApplication application;
 
@@ -467,16 +471,75 @@ public class ApplicationInitializer {
 
 	private AppRookConfig readRuntimeConfig() {
 		JsonObject root = getConfig();
+		JsonObject selected = null;
+		String profileSource = null;
+		SecurityProfile profile = null;
 		for (String key : RUNTIME_CONFIG_KEYS) {
-			if (root.containsKey(key)) {
-				JsonObject section = root.getJsonObject(key);
+			if (!root.containsKey(key)) continue;
+			Object rawSection = root.getValue(key);
+			// Legacy lists merge ordinary settings, so inspect each profile declaration first.
+			List<?> list = rawSection instanceof List<?> entries ? entries : null;
+			SecurityProfile selection = list == null ? null : readListProfileSelection(key, list);
+			JsonObject section;
+			try {
+				section = root.getJsonObject(key);
+			} catch (JsonEncodeException invalidSection) {
+				if (selected == null) throw new IllegalArgumentException(key + " must be an object");
+				continue;
+			}
+			if (selected == null) {
 				if (section == null) {
 					throw new IllegalArgumentException(key + " must be an object");
 				}
-				return AppRookConfig.of(section);
+				selected = section;
+			}
+			if (list == null && section != null && section.containsKey(SECURITY_PROFILE)) {
+				selection = readProfileSelection(key, section.getValue(SECURITY_PROFILE));
+			}
+			if (selection != null) {
+				if (profile != null && profile != selection) {
+					throw new IllegalArgumentException("Conflicting securityProfile selections in "
+							+ profileSource + " and " + key);
+				}
+				if (profileSource == null) profileSource = key;
+				profile = selection;
 			}
 		}
-		return AppRookConfig.defaultConfig();
+		if (profile != null) {
+			selected = JsonObject.fromMap(selected.toMap()).put(SECURITY_PROFILE, profile.name());
+		}
+		AppRookConfig runtime = selected == null ? AppRookConfig.defaultConfig() : AppRookConfig.of(selected);
+		runtime.getSecurityProfile();
+		return runtime;
+	}
+
+	private SecurityProfile readListProfileSelection(String key, List<?> entries) {
+		SecurityProfile profile = null;
+		for (Object entry : entries) {
+			if (entry instanceof Map<?, ?> settings && settings.containsKey(SECURITY_PROFILE)) {
+				SecurityProfile selection = readProfileSelection(key, settings.get(SECURITY_PROFILE));
+				if (profile != null && profile != selection) {
+					throw new IllegalArgumentException("Conflicting securityProfile selections in " + key);
+				}
+				profile = selection;
+			}
+		}
+		return profile;
+	}
+
+	private SecurityProfile readProfileSelection(String key, Object value) {
+		AppRookConfig selection;
+		try {
+			selection = AppRookConfig.of(new JsonObject().put(SECURITY_PROFILE, value));
+		} catch (JsonDecodeException | JsonEncodeException invalidProfile) {
+			throw new IllegalArgumentException("Invalid securityProfile in " + key
+					+ ". Supply Production, Development or Legacy directly or through a complete, resolvable $ENV(...) reference");
+		}
+		try {
+			return selection.getSecurityProfile();
+		} catch (IllegalArgumentException conflict) {
+			throw new IllegalArgumentException(conflict.getMessage() + " (runtime section " + key + ")");
+		}
 	}
 
 	private void reportStartupFailure(Throwable failure) {
@@ -709,38 +772,45 @@ public class ApplicationInitializer {
 	 */
 	private record HealthLifecycle(Runnable ready, Runnable close) {}
 
-	@SuppressWarnings("unchecked")
 	private void initEnv(Map<String, Object> map) {
 		for (Entry<String, Object> entry : map.entrySet()) {
-			if (entry.getValue() == null) {
-				continue;
-			}
-			if (entry.getValue() instanceof Map m) {
-				initEnv(m);
-			} else {
-				if (entry.getValue() instanceof ArrayList a) {
-					ArrayList<Object> newList = new ArrayList<Object>();
-					for (int i = 0; i < a.size(); i++) {
-						String val = a.get(i).toString();
-						if (val.startsWith("$ENV")) {
-							val = val.replace("$ENV", "");
-							val = val.substring(val.indexOf("(") + 1, val.indexOf(")"));
-							val = System.getenv(val);
-							newList.add(val);
-						} else {
-							newList.add(a.get(i));
-						}
-					}
-					entry.setValue(newList);
-				} else {
-					String val = entry.getValue().toString();
-					if (val.startsWith("$ENV")) {
-						val = val.replace("$ENV", "");
-						val = val.substring(val.indexOf("(") + 1, val.indexOf(")"));
-						val = System.getenv(val);
-						entry.setValue(val);
-					}
+			initEnv(entry, false);
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private void initEnv(Entry<String, Object> entry, boolean runtimeSection) {
+		if (entry.getValue() == null) {
+			return;
+		}
+		if (entry.getValue() instanceof Map map) {
+			if (runtimeSection) {
+				Map<String, Object> settings = map;
+				for (Entry<String, Object> field : settings.entrySet()) {
+					if (!SECURITY_PROFILE.equals(field.getKey())) initEnv(field, false);
 				}
+			} else {
+				initEnv(map);
+			}
+		} else if (entry.getValue() instanceof ArrayList list) {
+			ArrayList<Object> newList = new ArrayList<>();
+			for (Object value : list) {
+				String val = value.toString();
+				if (val.startsWith("$ENV")) {
+					val = val.replace("$ENV", "");
+					val = val.substring(val.indexOf("(") + 1, val.indexOf(")"));
+					newList.add(System.getenv(val));
+				} else {
+					newList.add(value);
+				}
+			}
+			entry.setValue(newList);
+		} else {
+			String val = entry.getValue().toString();
+			if (val.startsWith("$ENV")) {
+				val = val.replace("$ENV", "");
+				val = val.substring(val.indexOf("(") + 1, val.indexOf(")"));
+				entry.setValue(System.getenv(val));
 			}
 		}
 	}
@@ -855,7 +925,8 @@ public class ApplicationInitializer {
 	/**
 	 * Expands supported {@code @FILE(...)} references under {@code application} and {@code $ENV(...)}
 	 * references in the configuration, then stores the same object. Expansion mutates the supplied
-	 * configuration in place. Missing environment variables resolve to null.
+	 * configuration in place. Missing environment variables resolve to null for ordinary fields.
+	 * The runtime security profile is resolved separately, with validation at startup.
 	 *
 	 * @param config non-null mutable JSON configuration
 	 * @throws IOException if reading a referenced file fails
@@ -864,7 +935,9 @@ public class ApplicationInitializer {
 		if (config.getJsonObject("application") != null) {
 			initInFieldConfigs(config.getJsonObject("application").toMap());
 		}
-		initEnv(config.toMap());
+		for (Entry<String, Object> entry : config.toMap().entrySet()) {
+			initEnv(entry, RUNTIME_CONFIG_KEYS.contains(entry.getKey()));
+		}
 		initMqttListenerEnv(config);
 		this.config = config;
 	}

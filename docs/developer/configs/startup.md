@@ -39,8 +39,45 @@ Supply a nonempty `name` and a `type`. The initializer compares role names witho
 
 1. **Select the input.** An initializer-based launcher accepts `-c --f <path>`. Give it a JSON object. The initializer's direct file reader inspects the first character, so start the file with `{` and save it as UTF-8 without a BOM. A Java launcher can instead load a `JsonObject` and pass it to `ApplicationInitializer.setConfig`. The greeting launcher's `--profile demo` switch selects a bundled resource in that example.
 2. **Include application data.** Within `application`, `"rules": "@FILE(rules.json)"` loads a JSON object or array as the value of `rules`. Begin the included file with `{` or `[`. Relative paths resolve from the JVM working directory. A missing file fails the read.
-3. **Resolve environment values.** Use a complete value such as `"audience": "$ENV(APPROOK_EXAMPLE_AUDIENCE)"`. The initializer walks maps and replaces string values and string list entries. A missing variable becomes `null`. Replacement produces a string for a present variable. Use JSON numbers and booleans for typed fields. Objects inside arbitrary arrays do not get the generic recursive map pass. The initializer separately processes MQTT broker listener objects.
-4. **Select the runtime block.** For new profiles, use a single `appRookConfig` object. If several supported keys are present, the initializer uses the entire object under the highest-priority key. If none are present, it uses `AppRookConfig.defaultConfig()`. [Loading and expansion](../../../approok-app/src/main/java/com/approok/app/ApplicationInitializer.java) · [Runtime defaults](../../../approok-core/src/main/java/com/approok/core/app/AppRookConfig.java)
+3. **Resolve environment values.** Use a complete value such as `"audience": "$ENV(APPROOK_EXAMPLE_AUDIENCE)"`. The initializer walks maps and replaces string values and string list entries. A missing variable becomes `null` for ordinary fields. Replacement produces a string for a present variable. Use JSON numbers and booleans for typed fields. Objects inside arbitrary arrays do not get the generic recursive map pass. The initializer separately processes MQTT broker listener objects and validates the runtime security profile.
+4. **Select the runtime block.** Use an `appRookConfig` object for new configurations. Ordinary runtime settings come from the first present key in this order: `appRookConfig`, `AppRookConfig`, `wiLabsConfig`, `WiLabsConfig`. If all are omitted, the initializer uses `AppRookConfig.defaultConfig()`. Every explicit security profile under these aliases participates in profile validation. [Loading and expansion](../../../approok-app/src/main/java/com/approok/app/ApplicationInitializer.java) · [Runtime defaults](../../../approok-core/src/main/java/com/approok/core/app/AppRookConfig.java)
+
+## Select a security profile
+
+AppRook selects **Production** when Java, JSON and the process environment supply no explicit choice. Select **Development** explicitly for local development. Select **Legacy** explicitly for a migration that requires it. Older JSON section names and Java configuration classes follow the same selection rules. Continue configuring TLS, listeners and peer authentication for each service. Any supported migration exception requires its own explicit setting.
+
+Set `securityProfile` in the runtime block. In the complete `hello-local.json` file above, replace the runtime block with this one for local development.
+
+```json
+"appRookConfig": {
+  "contextThreadCount": 1,
+  "workerThreadCount": 2,
+  "securityProfile": "Development"
+}
+```
+
+JSON and the process variable `APPROOK_SECURITY_PROFILE` accept `Production`, `Development` and `Legacy` without regard to case. JSON also accepts a complete reference such as `"$ENV(APP_PROFILE)"`. The named variable must be present and contain a valid profile. AppRook rejects null, empty values, unknown names, wrong JSON types, unresolved or malformed references and any disagreement among explicit selections. A rejection names the setting or source and occurs before deployment opens listeners or joins a cluster.
+
+In an existing runtime section written as a list of settings objects, every `securityProfile` declaration must be valid and agree with the others. Ordinary settings in that list use the last value for each key.
+
+In Java, pass the settings to the application constructor or to `ApplicationBuilder.setAppRookConfig`.
+
+```java
+import com.approok.core.app.AppRookConfig;
+import com.approok.core.app.SecurityProfile;
+
+var settings = AppRookConfig.defaultConfig();
+settings.setSecurityProfile(SecurityProfile.DEVELOPMENT);
+```
+
+Use `AppRookConfig.getSecurityProfile()` to resolve the settings for the next application startup. A running application uses the profile validated for its deployment. When creating settings with `AppRookConfig.of(JsonObject)`, any additional Java selection must agree with the JSON setting. Apply a Java selection again after reading a Java serialized configuration. To change the active profile, update the startup settings and restart the application.
+
+## Migrate or roll back profile selection
+
+1. Inventory existing public listeners, discovery peers and configured TLS. Save the working configuration and environment alongside the exact binary used to deploy them.
+2. Keep one explicit profile source or make all sources agree. Check older runtime aliases for copied declarations. Populate a referenced variable with a supported name or remove the entire declaration to use the default.
+3. Start the new version with the chosen profile in a test environment. Confirm that expected endpoints and peers work with the configured security settings. If startup rejects the profile, correct the source named by the error and restart.
+4. To roll back, restore the verified previous binary, configuration and environment as a unit. Restore the previous listener access controls and TLS settings before resuming traffic. Remove new profile declarations when reinstating the previous configuration.
 
 ## Diagnose a profile
 
