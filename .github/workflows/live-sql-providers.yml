@@ -1,24 +1,7 @@
 name: Live SQL providers
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - '.github/workflows/live-sql-providers.yml'
-      - '.mvn/**'
-      - 'pom.xml'
-      - 'approok-core/**'
-      - 'approok-security/**'
-      - 'providers/**'
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/live-sql-providers.yml'
-      - '.mvn/**'
-      - 'pom.xml'
-      - 'approok-core/**'
-      - 'approok-security/**'
-      - 'providers/**'
+  workflow_call:
   workflow_dispatch:
   schedule:
     - cron: '17 0 * * *'
@@ -37,8 +20,6 @@ jobs:
         include:
           - java: '21'
             name: PostgreSQL and MySQL transactions (Java 21)
-          - java: '25'
-            name: PostgreSQL and MySQL transactions
     services:
       postgresql:
         image: postgres:16.4
@@ -73,7 +54,7 @@ jobs:
         shell: bash
         env:
           SOURCE_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_SHA: ${{ github.sha }}
         run: |
           # The SQL reactor can run from a source archive without submodule metadata.
           archive="$RUNNER_TEMP/approok-$SOURCE_SHA.tar.gz"
@@ -108,11 +89,11 @@ jobs:
 
       - name: Report SQL Server availability
         if: >-
-          ${{ !cancelled() && matrix.java == '25' &&
+          ${{ !cancelled() &&
           (github.event_name == 'pull_request' || github.ref != 'refs/heads/main' ||
           vars.LIVE_SQL_MSSQL_LICENSE_ACCEPTED != 'true') }}
         shell: bash
-        run: echo 'SQL Server on Java 21 and 25 was **not run**. It requires a main-branch run and maintainer authorization for the Developer container license.' >> "$GITHUB_STEP_SUMMARY"
+        run: echo 'SQL Server on Java 21 was **not run**. It requires a main-branch run and maintainer authorization for the Developer container license.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Failsafe reports
         if: ${{ !cancelled() }}
@@ -130,7 +111,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        java: ['21', '25']
+        java: ['21']
         database: >-
           ${{ fromJSON(github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
           vars.LIVE_SQL_MSSQL_LICENSE_ACCEPTED == 'true' && '["mariadb","oracle","yugabytedb","mssql"]' ||

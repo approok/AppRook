@@ -4,17 +4,16 @@ AppRook is the open-source release of WiLabs, a Java platform that has run in pr
 
 ## How AppRook is developed
 
-Most changes start as drafts written by AI coding agents. That's why many pull request branches start with `codex/`. We don't hide this, and we don't treat agent output as finished work:
+1. A change starts from an issue, roadmap item or maintainer request. Open a draft with the proposed change, relevant checks, documentation and a delivery record.
+2. Draft pull requests get delivery and content checks. Changes limited to a small set of reactor modules can also get targeted Java 21 tests.
+3. Mark the pull request ready when the scope and evidence are complete. A maintainer selects the next candidate with the `ci:merge-candidate` label. Keep one selected pull request per target branch. For code, GitHub tests the current test merge commit with Java 21, the reactor smoke test and the live groups selected by the complete change. Documentation and delivery-only changes use the content and delivery checks.
+4. Read the `AppRook / merge-ready` result for the current run. Compare its pull request head, base, test merge SHA and run attempt before merging. A changed head or base needs a fresh result. A failed, cancelled, missing, or unexpectedly skipped required job blocks the candidate.
 
-1. **A maintainer decides the change.** Every change starts from an issue, a roadmap item or a maintainer's request. Agents don't pick their own work.
-2. **An agent drafts it.** The draft includes code, tests, documentation and a delivery record (see below).
-3. **CI checks it.** Every pull request to `main` runs these checks:
-   - **Java checks:** builds the full reactor, runs the default test suite and runs the Hello World example on JDK 21 and JDK 25.
-   - **Live SQL providers:** runs the provider tests against real databases when core, security, provider or build files change.
-   - **AppRook delivery status:** validates the delivery record and the Maven versions.
-4. **A human maintainer reviews it.** A person reads the diff, checks the behavior against how AppRook runs in production, asks for changes and merges. Nothing reaches `main` without a human maintainer's approval.
+Use a new workflow run at attempt 1 for merge readiness. If any job was rerun, the maintainer managing the merge order removes and reapplies `ci:merge-candidate` to start a new run. Verify the new run ID, attempt 1 and the current candidate revisions before merging.
 
-Contributions written by people go through the same checks and the same review. You don't need to use any particular tool.
+Maintainers make the merge decision. The Java 25 compatibility job continues to satisfy the existing branch rule during the transition. Switch the required protection only after the native merge-readiness workflow is present, has genuine current results and can be required from a trusted workflow source. Keep branch protection strict throughout.
+
+On `main`, delivery checks report the actual integration ranges, including documentation, site and examples named in the delivery records. Missing attribution remains an error even if the full build passes. The current workflow uses full Java 21 verification for code changes because equivalent dependency and environment evidence is unavailable. Applicable live groups and scheduled fixtures still run.
 
 The plan for 1.0 is in the [roadmap](ROADMAP.md).
 
@@ -35,7 +34,7 @@ Use GitHub Issues for bugs and feature requests. For a bug, include the affected
 
 ## Build and test
 
-Use JDK 21 or 25. Maven targets Java 21 on both JDKs, and CI runs the default test suite and live SQL checks on both. Check which JDK Maven is using with `mvn -version`, then run the default test suite from the repository root.
+Use JDK 21 for the current verification workflow. Maven targets Java 21. Check which JDK Maven is using with `mvn -version`, then run the default test suite from the repository root.
 
 ```sh
 mvn test
@@ -56,7 +55,7 @@ See the [quickstart](README.md#quickstart) for a runnable example and the [SQL i
 3. List the checks you ran and their results. Update relevant tests, examples, and documentation when behavior changes.
 4. Describe any changes to public APIs, configuration, stored data, or communication between nodes. Include migration instructions for changes that require users to take action.
 
-Add or update one [delivery record](.github/release-impact/release-trace.json) in `.github/release-impact/` for the pull request. Record the intended release or use `unassigned`. List the affected tests, examples, documentation, and packages, with file or link evidence. Give a reason for each output that needs no work and an owner for each open output. The **AppRook delivery status** check reports the record and Maven version checks on the pull request.
+Add or update one [delivery record](.github/release-impact/release-trace.json) in `.github/release-impact/` for the pull request. Record the intended release or use `unassigned`. List the affected tests, examples, documentation, and packages, with file or link evidence. Give a reason for each output that needs no work and an owner for each open output. The delivery job reports the record and Maven version checks on the GitHub test merge commit.
 
 When the root POM changes to a stable release version, add a `release-<version>.json` record. The same pull request can assign earlier product records to that version and connect them to the prepared versioned release notes. The delivery check still validates the evidence in every changed record.
 

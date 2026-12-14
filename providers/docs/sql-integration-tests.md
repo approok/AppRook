@@ -27,10 +27,9 @@ a database. Use `-Settings path/to/settings.xml` for custom Maven settings or
 ## GitHub Actions
 
 The [Live SQL providers workflow](../../.github/workflows/live-sql-providers.yml)
-runs on pull requests to `main` and pushes to `main` that change SQL build or
+runs as a Java 21 group for queued pull requests and main changes that affect SQL build or
 test inputs. It also runs nightly at 00:17 UTC and supports manual dispatch.
-Every job uses a disposable GitHub-hosted Ubuntu runner and runs on both JDK
-21 and JDK 25 through the matrix.
+Every job uses a disposable GitHub-hosted Ubuntu runner.
 
 | Engine | Fixture used by Actions | Coverage |
 | --- | --- | --- |
