@@ -1,5 +1,19 @@
 # Startup files and application types
 
+## Try the packaged HTTP Quickstart
+
+With the `com.approok:approok-app` artifact and its runtime dependencies in `target/dependency`, run this command with Java 21 from the directory containing `target`.
+
+```sh
+java -cp "target/dependency/*" com.approok.app.Quickstart
+```
+
+Quickstart runs in one JVM and binds HTTP to `127.0.0.1` on a port chosen by the operating system. Open the URL it prints after startup. A GET to `/` returns HTTP 200 and `AppRook is running`. Press Ctrl+C to stop the listener and release the port.
+
+Quickstart needs no startup file. Continue using the existing [HelloWorld example](../../../approok-examples/src/main/java/com/approok/examples/helloworld/HelloWorld.java) for an embedded EventBus that prints a greeting and exits without opening a listener.
+
+## Start a configured local node
+
 Start with a local EventBus node. Save this complete file as `hello-local.json` and run it with the greeting launcher from [Configs](README.md#run-your-first-configuration).
 
 ```json
