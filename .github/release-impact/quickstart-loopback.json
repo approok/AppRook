@@ -1,0 +1,76 @@
+{
+  "change": "Add a loopback HTTP Quickstart",
+  "owner": "AppRook maintainers",
+  "next": "Include the packaged launch command in the 1.0.0 release notes.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Quickstart starts a local HTTP listener on an assigned loopback port and closes it on JVM shutdown.",
+      "files": ["approok-app/src/main/java/com/approok/app/Quickstart.java"]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Separate JVMs verify the HTTP response, listener address, shutdown and port reuse. The embedded HelloWorld test verifies that the example starts without listeners.",
+      "files": [
+        "approok-app/src/test/java/com/approok/app/QuickstartIntegrationTest.java",
+        "approok-examples/src/test/java/com/approok/examples/helloworld/HelloWorldIsolationTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "Quickstart ships in the existing App artifact."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The startup guide documents how to run the packaged entry point and read its assigned URL.",
+      "files": ["docs/developer/configs/startup.md"]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "The startup guide gives the Java launch command and shutdown procedure.",
+      "files": ["docs/developer/configs/startup.md"]
+    },
+    "api": {
+      "state": "ready",
+      "note": "The new launcher entry point is com.approok.app.Quickstart.main.",
+      "files": ["approok-app/src/main/java/com/approok/app/Quickstart.java"]
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The launcher uses a loopback address and an operating-system assigned port without a startup file."
+    },
+    "example": {
+      "state": "ready",
+      "note": "The packaged launcher runs the HTTP example. The startup guide links the embedded EventBus example.",
+      "files": [
+        "approok-app/src/main/java/com/approok/app/Quickstart.java",
+        "approok-examples/src/main/java/com/approok/examples/helloworld/HelloWorld.java"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "Quickstart accepts its default startup settings without JSON."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The usage instructions are in the existing startup guide."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The packaged entry point provides the loopback demo."
+    },
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Document the new no-configuration HTTP launcher in the 1.0.0 release notes."
+    },
+    "migration": {
+      "state": "ready",
+      "note": "Use Quickstart for a packaged loopback HTTP check and keep the existing HelloWorld entry point for an embedded EventBus.",
+      "files": ["docs/developer/configs/startup.md"]
+    }
+  }
+}
