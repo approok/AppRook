@@ -16,6 +16,9 @@ import com.approok.core.json.JsonObject;
 import com.approok.core.security.AccessEntry;
 import com.approok.core.socket.SocketAddress;
 import com.approok.core.socket.spi.CommunicationSpiConfig;
+import com.approok.core.tls.JksConfig;
+import com.approok.core.tls.KeyStoreConfig;
+import com.approok.core.tls.KeyStoreHelper;
 import com.approok.core.type.DiscoveryType;
 import com.approok.core.type.NodeType;
 import com.approok.web.config.HttpClientConfig;
@@ -38,6 +41,7 @@ import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -209,13 +213,142 @@ class HttpDiscoveryJoinStatusTest {
                 int length = (Byte.toUnsignedInt(header[3]) << 8) | Byte.toUnsignedInt(header[4]);
                 assertEquals(length, input.readNBytes(length).length);
                 completed.assertTimeout(600);
-                try {
-                    assertEquals(-1, input.read(), "The local peer remained open after the handshake deadline");
-                } catch (SocketException closedByPeer) {
-                    // Reset and EOF both confirm that the stalled handshake transport closed.
-                }
+                assertTlsPeerClosed(peer, input,
+                        completed.started + MILLISECONDS.toNanos(600 + TIMING_TOLERANCE_MS));
             }
             assertNoRetry(fixture, completed);
+        }
+    }
+
+    private static void assertTlsPeerClosed(Socket peer, InputStream input, long deadline) throws IOException {
+        boolean canceled = false;
+        boolean notified = false;
+        for (;;) {
+            int contentType;
+            try {
+                contentType = readBeforeTlsCloseDeadline(peer, input, deadline);
+            } catch (SocketException resetByPeer) {
+                // A reset between complete records also closes the transport.
+                return;
+            }
+            if (contentType == -1) return;
+
+            assertFalse(notified, "Unexpected TLS data after close_notify");
+            assertEquals(21, contentType, "Expected a TLS alert before transport closure");
+            assertEquals(3, readBeforeTlsCloseDeadline(peer, input, deadline), "Incomplete or invalid TLS alert version");
+            int minorVersion = readBeforeTlsCloseDeadline(peer, input, deadline);
+            assertTrue(minorVersion >= 1 && minorVersion <= 3, "Incomplete or invalid TLS alert version");
+            assertEquals(0, readBeforeTlsCloseDeadline(peer, input, deadline), "Invalid TLS alert length");
+            assertEquals(2, readBeforeTlsCloseDeadline(peer, input, deadline), "Expected one complete TLS alert");
+            assertEquals(1, readBeforeTlsCloseDeadline(peer, input, deadline), "Expected a TLS warning before closure");
+            int description = readBeforeTlsCloseDeadline(peer, input, deadline);
+            if (description == 90) { // user_canceled
+                assertFalse(canceled, "Duplicate TLS user_canceled alert");
+                canceled = true;
+            } else {
+                assertEquals(0, description, "Expected TLS close_notify or user_canceled before closure");
+                notified = true;
+            }
+        }
+    }
+
+    private static int readBeforeTlsCloseDeadline(Socket peer, InputStream input, long deadline) throws IOException {
+        long remaining = deadline - System.nanoTime();
+        assertTrue(remaining > 0, "The TLS transport outlived the handshake deadline and tolerance");
+        peer.setSoTimeout((int) Math.max(1, NANOSECONDS.toMillis(remaining)));
+        try {
+            return input.read();
+        } finally {
+            assertTrue(System.nanoTime() - deadline <= 0, "The TLS transport outlived the handshake deadline and tolerance");
+        }
+    }
+
+    @Test void slowTlsPreparationDoesNotExtendTheLegacyJoinDeadline() throws Exception {
+        checkTlsPreparationDeadline(false);
+    }
+
+    @Test void slowTlsPreparationDoesNotExtendTheNegotiatedJoinDeadline() throws Exception {
+        checkTlsPreparationDeadline(true);
+    }
+
+    private void checkTlsPreparationDeadline(boolean negotiated) throws Exception {
+        var tls = TestTls.create(storage);
+        var entered = new CompletableFuture<Void>();
+        var release = new CompletableFuture<Void>();
+        var prepared = new CompletableFuture<Void>();
+        try (var fixture = new StatusPeer(5_000)) {
+            var trust = new JksConfig() {
+                @Override public KeyStoreConfig copy() {
+                    return this;
+                }
+
+                @Override public KeyStoreHelper helper() {
+                    entered.complete(null);
+                    release.join();
+                    try {
+                        return super.helper();
+                    } finally {
+                        prepared.complete(null);
+                    }
+                }
+            };
+            trust.setKeySotoreFile(tls.store).setPassword(tls.password);
+            fixture.config.setTrustStoreConfig(trust);
+            fixture.config.setSsl(true);
+            fixture.client.setDiscoveryURL(URI.create("https://" + HOST + ":" + fixture.listener.getLocalPort() + "/").toURL());
+
+            var completed = new JoinCompletion();
+            var returned = new CompletableFuture<Void>();
+            Thread.startVirtualThread(() -> {
+                try {
+                    waitForJoin(fixture.client, 500, 600, negotiated, completed::complete);
+                    returned.complete(null);
+                } catch (Exception | AssertionError failure) {
+                    entered.completeExceptionally(failure);
+                    returned.completeExceptionally(failure);
+                }
+            });
+            try {
+                entered.get(2, SECONDS);
+                completed.assertTimeout(600);
+                assertFalse(prepared.isDone(), "TLS preparation finished before the independent join timeout");
+            } finally {
+                release.complete(null);
+                returned.get(2, SECONDS);
+                if (entered.isDone() && !entered.isCompletedExceptionally()) prepared.get(2, SECONDS);
+            }
+            assertNoRetry(fixture, completed, 1_200);
+        }
+    }
+
+    @Test void stoppingTheApplicationLoopDuringARetryDelayCompletesTheJoinOnce() throws Exception {
+        int intervalMs = 1_400;
+        int budgetMs = 2_500;
+        try (var fixture = new StatusPeer(5_000)) {
+            var applicationLoop = fixture.context.getContextEventLoopGroup();
+            applicationLoop.submit(() -> {}).get(2, SECONDS);
+            var completed = new JoinCompletion();
+            waitForJoin(fixture.client, intervalMs, budgetMs, false, completed::complete);
+            try (var first = fixture.takeStatus()) {
+                assertWaitRequest(first, false);
+                first.reply(202, PENDING);
+                first.wire.assertEof();
+            }
+
+            long shutdownStarted = System.nanoTime();
+            assertTrue(elapsed(completed.started, shutdownStarted) < intervalMs, "The first reply missed the retry delay window");
+            applicationLoop.shutdownGracefully(0, 2, SECONDS).get(1, SECONDS);
+            assertTrue(applicationLoop.isTerminated(), "The application event loop did not stop");
+            assertFalse(fixture.group.isShuttingDown(), "The separate HTTP event loop stopped with the application loop");
+
+            var terminal = completed.results.poll(850, MILLISECONDS);
+            assertNotNull(terminal, "The join had no terminal callback when its application event loop stopped");
+            assertTrue(terminal.result.failed(), "Stopping the application event loop completed the join successfully");
+            assertNotNull(terminal.result.cause(), "The terminal callback had no error");
+            assertTrue(elapsed(shutdownStarted, terminal.observedAt) <= 850, "The terminal error was not delivered at shutdown");
+            int remaining = (int) (budgetMs + TIMING_TOLERANCE_MS - elapsed(completed.started, System.nanoTime()));
+            assertTrue(remaining > 0, "The join deadline passed before retry cleanup could be checked");
+            assertNoRetry(fixture, completed, remaining);
         }
     }
 
@@ -297,7 +430,11 @@ class HttpDiscoveryJoinStatusTest {
     }
 
     private static void assertNoRetry(StatusPeer peer, JoinCompletion completed) throws Exception {
-        peer.listener.setSoTimeout(550);
+        assertNoRetry(peer, completed, 550);
+    }
+
+    private static void assertNoRetry(StatusPeer peer, JoinCompletion completed, int observationMs) throws Exception {
+        peer.listener.setSoTimeout(observationMs);
         assertThrows(SocketTimeoutException.class, () -> {
             try (var extra = peer.listener.accept()) {
                 fail("An extra status connection opened after the deadline");
