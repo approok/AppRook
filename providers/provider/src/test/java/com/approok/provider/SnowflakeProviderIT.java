@@ -1,6 +1,5 @@
 package com.approok.provider;
 
-import static com.approok.provider.EmbeddedDataSourceTest.success;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -26,7 +25,7 @@ import com.approok.provider.snowflake.SnowflakeConnectionPool;
 import com.approok.provider.snowflake.SnowflakeProvider;
 
 /** Runs read-only SQL against an explicitly configured Snowflake test account. */
-@Timeout(45)
+@Timeout(160)
 class SnowflakeProviderIT {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -37,17 +36,22 @@ class SnowflakeProviderIT {
         }
         var config = new JsonObject(Files.readString(Path.of(configFile)));
         JsonObject settings = verifyLiveConfiguration(config);
-        try (var pool = new SnowflakeConnectionPool(null, SnowflakeConnectionOptions.fromJson(config), 1, prefill)) {
-            SQLProvider provider = success(DataSourceProviderBuilder.sqlProvider()
-                    .setConnectionType(ConnectionType.Snowflake).setSqlConnectionPool(pool)::build);
+        var pool = new SnowflakeConnectionPool(null, SnowflakeConnectionOptions.fromJson(config), 1, prefill);
+        try (var checks = new CloudPoolClose(pool, 3)) {
+            SQLProvider provider = checks.build(DataSourceProviderBuilder.sqlProvider()
+                    .setConnectionType(ConnectionType.Snowflake).setSqlConnectionPool(pool));
             assertInstanceOf(SnowflakeProvider.class, provider);
             assertEquals(prefill ? 1 : 0, pool.getAvailableConnections().size());
+            assertEquals(0, pool.getAllocatedConnectionCount());
             String sessionQuery = """
                     SELECT CURRENT_USER() AS IT_USER, CURRENT_ROLE() AS IT_ROLE,
                            CURRENT_WAREHOUSE() AS IT_WH, CURRENT_DATABASE() AS IT_DB,
                            CURRENT_SCHEMA() AS IT_SCHEMA
                     """;
-            QueryResult session = success(handler -> provider.executeQuery(sessionQuery, handler));
+            QueryResult session = checks.query(handler -> provider.executeQuery(sessionQuery, handler));
+            assertEquals(1, session.toJsonArray().size());
+            assertEquals(1, pool.getAvailableConnections().size());
+            assertEquals(0, pool.getAllocatedConnectionCount());
             JsonObject active = session.toJsonArray().getFirst();
             assertSessionValue(settings, "user", active, "IT_USER");
             assertSessionValue(settings, "role", active, "IT_ROLE");
@@ -56,14 +60,15 @@ class SnowflakeProviderIT {
             assertSessionValue(settings, "schema", active, "IT_SCHEMA");
 
             String query = "SELECT column1 AS ID FROM VALUES (3), (1), (2) WHERE column1 >= ? ORDER BY ID";
-            QueryResult first = success(handler -> provider.executeQuery(query, 0, 1, QueryParameter.of(2), handler));
-            QueryResult second = success(handler -> provider.executeQuery(query, 1, 1, QueryParameter.of(2), handler));
-            assertEquals(1, first.toJsonArray().size());
-            assertEquals(1, second.toJsonArray().size());
-            assertEquals(2, first.toJsonArray().getFirst().getInteger("ID"));
-            assertEquals(3, second.toJsonArray().getFirst().getInteger("ID"));
-            assertEquals(1, pool.getAvailableConnections().size());
-            assertEquals(0, pool.getAllocatedConnectionCount());
+            for (int offset : new int[]{0, 1}) {
+                QueryResult page = checks.query(handler -> provider.executeQuery(
+                        query, offset, 1, QueryParameter.of(2), handler));
+                var rows = page.toJsonArray();
+                assertEquals(1, rows.size());
+                assertEquals(2 + offset, rows.getFirst().getInteger("ID"));
+                assertEquals(1, pool.getAvailableConnections().size());
+                assertEquals(0, pool.getAllocatedConnectionCount());
+            }
         }
         System.out.printf("Snowflake live smoke passed (prefill=%s, page IDs=2,3, pool closed)%n", prefill);
     }
