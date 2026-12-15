@@ -1,0 +1,23 @@
+{
+  "change": "Verify BigQuery and Snowflake JDBC on Java 21 with protected manual jobs",
+  "owner": "AppRook maintainers",
+  "next": "Run each protected job on the merged revision and verify both pool modes.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "The JDBC providers and connection pool implementation are unchanged."},
+    "tests": {"state": "ready", "note": "The manual Java 21 jobs check both pool modes, connection cleanup and the test report for the selected provider.", "files": ["providers/provider/src/test/java/com/approok/provider/BigQueryProviderIT.java", "providers/provider/src/test/java/com/approok/provider/SnowflakeProviderIT.java", "providers/provider/src/test/java/com/approok/provider/CloudPoolClose.java", "providers/provider/src/test/java/com/approok/provider/CloudPoolCloseTest.java", "providers/scripts/test-cloud-providers.ps1", "providers/scripts/test-cloud-providers-checks.ps1", ".github/workflows/live-cloud-providers.yml"]},
+    "catalog": {"state": "not-needed", "note": "The module list and driver dependencies are unchanged."},
+    "guide": {"state": "ready", "note": "The provider guides describe the Java 21 checks and the account requirements.", "files": ["providers/provider-bigquery/README.md", "providers/provider-snowflake/live-verification.md"]},
+    "how-to": {"state": "ready", "note": "The guide covers both pool modes, source verification and cleanup.", "files": ["providers/docs/cloud-integration-tests.md"]},
+    "api": {"state": "not-needed", "note": "Only package-private test helpers are added."},
+    "configs": {"state": "ready", "note": "The guide lists external test inputs and the required JSON result format.", "files": ["providers/docs/cloud-integration-tests.md", "providers/provider-snowflake/live-verification.md"]},
+    "example": {"state": "not-needed", "note": "The guide contains both command examples."},
+    "json": {"state": "not-needed", "note": "Account configurations are supplied privately at runtime."},
+    "site": {"state": "not-needed", "note": "Test instructions are maintained in the repository."},
+    "demo": {"state": "not-needed", "note": "Live checks use fixed query values without demo data."},
+    "notes": {"state": "not-needed", "note": "Only the verification process changes."},
+    "migration": {"state": "not-needed", "note": "Existing applications and the direct Snowflake test command require no changes."}
+  }
+}

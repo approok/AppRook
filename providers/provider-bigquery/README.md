@@ -69,3 +69,5 @@ For Arrow result paths such as the Storage Read API, open `java.nio` to Arrow as
 ## Verification
 
 `BigQueryProviderTest` runs the Google driver against a loopback Jobs API fixture to verify the configured properties, parameter binding, and ordered pagination. Use a Google Cloud project and ADC for an end-to-end service check.
+
+For the [live Java 21 check](../docs/cloud-integration-tests.md#local-bigquery), use a dedicated test project and a verified ADC file. The runner requires `APPROOK_IT_BIGQUERY_PROJECT`, `APPROOK_IT_BIGQUERY_LOCATION` and `GOOGLE_APPLICATION_CREDENTIALS`. It checks ordered pages over literal values and connection cleanup in both pool modes. Each query has a 10 MiB billing limit. The protected manual job uses short-lived federation.
