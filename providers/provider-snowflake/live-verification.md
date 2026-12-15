@@ -4,6 +4,10 @@ At [PR #137 revision 94aef6f](https://github.com/approok/AppRook/commit/94aef6f1
 
 To repeat the verification, run the procedure below against an approved Snowflake test account. The default loopback tests and live PostgreSQL/MySQL jobs provide separate evidence.
 
+For the [shared Java 21 runner](../docs/cloud-integration-tests.md#local-snowflake), supply `APPROOK_IT_SNOWFLAKE_CONFIG` and an independent `SNOWFLAKE_TEST_HOST`. It checks TLS in process and requires `JDBC_QUERY_RESULT_FORMAT` to be `JSON` in the private copy. It adds that setting if absent and rejects conflicting values before making a connection. The [protected manual job](../docs/cloud-integration-tests.md#protected-manual-runs) builds the same private configuration from individual environment secrets.
+
+The direct Maven procedure below remains available with its existing input format and separate OpenSSL preflight. Use a disposable checkout and private report directories. Both paths check the session, each query's connection return and the last physical JDBC close.
+
 ## Provision a test identity
 
 Ask the account owner for the public account endpoint and a dedicated service user, role, small warehouse, database and schema. Use the same uppercase unquoted user and login name. Give the runtime role only `USAGE` on those three objects. The query uses literal values, so it needs no table privileges. Use an auto-suspending X-Small test warehouse and follow the account's limits on compute and network access.

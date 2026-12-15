@@ -1,0 +1,203 @@
+name: Live cloud JDBC checks
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: Test account to use
+        type: choice
+        options: [bigquery, snowflake]
+        required: true
+      expected_sha:
+        description: Verified 40-character commit on main
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: live-cloud-${{ inputs.provider }}
+  cancel-in-progress: false
+
+env:
+  SELECTED_PROVIDER: ${{ inputs.provider }}
+  EXPECTED_SHA: ${{ inputs.expected_sha }}
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 5
+    outputs:
+      run_id: ${{ steps.check.outputs.run_id }}
+      run_attempt: ${{ steps.check.outputs.run_attempt }}
+      provider: ${{ steps.check.outputs.provider }}
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - &validate
+        name: Check the dispatch before loading any files
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GITHUB_REPOSITORY -cne 'approok/AppRook' -or
+              $env:GITHUB_REF -cne 'refs/heads/main' -or $env:GITHUB_RUN_ATTEMPT -cne '1' -or $env:RUNNER_DEBUG -or
+              $env:GITHUB_SHA -cne $env:GITHUB_WORKFLOW_SHA -or $env:GITHUB_SHA -cne $env:EXPECTED_SHA -or
+              $env:EXPECTED_SHA -cnotmatch '\A[0-9a-f]{40}\z' -or $env:SELECTED_PROVIDER -cnotin 'bigquery','snowflake') {
+            throw 'Invalid cloud test dispatch'
+          }
+      - &source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: src
+      - name: Check the protected environment and branch policy
+        id: check
+        shell: pwsh
+        working-directory: src
+        run: ./providers/scripts/test-cloud-providers.ps1 -Stage Preflight
+
+  bigquery:
+    needs: preflight
+    if: >-
+      github.run_attempt == '1' && needs.preflight.result == 'success' &&
+      needs.preflight.outputs.run_id == github.run_id &&
+      needs.preflight.outputs.run_attempt == github.run_attempt &&
+      needs.preflight.outputs.sha == github.sha && github.sha == inputs.expected_sha &&
+      inputs.provider == 'bigquery' && needs.preflight.outputs.provider == 'bigquery' &&
+      github.repository == 'approok/AppRook' && github.ref == 'refs/heads/main'
+    environment: bigquery-live
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      result_21: ${{ steps.jdbc.outputs.result_21 }}
+    steps:
+      - *validate
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.sha }}
+          persist-credentials: false
+          path: src
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          overwrite-settings: false
+      - &prepare
+        name: Prepare the isolated build without account inputs
+        working-directory: src
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          chmod 700 "$GITHUB_WORKSPACE" . .git providers providers/provider
+          package=apache-maven-3.10.0-bin.tar.gz
+          curl -fsS --proto '=https' --max-time 60 "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.0/$package" -o "$RUNNER_TEMP/$package"
+          echo '908b1501bfb420bf7c8affb855534a9c407fd6099367bfb9f2f2dcb8e9799102bffb84518cde74c679bd76870247c6528683abdd620581bffa90f95d92d175aa'"  $RUNNER_TEMP/$package" | sha512sum -c -
+          tar -xzf "$RUNNER_TEMP/$package" -C "$RUNNER_TEMP"
+          export MAVEN_HOME="$RUNNER_TEMP/apache-maven-3.10.0"
+          echo "MAVEN_HOME=$MAVEN_HOME" >> "$GITHUB_ENV"
+          pwsh -NoProfile -File providers/scripts/test-cloud-providers.ps1 -Stage Prepare -Provider "$SELECTED_PROVIDER" -Java 21 -ExpectedSha "$EXPECTED_SHA"
+      - name: Validate federation inputs before authentication
+        shell: pwsh
+        working-directory: src
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          BIGQUERY_LOCATION: ${{ secrets.BIGQUERY_LOCATION }}
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+        run: ./providers/scripts/test-cloud-providers.ps1 -Stage Identity -Provider bigquery -Java 21 -ExpectedSha $env:EXPECTED_SHA
+      - name: Obtain federated credentials
+        id: federation
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: false
+          cleanup_credentials: true
+      - name: Verify both pool modes on Java 21
+        id: jdbc
+        shell: pwsh
+        working-directory: src
+        env:
+          APPROOK_IT_BIGQUERY_PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+          APPROOK_IT_BIGQUERY_LOCATION: ${{ secrets.BIGQUERY_LOCATION }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.federation.outputs.credentials_file_path }}
+        run: ./providers/scripts/test-cloud-providers.ps1 -Stage Live -Provider bigquery -Java 21 -ExpectedSha $env:EXPECTED_SHA
+      - name: Verify cleanup even if authentication failed
+        if: always()
+        working-directory: src
+        shell: pwsh
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.federation.outputs.credentials_file_path }}
+        run: ./providers/scripts/test-cloud-providers.ps1 -Stage Cleanup -Provider bigquery -Java 21 -ExpectedSha $env:EXPECTED_SHA
+
+  snowflake:
+    needs: preflight
+    if: >-
+      github.run_attempt == '1' && needs.preflight.result == 'success' &&
+      needs.preflight.outputs.run_id == github.run_id &&
+      needs.preflight.outputs.run_attempt == github.run_attempt &&
+      needs.preflight.outputs.sha == github.sha && github.sha == inputs.expected_sha &&
+      inputs.provider == 'snowflake' && needs.preflight.outputs.provider == 'snowflake' &&
+      github.repository == 'approok/AppRook' && github.ref == 'refs/heads/main'
+    environment: snowflake-live
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      result_21: ${{ steps.jdbc.outputs.result_21 }}
+    steps:
+      - *validate
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.sha }}
+          persist-credentials: false
+          path: src
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          overwrite-settings: false
+      - *prepare
+      - name: Verify both pool modes on Java 21
+        id: jdbc
+        shell: pwsh
+        working-directory: src
+        env:
+          SNOWFLAKE_TEST_HOST: ${{ secrets.SNOWFLAKE_TEST_HOST }}
+          SNOWFLAKE_IT_USER: ${{ secrets.SNOWFLAKE_IT_USER }}
+          SNOWFLAKE_IT_ROLE: ${{ secrets.SNOWFLAKE_IT_ROLE }}
+          SNOWFLAKE_IT_WAREHOUSE: ${{ secrets.SNOWFLAKE_IT_WAREHOUSE }}
+          SNOWFLAKE_IT_DB: ${{ secrets.SNOWFLAKE_IT_DB }}
+          SNOWFLAKE_IT_SCHEMA: ${{ secrets.SNOWFLAKE_IT_SCHEMA }}
+          SNOWFLAKE_IT_KEY_P8: ${{ secrets.SNOWFLAKE_IT_KEY_P8 }}
+          SNOWFLAKE_IT_KEY_PASSPHRASE: ${{ secrets.SNOWFLAKE_IT_KEY_PASSPHRASE }}
+        run: ./providers/scripts/test-cloud-providers.ps1 -Stage Live -Provider snowflake -Java 21 -ExpectedSha $env:EXPECTED_SHA
+      - name: Verify cleanup even if the test failed
+        if: always()
+        working-directory: src
+        shell: pwsh
+        run: ./providers/scripts/test-cloud-providers.ps1 -Stage Cleanup -Provider snowflake -Java 21 -ExpectedSha $env:EXPECTED_SHA
+
+  results:
+    needs: [preflight, bigquery, snowflake]
+    if: always()
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - *validate
+      - *source
+      - name: Require a fresh result for the selected provider
+        shell: pwsh
+        working-directory: src
+        env:
+          JOB_RESULTS: ${{ toJSON(needs) }}
+        run: ./providers/scripts/test-cloud-providers.ps1 -Stage Results

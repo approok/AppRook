@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -151,6 +153,28 @@ class CloudPoolCloseTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
+    void queryAndCompletionSharingOneFailureKeepOnlyIndependentCloseErrors(boolean failClose) {
+        var run = new Run(false, 2);
+        var reset = new SQLException("session reset");
+        run.pool.resetFailure = reset;
+        if (failClose) {
+            run.pool.failClose = true;
+            run.pool.stopFailure = new IllegalStateException("pool close");
+        }
+
+        Throwable error = run.failure();
+        assertSame(reset, run.queryError);
+        assertSame(reset, run.pool.completionFailure);
+        assertEquals(List.of(1), run.pool.completions);
+        assertEquals(List.of(false), run.pool.closedAtPhysicalClose);
+        run.assertReleased();
+        assertSame(reset, error);
+        assertEquals(failClose ? List.of(run.pool.closeFailure, run.pool.stopFailure) : List.of(),
+                Arrays.asList(error.getSuppressed()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     void rejectionAndInvalidConfigurationCannotCountAsFinishedPrefill(boolean reject) {
         var run = new Run(true, 2);
         if (reject) run.executor.shutdown();
@@ -265,7 +289,10 @@ class CloudPoolCloseTest {
                         } else {
                             queryError = result.cause();
                         }
-                        if (!dropResult) handler.handle(result);
+                        if (dropResult) return;
+                        // Queue delivery behind checkout completion on the same single-thread executor.
+                        if (pool.resetFailure != null) executor.execute(() -> handler.handle(result));
+                        else handler.handle(result);
                     }));
                     assertEquals(value, page.toJsonArray().getFirst().getInteger("ID"));
                     assertEquals(1, pool.getAvailableConnections().size());
@@ -318,6 +345,8 @@ class CloudPoolCloseTest {
         String fault = "";
         String pause = "";
         boolean failClose;
+        SQLException resetFailure;
+        volatile Throwable completionFailure;
         RuntimeException stopFailure;
 
         Pool(boolean prefill) {
@@ -328,6 +357,14 @@ class CloudPoolCloseTest {
             Connection connection = DriverManager.getConnection("jdbc:h2:mem:cloud");
             created.incrementAndGet();
             if (pause.equals("prefill")) blockDriver();
+            if (resetFailure != null) {
+                return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(),
+                        new Class<?>[] {Connection.class}, (proxy, method, args) -> {
+                            if (method.getName().equals("clearWarnings")) throw resetFailure;
+                            try { return method.invoke(connection, args); }
+                            catch (InvocationTargetException e) { throw e.getCause(); }
+                        });
+            }
             return connection;
         }
 
@@ -375,6 +412,7 @@ class CloudPoolCloseTest {
                     }
 
                     @Override public void completed(Throwable failure) {
+                        completionFailure = failure;
                         completions.add(index);
                         if (index == faultAt) {
                             switch (fault) {

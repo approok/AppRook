@@ -229,17 +229,18 @@ function New-Report([string] $Provider, [int] $Java) {
 }
 
 function Test-Reports {
+    $java = 21
     foreach ($provider in 'bigquery', 'snowflake') {
-        foreach ($java in 21, 25) {
-            $xml = New-Report $provider $java
-            $path = Join-Path $scratch "TEST-$(([xml]$xml).testsuite.name).xml"
+        $xml = New-Report $provider $java
+        $path = Join-Path $scratch "TEST-$(([xml]$xml).testsuite.name).xml"
+        try {
             Confirm-Rejected 'missing report' { Assert-CloudReport $path $provider $java 0 }
             Write-Fixture $path $xml
             Assert-CloudReport $path $provider $java 0
             Confirm-Rejected 'Maven failure' { Assert-CloudReport $path $provider $java 1 }
             $other = if ($provider -eq 'bigquery') { 'snowflake' } else { 'bigquery' }
             Confirm-Rejected 'other provider' { Assert-CloudReport $path $other $java 0 }
-            Confirm-Rejected 'wrong runtime' { Assert-CloudReport $path $provider (46 - $java) 0 }
+            Confirm-Rejected 'wrong runtime' { Assert-CloudReport $path $provider 25 0 }
             $first = [regex]::Match($xml, '(?s)<system-out>.*?</system-out>').Value
             $second = $first.Replace('true', 'false')
             $invalid = @{
@@ -274,6 +275,10 @@ function Test-Reports {
                 Write-Fixture $path $invalid[$key]
                 Confirm-Rejected "report $key" { Assert-CloudReport $path $provider $java 0 }
             }
+            Write-Fixture $path (New-Report $provider 25)
+            Confirm-Rejected 'Java 25 report' { Assert-CloudReport $path $provider $java 0 }
+            Confirm-Rejected 'Java 25 selection and report' { Assert-CloudReport $path $provider 25 0 }
+        } finally {
             [IO.File]::Delete($path)
         }
     }
@@ -339,22 +344,20 @@ function Test-Results($Context) {
     $selected = $Context.provider
     $other = if ($selected -eq 'snowflake') { 'bigquery' } else { 'snowflake' }
     $pre = @{ result='success'; run_id='101'; run_attempt='1'; provider=$selected; sha=$sha }
-    $jobs = @{ $selected = @{ result='success'; outputs=@{} }; $other = @{ result='skipped'; outputs=@{} } }
-    $outputs = $jobs[$selected].outputs
-    foreach ($java in 21, 25) { $outputs["result_$java"] = "101|1|$selected|$sha|$java|2/2" }
+    $value = "101|1|$selected|$sha|21|2/2"
+    $wrongJava = $value.Replace('|21|','|25|')
+    $outputs = @{result_21=$value}
+    $jobs = @{ $selected = @{ result='success'; outputs=$outputs }; $other = @{ result='skipped'; outputs=@{} } }
     Assert-CloudResults $Context $pre $jobs
-    $jobs[$selected].outputs = [ordered]@{result_25=$outputs.result_25; result_21=$outputs.result_21}
-    Assert-CloudResults $Context $pre $jobs
-    foreach ($key in 'result_21','result_25') {
-        $duplicate = if ($key -eq 'result_21') { $outputs.result_25 } else { $outputs.result_21 }
-        foreach ($bad in '', $duplicate,
-                $outputs[$key].Replace('101|','102|'), $outputs[$key].Replace('|1|','|2|'),
-                $outputs[$key].Replace($sha,'b' * 40), $outputs[$key].Replace($selected,$other),
-                $outputs[$key].Replace('2/2','1/2')) {
-            $jobs[$selected].outputs = $outputs.Clone()
-            $jobs[$selected].outputs[$key] = $bad
-            Confirm-Rejected "matrix $key" { Assert-CloudResults $Context $pre $jobs }
-        }
+    foreach ($bad in @{}, @{result_25=$wrongJava}, @{result_21=$value; result_25=$wrongJava},
+            @{result_21=$value; result_25=$value}, @{result_21=$value; result_25=''}) {
+        $jobs[$selected].outputs = $bad
+        Confirm-Rejected 'missing or extra result key' { Assert-CloudResults $Context $pre $jobs }
+    }
+    foreach ($bad in '', $wrongJava, $value.Replace('101|','102|'), $value.Replace('|1|','|2|'),
+            $value.Replace($sha,'b' * 40), $value.Replace($selected,$other), $value.Replace('2/2','1/2')) {
+        $jobs[$selected].outputs = @{result_21=$bad}
+        Confirm-Rejected 'invalid result_21' { Assert-CloudResults $Context $pre $jobs }
     }
     $jobs[$selected].outputs = $outputs
     foreach ($key in 'provider','sha','run_id','run_attempt','result') {
@@ -372,11 +375,10 @@ function Test-Results($Context) {
     $jobs[$other].result = 'skipped'
     $again = $Context.Clone()
     $again.run_attempt = '2'
-    foreach ($rerun in 'matrix','failed','all','summary') {
+    foreach ($rerun in 'preflight','failed','all','summary') {
         $fresh = $pre.Clone()
-        if ($rerun -eq 'all') { $fresh.run_attempt = '2' }
+        if ($rerun -in 'preflight','all') { $fresh.run_attempt = '2' }
         $jobs[$selected].outputs = $outputs.Clone()
-        if ($rerun -ne 'summary') { $jobs[$selected].outputs.result_25 = $outputs.result_25.Replace('|1|','|2|') }
         if ($rerun -in 'all','failed') { $jobs[$selected].outputs.result_21 = $outputs.result_21.Replace('|1|','|2|') }
         Confirm-Rejected "rerun $rerun" { Assert-CloudResults $again $fresh $jobs }
     }
@@ -422,6 +424,7 @@ function Test-Workflow {
     Confirm-Check ([regex]::Matches($yaml,'contents:\s*read').Count -eq 2) 'read grants'
     Confirm-Check ([regex]::Matches($yaml,'permissions:\s*\{\s*\}').Count -ge 2) 'empty permissions'
     Confirm-Check ($yaml -notmatch 'persist-credentials:\s*true|cancel-in-progress:\s*true|secrets\.GITHUB_TOKEN') 'job isolation'
+    Confirm-Check ($yaml -notmatch '\b(?:matrix|max-parallel)\s*:|\bmatrix[.\[]|\bresult_25\b') 'no Java matrix or Java 25 output'
     $jobs = [regex]::Matches($yaml, '(?ms)^  [\w-]+:[ \t]*\n.*?(?=^  [\w-]+:[ \t]*\n|\z)')
     foreach ($provider in 'bigquery','snowflake') {
         $blocks = @($jobs | Where-Object { $_.Value -match "environment:\s*(?:name:\s*)?$provider-live\b" })
@@ -434,8 +437,11 @@ function Test-Workflow {
             Confirm-Check ($condition -match $pattern) "$provider admission"
         }
         Confirm-Check ($condition -notmatch '\|\|') 'no alternative admission'
-        foreach ($pattern in 'fail-fast:\s*false', 'max-parallel:\s*1', 'timeout-minutes:\s*20',
-                'ubuntu-', 'persist-credentials:\s*false', '21[^\n]*25', 'always\(\)', 'result_21:', 'result_25:') {
+        $versions = [regex]::Matches($block, '(?m)^[ \t]*java-version:[ \t]*(.*)$')
+        Confirm-Check ($versions.Count -eq 1 -and $versions[0].Groups[1].Value -match
+            '^(?:21|"21"|''21'')[ \t]*(?:#.*)?$') "$provider Java 21 only"
+        Confirm-Check ([regex]::Matches($block, '(?m)^[ \t]*result_21:').Count -eq 1) "$provider single result_21"
+        foreach ($pattern in 'timeout-minutes:\s*20', 'ubuntu-', 'persist-credentials:\s*false', 'always\(\)') {
             Confirm-Check ($block -match $pattern) "$provider job"
         }
         if ($provider -eq 'snowflake') {
@@ -853,8 +859,22 @@ function Test-Processes {
     $writer = "$scratch/writer.cjs"
     Write-Fixture $writer @'
 const fs = require('node:fs');
-fs.writeFileSync('writer.pid', String(process.pid));
 setTimeout(() => fs.writeFileSync('report.xml', 'stale'), 3500);
+if (process.platform === 'win32' && process.argv[2] === 'exit') {
+    const parent = process.ppid;
+    process.kill(parent, 0);
+    // Record survival from the detached writer itself, only after its parent has exited.
+    const watch = setInterval(() => {
+        try { process.kill(parent, 0); }
+        catch (error) {
+            if (error.code !== 'ESRCH') throw error;
+            clearInterval(watch);
+            fs.writeFileSync('survived', String(process.pid));
+        }
+    }, 5);
+    watch.unref();
+}
+fs.writeFileSync('writer.pid', String(process.pid));
 '@
     Write-Fixture "$scratch/group.py" @'
 import os, sys
@@ -875,10 +895,13 @@ if (mode === 'clean') {
 if (mode === 'failure') process.exit(7);
 const child = group === 'other-group'
     ? spawn('python3', [wrapper, process.execPath, writer], {stdio:'ignore'})
-    : spawn(process.execPath, [writer], {stdio:'ignore', detached:group === 'other-session'});
+    : spawn(process.execPath, [writer, mode], {stdio:'ignore', detached:group === 'other-session', windowsHide:true});
 child.unref();
 const timer = setInterval(() => {
-    if (fs.existsSync('writer.pid') && mode === 'exit') process.exit(0);
+    if (mode === 'exit' && fs.existsSync('writer.pid') && fs.readFileSync('writer.pid','utf8') === String(child.pid)) {
+        process.kill(child.pid, 0);
+        process.exit(0);
+    }
 }, 10);
 setTimeout(() => process.exit(8), 15000);
 '@
@@ -886,10 +909,11 @@ setTimeout(() => process.exit(8), 15000);
     Confirm-Check ((Invoke-CloudProcess $clean ([TimeSpan]::FromSeconds(5)) ([Threading.CancellationToken]::None)) -eq 0) 'clean process'
     $failed = New-Child $node @($parent,'failure') $scratch
     Confirm-Check ((Invoke-CloudProcess $failed ([TimeSpan]::FromSeconds(5)) ([Threading.CancellationToken]::None)) -eq 7) 'process exit code'
-    $groups = if ($IsLinux) { 'same','other-group','other-session' } else { 'same' }
     $directories = @()
-    foreach ($group in $groups) {
-        foreach ($mode in 'exit','timeout','cancel') {
+    foreach ($mode in 'exit','timeout','cancel') {
+        $groups = if ($IsLinux) { 'same','other-group','other-session' }
+            elseif ($mode -eq 'exit') { 'other-session' } else { 'same' }
+        foreach ($group in $groups) {
             $dir = New-PrivateDirectory "$scratch/$group-$mode"
             $directories += $dir
             $start = New-Child $node @($parent,$mode,$group,$writer,"$scratch/group.py") $dir
@@ -899,6 +923,9 @@ setTimeout(() => process.exit(8), 15000);
                 if ($mode -eq 'cancel') { $source.CancelAfter(2000) }
                 Confirm-Rejected "surviving child $group $mode" { Invoke-CloudProcess $start $timeout $source.Token }
                 $childId = [int][IO.File]::ReadAllText("$dir/writer.pid")
+                if ($IsWindows -and $mode -eq 'exit') {
+                    Confirm-Check ([IO.File]::ReadAllText("$dir/survived") -ceq [string]$childId) 'writer outlived parent'
+                }
                 Confirm-Check ($null -eq (Get-Process -Id $childId -ErrorAction SilentlyContinue)) 'writer gone before return'
                 Confirm-Check (![IO.File]::Exists("$dir/report.xml")) 'no late write before return'
                 Write-Fixture "$dir/report.xml" 'second run'
@@ -914,8 +941,8 @@ setTimeout(() => process.exit(8), 15000);
 function Test-RunBoundary {
     # A disposable local clone lets the real source checks inspect HEAD, ignored and untracked files.
     $version = (& java -version 2>&1) -join ' '
-    Confirm-Check ($LASTEXITCODE -eq 0 -and $version -match 'version "(21|25)[."]') 'supported JDK'
-    $runtime = [int]$Matches[1]
+    Confirm-Check ($LASTEXITCODE -eq 0 -and $version -match 'version "21[."]') 'JDK 21 required'
+    $runtime = 21
     $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
     $head = git -C $repo rev-parse HEAD
     $tree = Join-Path $scratch 'checkout'
@@ -1021,8 +1048,12 @@ foreach ($file in $Report, "$directory/synthetic.txt", "$directory/fixture.dump"
         }
         Confirm-Check ([IO.File]::ReadAllText("$external/keep") -ceq 'preserve') 'outside tree intact'
     }
-    foreach ($values in @(@('',$runtime,$head), @('unknown',$runtime,$head), @('bigquery',17,$head), @('bigquery',$runtime,'abc'))) {
+    $journal.mode = 'normal'
+    $journal.calls = $journal.prepares = 0
+    foreach ($values in @(@('',$runtime,$head), @('unknown',$runtime,$head), @('bigquery',17,$head),
+            @('bigquery',25,$head), @('snowflake',25,$head), @('bigquery',$runtime,'abc'))) {
         Confirm-Rejected 'selection' { Invoke-CloudProvider @values -Root $tree }
+        Confirm-Check ($journal.prepares -eq 0 -and $journal.calls -eq 0) 'selection rejected before preparation'
     }
     $journal.mode = 'unknown'
     $journal.calls = $journal.prepares = 0
