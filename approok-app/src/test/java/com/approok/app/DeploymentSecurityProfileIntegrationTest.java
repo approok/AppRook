@@ -10,16 +10,29 @@ import com.approok.core.async.Handler;
 import com.approok.core.json.JsonObject;
 import com.approok.core.telemetry.RuntimeTracer;
 import com.approok.observability.OpenTelemetryTracingProvider;
+import jdk.jfr.Recording;
+import jdk.jfr.consumer.RecordingFile;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyStore;
+import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -164,6 +177,160 @@ class DeploymentSecurityProfileIntegrationTest {
         }
     }
 
+    @Test
+    void successfulCoreCallbackDeliveredAfterStopCannotResumeStartup() throws Exception {
+        try (var runtime = new RuntimeProbe("stop-before-core-delivery", settings(SecurityProfile.DEVELOPMENT))) {
+            var pendingCoreSuccess = new CompletableFuture<Runnable>();
+            runtime.deliverSuccessfulCore = action -> pendingCoreSuccess.complete(action);
+            var wrapper = launch(runtime, true, new ApplicationInitializer());
+            Runnable lateCallback = pendingCoreSuccess.get(8, SECONDS);
+            var deployedBus = runtime.eventBus();
+            assertNotNull(deployedBus);
+
+            runtime.stopAndWait();
+            assertFalse(runtime.getContextEventLoopGroup().isShuttingDown());
+            assertNull(runtime.tracer(), "the runtime must complete stop before the delayed callback");
+            assertThrows(IllegalStateException.class, () -> deployedBus.init(false));
+
+            try {
+                onContext(runtime, lateCallback);
+                drainApplicationLoops(runtime);
+
+                assertAll(
+                        () -> assertEquals(0, wrapper.successes.get(), "a stopped runtime must not report deployed"),
+                        () -> assertEquals(List.of(), runtime.attachments, "late Core success must not attach a tracer"),
+                        () -> assertNull(runtime.tracer(), "a stopped runtime must not retain an exporter"),
+                        () -> assertSame(deployedBus, runtime.eventBus()),
+                        () -> assertThrows(IllegalStateException.class, () -> deployedBus.init(false),
+                                "the late callback must leave the Core event bus stopped"));
+            } finally {
+                if (runtime.tracer() != null) runtime.stopAndWait();
+            }
+        }
+    }
+
+    @Test
+    void stoppingDuringQueuedTracingPreparationLeavesNoProviderOrSuccessNotification() throws Exception {
+        try (var runtime = new RuntimeProbe("stop-during-trace-preparation", settings(SecurityProfile.DEVELOPMENT))) {
+            var pendingCoreSuccess = new CompletableFuture<Runnable>();
+            runtime.deliverSuccessfulCore = action -> pendingCoreSuccess.complete(action);
+            var wrapper = launch(runtime, true, new ApplicationInitializer());
+            Runnable coreCallback = pendingCoreSuccess.get(8, SECONDS);
+            var workerTaskEntered = new CompletableFuture<Void>();
+            var releaseWorker = new CountDownLatch(1);
+            var blockedWorker = runtime.getWorkerEventLoopGroup().next().submit(() -> {
+                workerTaskEntered.complete(null);
+                assertTrue(releaseWorker.await(8, SECONDS), "the test must release the worker");
+                return null;
+            });
+
+            var stopped = new CompletableFuture<AsyncResult<Void>>();
+            try {
+                workerTaskEntered.get(8, SECONDS);
+                onContext(runtime, coreCallback);
+                onContext(runtime, () -> runtime.stopApplication(stopped::complete));
+            } finally {
+                releaseWorker.countDown();
+            }
+
+            blockedWorker.get(8, SECONDS);
+            var result = stopped.get(8, SECONDS);
+            assertTrue(result.succeeded(), () -> String.valueOf(result.cause()));
+            runtime.started = false;
+            drainApplicationLoops(runtime);
+
+            try {
+                assertAll(
+                        () -> assertEquals(0, wrapper.successes.get(),
+                                "stopping with tracing preparation queued must cancel startup"),
+                        () -> assertNull(runtime.tracer(), "late preparation must not leave an exporter attached"),
+                        () -> {
+                            for (var attachment : runtime.attachments) {
+                                assertNull(attachment.tracer().start(RuntimeTracer.Kind.HTTP_SERVER, "GET", null),
+                                        "any exporter created around stop must be closed");
+                            }
+                        });
+            } finally {
+                if (runtime.tracer() != null) runtime.stopAndWait();
+            }
+        }
+    }
+
+    private static void onContext(RuntimeProbe runtime, Runnable action) throws Exception {
+        var executed = new CompletableFuture<Void>();
+        runtime.runOnContext(ignored -> {
+            try {
+                action.run();
+                executed.complete(null);
+            } catch (Throwable failure) {
+                executed.completeExceptionally(failure);
+            }
+        });
+        executed.get(8, SECONDS);
+    }
+
+    private static void drainApplicationLoops(RuntimeProbe runtime) throws Exception {
+        runtime.getWorkerEventLoopGroup().next().submit(() -> {}).get(8, SECONDS);
+        runtime.getContextEventLoopGroup().next().submit(() -> {}).get(8, SECONDS);
+    }
+
+
+    @Test
+    @ResourceLock(Resources.SYSTEM_PROPERTIES)
+    void httpsTrustStoreReadsRunOnTheWorkerAndDeployedReturnsToTheCoreContext(@TempDir Path directory) throws Exception {
+        var trustStore = directory.resolve("synthetic-truststore.jks").toAbsolutePath().normalize();
+        var recordingFile = directory.resolve("https-exporter.jfr");
+        var password = "local-fixture".toCharArray();
+        var store = KeyStore.getInstance("JKS");
+        store.load(null, password);
+        try (var output = Files.newOutputStream(trustStore)) {
+            store.store(output, password);
+        }
+
+        var options = Map.of(
+                "javax.net.ssl.trustStore", trustStore.toString(),
+                "javax.net.ssl.trustStoreType", "JKS",
+                "javax.net.ssl.trustStorePassword", new String(password));
+        var previous = new HashMap<String, String>();
+        options.forEach((key, value) -> previous.put(key, System.setProperty(key, value)));
+        try (var runtime = new RuntimeProbe("https-exporter-thread", settings(SecurityProfile.DEVELOPMENT));
+                var recording = new Recording()) {
+            runtime.deliverSuccessfulCore = action -> runtime.runOnContext(ignored -> action.run());
+            Thread worker = runtime.getWorkerEventLoopGroup().next().submit(Thread::currentThread).get(8, SECONDS);
+            Thread context = runtime.getContextEventLoopGroup().next().submit(Thread::currentThread).get(8, SECONDS);
+            recording.enable("jdk.FileRead").withThreshold(Duration.ZERO);
+            recording.start();
+
+            var wrapper = launch(runtime, true, "https://127.0.0.1:1/v1/traces", new ApplicationInitializer());
+            assertSame(runtime, wrapper.started.get(8, SECONDS));
+            assertInstanceOf(OpenTelemetryTracingProvider.class, wrapper.tracerAtNotification);
+            recording.stop();
+            recording.dump(recordingFile);
+
+            var reads = RecordingFile.readAllEvents(recordingFile).stream()
+                    .filter(event -> "jdk.FileRead".equals(event.getEventType().getName()))
+                    .filter(event -> {
+                        String file = event.getString("path");
+                        return file != null && trustStore.equals(Path.of(file).toAbsolutePath().normalize());
+                    })
+                    .toList();
+            assertFalse(reads.isEmpty(), "HTTPS exporter preparation must exercise the synthetic truststore");
+            var readerThreadIds = reads.stream().map(event -> event.getThread().getJavaThreadId()).distinct().toList();
+
+            assertAll(
+                    () -> assertSame(context, runtime.threadBeforeCoreCallback, "Core should return on the test context"),
+                    () -> assertSame(context, wrapper.deployedThread, "deployed notification must keep the Core context"),
+                    () -> assertEquals(List.of(worker.threadId()), readerThreadIds,
+                            "all truststore reads must occur on the application worker, not the Core context"));
+        } finally {
+            previous.forEach((key, value) -> {
+                if (value == null) System.clearProperty(key);
+                else System.setProperty(key, value);
+            });
+        }
+    }
+
+
     private static void assertNoTrace(RuntimeProbe runtime) {
         assertAll(
                 () -> assertNull(runtime.tracerAtDeployEntry),
@@ -191,12 +358,17 @@ class DeploymentSecurityProfileIntegrationTest {
 
     private static Wrapper launch(RuntimeProbe runtime, boolean tracingEnabled, ApplicationInitializer initializer)
             throws Exception {
+        return launch(runtime, tracingEnabled, "http://127.0.0.1:1/v1/traces", initializer);
+    }
+
+    private static Wrapper launch(RuntimeProbe runtime, boolean tracingEnabled, String endpoint,
+            ApplicationInitializer initializer) throws Exception {
         var wrapper = new Wrapper();
         wrapper.setApplication(runtime);
         var config = new JsonObject().put("tracingConfig", new JsonObject()
                 .put("enabled", tracingEnabled)
                 .put("sampleRatio", 0.0)
-                .put("endpoint", "http://127.0.0.1:1/v1/traces"));
+                .put("endpoint", endpoint));
         initializer.setApplication(wrapper);
         initializer.setConfig(config);
         initializer.deploy();
@@ -265,6 +437,8 @@ class DeploymentSecurityProfileIntegrationTest {
         private volatile RuntimeTracer tracerBeforeCoreCallback;
         private volatile IllegalStateException coreFailure;
         private volatile boolean started;
+        private volatile Thread threadBeforeCoreCallback;
+        private Consumer<Runnable> deliverSuccessfulCore = Runnable::run;
 
         RuntimeProbe(String name, AppRookConfig configuration) {
             super(name, configuration);
@@ -283,8 +457,13 @@ class DeploymentSecurityProfileIntegrationTest {
             }
             super.<T>deploy(result -> {
                 started = result.succeeded();
-                tracerBeforeCoreCallback = tracer();
-                handler.handle(result);
+                Runnable deliver = () -> {
+                    threadBeforeCoreCallback = Thread.currentThread();
+                    tracerBeforeCoreCallback = tracer();
+                    handler.handle(result);
+                };
+                if (result.succeeded()) deliverSuccessfulCore.accept(deliver);
+                else deliver.run();
             });
         }
 
@@ -325,9 +504,11 @@ class DeploymentSecurityProfileIntegrationTest {
         private final AtomicInteger successes = new AtomicInteger();
         private final AtomicInteger failures = new AtomicInteger();
         private volatile RuntimeTracer tracerAtNotification;
+        private volatile Thread deployedThread;
 
         @Override
         public void deployed(WiApplication runtime) {
+            deployedThread = Thread.currentThread();
             tracerAtNotification = runtime.tracer();
             successes.incrementAndGet();
             started.complete(runtime);

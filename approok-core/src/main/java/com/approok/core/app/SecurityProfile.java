@@ -15,6 +15,18 @@ public enum SecurityProfile {
 	private static final String ENVIRONMENT_KEY = "APPROOK_SECURITY_PROFILE";
 	private static final Pattern ENVIRONMENT_REFERENCE = Pattern.compile("\\$ENV\\(([A-Za-z_][A-Za-z0-9_]*)\\)");
 
+	/**
+	 * Returns the profile selected for the application's deployment. Later changes to
+	 * the application's runtime settings leave this selection intact.
+	 *
+	 * @param application the application that owns the deployment
+	 * @return the validated deployment profile
+	 * @throws IllegalStateException if deployment has not selected a profile
+	 */
+	public static SecurityProfile forDeployment(WiApplication application) {
+		return application.deploymentSecurityProfile();
+	}
+
 	static SecurityProfile fromJson(String value) {
 		if (value != null && value.startsWith("$ENV")) {
 			var reference = ENVIRONMENT_REFERENCE.matcher(value);
