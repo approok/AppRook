@@ -17,6 +17,7 @@ import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.Cluster;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.cluster.discovery.Discovery.JoinSocketTracker;
+import com.approok.core.cluster.discovery.TCPDiscovery;
 import com.approok.core.message.AbstractInteractMessage;
 import com.approok.core.message.TCPMessage;
 import com.approok.core.socket.AbstractNetworkSocket;
@@ -75,7 +76,27 @@ public class CommunicationSpi {
     public boolean isCurrentClusterSender(AbstractInteractMessage message) {
         ClusterNode sender = message.getNodeId() == null ? null : cluster.getNodes().get(message.getNodeId());
         return sender != null && message.getSocket() != null && message.getSocket().isActive()
-                && sender.getComSocket() == message.getSocket();
+                && (sender.getComSocket() == message.getSocket() || usesTcpMemberAdmission()
+                        && getCommClients().get(sender.id()) == message.getSocket());
+    }
+
+    private boolean usesTcpMemberAdmission() {
+        return getConfig().isRequirePeerAuthentication() && cluster.getDiscoverySpi() instanceof TCPDiscovery;
+    }
+
+    static boolean admitNodeSocket(TCPDiscovery discovery, int messageCode, String nodeId, TCPMessageSocket socket) {
+        if (messageCode == TcpMessageCode.TCP_CLUSTER_NODE_COM_SOCKET_CREATED
+                && discovery.trackPendingJoinSocket(nodeId, socket)) {
+            return true;
+        }
+        socket.close();
+        return false;
+    }
+
+    private ChannelFuture acknowledgeNodeSocket(AbstractInteractMessage message) {
+        message.setNodeId(getContext().id()).setCode(TcpMessageCode.TCP_CLUSTER_NODE_COM_SOCKET_CREATED_OK)
+                .setPayload(Buffer.buffer(""));
+        return message.getSocket().writeAndFlush(message.serialize().toComBuff());
     }
 
     /**
@@ -170,6 +191,16 @@ public class CommunicationSpi {
 						try {
 							
 							String senderId = discMessage.getNodeId();
+							if (usesTcpMemberAdmission()) {
+								var discovery = (TCPDiscovery) cluster.getDiscoverySpi();
+								if (!admitNodeSocket(discovery, discMessage.getCode(), senderId, handlerClientConnected)) {
+									return;
+								}
+								acknowledgeNodeSocket(discMessage).addListener(written -> {
+									if (!written.isSuccess()) handlerClientConnected.close();
+								});
+								return;
+							}
 							var tracker = cluster.getDiscoverySpi() instanceof JoinSocketTracker candidate
 									&& candidate.isActiveServer() ? candidate : null;
 							if (discMessage.getCode() == TcpMessageCode.TCP_CLUSTER_NODE_COM_SOCKET_CREATED) {
@@ -190,10 +221,6 @@ public class CommunicationSpi {
 								return;
 							}
 
-							discMessage.setNodeId(getContext().id())
-									.setCode(TcpMessageCode.TCP_CLUSTER_NODE_COM_SOCKET_CREATED_OK)
-									.setPayload(Buffer.buffer(""));
-
 							if (tracker != null) {
 								handlerClientConnected.handler(message -> {
 									if (message.getCode() == TcpMessageCode.TCP_DISCOVERY_MESH_STATUS) {
@@ -203,7 +230,7 @@ public class CommunicationSpi {
 							} else {
 								handlerClientConnected.handler(mComMessageHandler::handle);
 							}
-							discMessage.getSocket().writeAndFlush(discMessage.serialize().toComBuff()).addListener(written -> {
+							acknowledgeNodeSocket(discMessage).addListener(written -> {
 								if (!written.isSuccess()) {
 									handlerClientConnected.close();
 									return;
@@ -350,24 +377,26 @@ public class CommunicationSpi {
             if (targetNode == null) throw new NullPointerException("targetNode is null");
             if (message == null) throw new NullPointerException("message is null");
             message.setNodeId(context.id());
-            if (targetNode.getComSocket() == null) {
+            var socket = targetNode.getComSocket();
+            if (socket == null) {
                 AbstractNetworkSocket<AbstractInteractMessage> fallback = getCommClients().get(targetNode.id());
-                if (fallback instanceof TCPMessageSocket socket && !socket.isShutdown()) {
-                    targetNode.setComSocket(socket);
+                if (fallback instanceof TCPMessageSocket available && !available.isShutdown()) {
+                    socket = available;
+                    targetNode.setComSocket(available);
                     cluster.getTopologyChangeHandler().topologyChanged(
                             com.approok.core.type.TopologyChangeEventType.NODE_RECONNECTED, targetNode);
                 }
             }
-            if (targetNode.getComSocket() == null)
+            if (socket == null)
                 throw new IllegalStateException("No comSocket for target node id=" + targetNode.id());
-            message.setSocket(targetNode.getComSocket());
+            message.setSocket(socket);
             if (request != null) {
                 if (mRequestQueue.putIfAbsent(message.getId(), request) != null)
                     throw new IllegalStateException("Request already pending: " + message.getId());
                 registered = true;
                 if (stopping) throw new IllegalStateException("Cluster communication stopped");
             }
-            ChannelFuture write = targetNode.getComSocket().writeAndFlush(message.serialize().toComBuff());
+            ChannelFuture write = socket.writeAndFlush(message.serialize().toComBuff());
             write.addListener(result -> {
                 if (!result.isSuccess() && request != null && mRequestQueue.remove(request.getId(), request))
                     request.handle(new TCPMessage(result.cause()));

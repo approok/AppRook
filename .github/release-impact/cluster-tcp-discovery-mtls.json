@@ -1,0 +1,80 @@
+{
+  "change": "Require mutual TLS for secure TCP discovery deployments",
+  "owner": "AppRook maintainers",
+  "next": "Verify coordinated certificate renewal and secure rollback before releasing 1.0.0.",
+  "impact": "feature",
+  "semver": "major",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Core validates the local TCP cluster settings before binding and associates Node channels with the same certificate identity authenticated by TCP discovery. Cluster members complete Node channel setup before exchanging EventBus messages.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/cluster/TcpClusterStartup.java",
+        "approok-core/src/main/java/com/approok/core/cluster/discovery/TCPDiscovery.java",
+        "approok-core/src/main/java/com/approok/core/cluster/discovery/TcpClusterCertificates.java",
+        "approok-core/src/main/java/com/approok/core/cluster/discovery/TcpMemberChannels.java",
+        "approok-core/src/main/java/com/approok/core/socket/spi/CommunicationSpi.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "The regression suite covers standalone and clustered local EventBus requests, cluster profiles and IDs, the first request across TCP discovery peers, mutual TLS, and leaf certificate renewal with the same member identity.",
+      "files": [
+        "approok-core/src/test/java/com/approok/core/cluster/TcpClusterSecurityContractTest.java",
+        "approok-core/src/test/java/com/approok/core/eventbus/EventBusLocalRequestTest.java",
+        "approok-core/src/test/java/com/approok/core/socket/tcp/ClusterTcpPeerAuthenticationTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The transport changes ship in the existing Core artifact."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The networking guide covers the deployment UUID, certificate identity and address verification.",
+      "files": ["docs/developer/configs/network.md"]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "The networking guide describes preparing secure settings, upgrading and restoring a verified configuration.",
+      "files": ["docs/developer/configs/network.md"]
+    },
+    "api": {
+      "state": "ready",
+      "note": "ClusterConfig exposes a stable cluster ID through getClusterId and setClusterId.",
+      "files": ["approok-core/src/main/java/com/approok/core/cluster/ClusterConfig.java"]
+    },
+    "configs": {
+      "state": "ready",
+      "note": "The networking guide lists the cluster setting and the Node and discovery transport requirements.",
+      "files": ["docs/developer/configs/network.md"]
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "The networking guide shows the JSON field and the Java setter for existing cluster deployments."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The guide includes the cluster ID setting and the tests read it from a startup configuration."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The networking guide carries the deployment guidance."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The regression tests exercise local application peers over both TCP transports."
+    },
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Call out the TCP discovery security requirements and the first EventBus request fix in the 1.0.0 release notes."
+    },
+    "migration": {
+      "state": "ready",
+      "note": "The networking guide describes preparing certificates, planning a coordinated restart and restoring a verified secure configuration.",
+      "files": ["docs/developer/configs/network.md"]
+    }
+  }
+}

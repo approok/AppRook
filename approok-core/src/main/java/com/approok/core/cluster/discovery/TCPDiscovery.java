@@ -19,6 +19,7 @@ import com.approok.core.socket.tcp.NetworkClientConfig;
 import com.approok.core.socket.tcp.TCPClient;
 import com.approok.core.socket.tcp.TCPMessageSocket;
 import com.approok.core.socket.tcp.TCPServer;
+import com.approok.core.type.AsyncMessageStatus;
 import com.approok.core.type.SocketConnectionState;
 import com.approok.core.type.TcpMessageCode;
 import com.approok.core.type.TopologyChangeEventType;
@@ -28,10 +29,15 @@ import com.approok.core.worker.QueueEntryImpl;
 import com.approok.core.worker.QueueWorker;
 import com.approok.core.worker.QueueWorkerExecution;
 
+import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.nio.NioEventLoopGroup;
+import io.netty.handler.ssl.SslHandler;
 
+import javax.net.ssl.SSLPeerUnverifiedException;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
@@ -39,8 +45,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** Discovers peers and manages cluster membership over TCP. */
-public class TCPDiscovery extends AbstractDiscovery {
+public class TCPDiscovery extends AbstractDiscovery implements Discovery.JoinSocketTracker {
 
+	private record LocalIdentity(String clusterId, String member) {}
+
+	private record TransportIdentity(String localMember, String remoteMember) {}
+
+	private volatile LocalIdentity localIdentity;
+	private volatile TcpMemberChannels secureChannels;
 	private TCPServer mTcpServer;
 	private volatile boolean stopped;
 	private ScheduledFuture<?> leaveCheck;
@@ -64,6 +76,23 @@ public class TCPDiscovery extends AbstractDiscovery {
 	}
 
 	@Override
+	public boolean isActiveServer() {
+		return secureChannels != null && !stopped;
+	}
+
+	@Override
+	public boolean trackPendingJoinSocket(String nodeId, TCPMessageSocket socket) {
+		var channels = secureChannels;
+		if (channels == null) return false;
+		try {
+			var identity = transportIdentity(socket);
+			return identity != null && channels.acceptIncoming(identity.remoteMember(), nodeId, socket);
+		} catch (SSLPeerUnverifiedException rejected) {
+			return false;
+		}
+	}
+
+	@Override
 	public synchronized void start(Handler<AsyncResult<Void>> handler) {
 		if (stopped) { handler.handle(Future.failedFuture("Discovery stopped")); return; }
 		getContext().logger().info("TcpDiscoverySpi started -> " + getConfig().getLocalAddress());
@@ -84,6 +113,12 @@ public class TCPDiscovery extends AbstractDiscovery {
 				new NioEventLoopGroup(), TCPServer.Kind.CLUSTER_DISCOVERY);
 
 		mTcpServer.onClientConnected(handlerClientConnected -> {
+			try {
+				transportIdentity(handlerClientConnected);
+			} catch (SSLPeerUnverifiedException rejected) {
+				handlerClientConnected.close();
+				return;
+			}
 
 			handlerClientConnected.onExceptionCaught(hndlrExc -> {
 				if (cluster().getOnExceptionCaught() != null) {
@@ -162,6 +197,7 @@ public class TCPDiscovery extends AbstractDiscovery {
 						try {
 							var settings = new NetworkClientConfig(getConfig().getClientConfig());
 							settings.setReconnectAttempts(0);
+							if (settings.isSsl()) settings.setHostnameVerification(true);
 							discoveryRemoteServer(discoveryTcpClient(address, settings)).onComplete(result -> {
 								event.release();
 								addressDone.run();
@@ -219,9 +255,8 @@ public class TCPDiscovery extends AbstractDiscovery {
             if (result.failed()) client.close();
         });
 
-		client.onConnected(hndlrConn -> {
-			if (promise.failed()) { hndlrConn.close(); return; }
-			TCPMessageSocket socket = (TCPMessageSocket) hndlrConn;
+		Handler<TCPMessageSocket> connected = socket -> {
+			if (stopped || promise.failed()) { client.close(); return; }
 			socket.handler(hndlrMessage -> {
 				receiveRemoteServerMessage(hndlrMessage).onSuccess(hadlerSuccess -> {
                     if (promise.tryComplete(client) || promise.succeeded())
@@ -239,9 +274,15 @@ public class TCPDiscovery extends AbstractDiscovery {
 						"An error occurred on the discovery connection socket -> " + sockeException.getMessage());
 			});
 
-			socket.onConnectionClosed(handlerCloseConnection -> {
+			var reconnect = socket.connectionClosed();
+			socket.onConnectionClosed(closed -> {
                 promise.tryFail(new java.io.IOException("Discovery connection closed before join completed"));
+				if (stopped) {
+					client.close();
+					return;
+				}
 				scheduleClosedNodeCheck();
+				if (promise.succeeded() && reconnect != null) reconnect.handle(closed);
 			});
 
 			// Send Cluster Discovery Request
@@ -259,25 +300,45 @@ public class TCPDiscovery extends AbstractDiscovery {
 				if (!wl.isSuccess()) {
 					promise.tryFail(wl.cause());
 				} else {
-					if (client.getConnectionState() == SocketConnectionState.RECONNECTED) {
-						Optional<ClusterNode> opNode = cluster().getNodes().values().stream()
-								.filter(p -> p.getDiscoverySocket() != null
-										&& p.getDiscoveryAddress().host().equals(socket.remoteAddress().getHostString())
-										&& p.getDiscoveryAddress().port() == socket.remoteAddress().getPort())
-								.findFirst();
-						if (opNode.isPresent()) {
-							opNode.get().setDiscoverySocket(socket);
-							reInitComSocket(opNode.get(), opNode.get().getComAddress(), hndlr -> {
+					if (code == TcpMessageCode.TCP_DISCOVERY_RECONNECT_INFO) {
+						var member = reconnectingPeer(socket);
+						if (member != null) {
+							if (!replaceDiscoverySocket(member, socket)) {
+								client.close();
+								return;
+							}
+							reInitComSocket(member, member.getComAddress(), hndlr -> {
 								if (hndlr.succeeded()) {
 									cluster().getTopologyChangeHandler()
-											.topologyChanged(TopologyChangeEventType.NODE_RECONNECTED, opNode.get());
+											.topologyChanged(TopologyChangeEventType.NODE_RECONNECTED, member);
 								} else {
 									getContext().logger().error(hndlr.cause());
 								}
 							});
+						} else if (secureChannels != null) {
+							client.close();
 						}
 					}
 
+				}
+			});
+		};
+		client.onConnected(socket -> {
+			var tls = socket.pipeline().get(SslHandler.class);
+			if (tls == null) {
+				completeDiscoveryTransport(client, socket, promise, connected);
+				return;
+			}
+			if (!"HTTPS".equals(tls.engine().getSSLParameters().getEndpointIdentificationAlgorithm())) {
+				promise.tryFail("TCP Discovery requires TLS endpoint verification");
+				client.close();
+				return;
+			}
+			tls.handshakeFuture().addListener(handshake -> {
+				if (handshake.isSuccess()) completeDiscoveryTransport(client, socket, promise, connected);
+				else {
+					promise.tryFail(handshake.cause());
+					client.close();
 				}
 			});
 		});
@@ -291,27 +352,112 @@ public class TCPDiscovery extends AbstractDiscovery {
 
 	}
 
+	private void completeDiscoveryTransport(TCPClient client, TCPMessageSocket socket, Promise<TCPClient> promise,
+			Handler<TCPMessageSocket> connected) {
+		try {
+			transportIdentity(socket);
+			connected.handle(socket);
+		} catch (SSLPeerUnverifiedException rejected) {
+			promise.tryFail(rejected);
+			client.close();
+		}
+	}
+
+	private TransportIdentity transportIdentity(TCPMessageSocket socket) throws SSLPeerUnverifiedException {
+		var tls = socket.pipeline().get(SslHandler.class);
+		if (tls == null) {
+			var local = socket.localAddress();
+			var remote = socket.remoteAddress();
+			if (localIdentity != null || getConfig().getServerConfig().isSsl() || local == null || remote == null
+					|| !local.getAddress().isLoopbackAddress() || !remote.getAddress().isLoopbackAddress()) {
+				throw new SSLPeerUnverifiedException("TCP cluster plaintext requires two loopback endpoints");
+			}
+			return null;
+		}
+		if (!tls.handshakeFuture().isSuccess()) {
+			throw new SSLPeerUnverifiedException("TCP cluster TLS handshake has not completed");
+		}
+		var expected = localIdentity;
+		if (expected == null) throw new SSLPeerUnverifiedException("TCP cluster TLS identity was not selected before startup");
+		var session = tls.engine().getSession();
+		var local = TcpClusterCertificates.member(session.getLocalCertificates(), expected.clusterId());
+		var remote = TcpClusterCertificates.member(session.getPeerCertificates(), expected.clusterId());
+		if (!expected.member().equals(local)) throw new SSLPeerUnverifiedException("TCP cluster local member identity changed");
+		if (local.equals(remote)) throw new SSLPeerUnverifiedException("TCP cluster peer has the local member identity");
+		return new TransportIdentity(local, remote);
+	}
+
+	private ClusterNode reconnectingPeer(TCPMessageSocket socket) {
+		var channels = secureChannels;
+		if (channels != null) {
+			try {
+				return channels.member(transportIdentity(socket).remoteMember());
+			} catch (SSLPeerUnverifiedException rejected) {
+				return null;
+			}
+		}
+		return cluster().getNodes().values().stream()
+				.filter(peer -> peer.getDiscoverySocket() != null && peer.getDiscoveryAddress() != null
+						&& peer.getDiscoveryAddress().host().equals(socket.remoteAddress().getHostString())
+						&& peer.getDiscoveryAddress().port() == socket.remoteAddress().getPort())
+				.findFirst().orElse(null);
+	}
+
+	private boolean replaceDiscoverySocket(ClusterNode member, TCPMessageSocket replacement) {
+		var channels = secureChannels;
+		if (channels == null) {
+			member.setDiscoverySocket(replacement);
+			return true;
+		}
+		try {
+			var identity = transportIdentity(replacement);
+			return identity != null && channels.replaceDiscovery(identity.remoteMember(), member, replacement);
+		} catch (SSLPeerUnverifiedException rejected) {
+			return false;
+		}
+	}
+
 	private void reInitComSocket(ClusterNode clusterNode, SocketAddress comAddress,
 			Handler<AsyncResult<Void>> handler) {
-
-		createComSocket(comAddress, hndlrCreate -> {
+		if (stopped) {
+			handler.handle(Future.failedFuture("Discovery stopped"));
+			return;
+		}
+		var discovery = clusterNode.getDiscoverySocket();
+		var previous = clusterNode.getComSocket();
+		if (secureChannels != null && previous != null && previous.isActive()) {
+			handler.handle(Future.succeededFuture());
+			return;
+		}
+		openMemberSocket(clusterNode, comAddress, hndlrCreate -> {
 			try {
 				if (hndlrCreate.succeeded()) {
+					TCPMessageSocket replacement = hndlrCreate.result();
+					var channels = secureChannels;
+					if (channels != null) {
+						if (installReconnectedMemberSocket(channels, clusterNode, discovery, previous, replacement)) {
+							if (previous != null) previous.close();
+							handler.handle(Future.succeededFuture());
+						} else {
+							replacement.close();
+							handler.handle(Future.failedFuture("TCP member admission changed during reconnect"));
+						}
+						return;
+					}
 
 					JsonObject request = new JsonObject().put("nodeId", getContext().id());
 
 					TCPMessage message = new TCPMessage().setCode(TcpMessageCode.TCP_COM_RECONNECT_INFO)
 							.setPayload(request.toBuffer());
 
-					TCPMessageSocket replacement = hndlrCreate.result();
 					if (stopped || cluster().getNodes().get(clusterNode.id()) != clusterNode) {
 						replacement.close();
 						handler.handle(Future.failedFuture("Discovery member left during reconnect"));
 						return;
 					}
-					TCPMessageSocket previous = clusterNode.getComSocket();
+					TCPMessageSocket oldSocket = clusterNode.getComSocket();
 					clusterNode.setComSocket(replacement);
-					if (previous != null && previous != replacement) previous.close();
+					if (oldSocket != null && oldSocket != replacement) oldSocket.close();
 					replacement.writeAndFlush(message.serialize().toComBuff()).addListener(written -> {
 						if (written.isSuccess()) handler.handle(Future.succeededFuture());
 						else {
@@ -330,12 +476,74 @@ public class TCPDiscovery extends AbstractDiscovery {
 
 	}
 
+	private boolean installReconnectedMemberSocket(TcpMemberChannels channels, ClusterNode member,
+			TCPMessageSocket discovery, TCPMessageSocket previous, TCPMessageSocket replacement) {
+		try {
+			return channels.replaceOutgoing(transportIdentity(replacement).remoteMember(), member,
+					discovery, previous, replacement);
+		} catch (SSLPeerUnverifiedException rejected) {
+			return false;
+		}
+	}
+
+	private void openMemberSocket(ClusterNode member, SocketAddress address,
+			Handler<AsyncResult<TCPMessageSocket>> handler) {
+		createComSocket(address, connected -> {
+			if (connected.failed()) {
+				handler.handle(connected);
+				return;
+			}
+			var socket = connected.result();
+			var ready = Promise.<TCPMessageSocket>promise();
+			ready.onComplete(handler);
+			try {
+				var discovery = member.getDiscoverySocket();
+				if (discovery == null || !Objects.equals(transportIdentity(discovery), transportIdentity(socket))) {
+					throw new SSLPeerUnverifiedException("Node TCP and TCP Discovery member identities differ");
+				}
+				var request = new TCPMessage().setCode(TcpMessageCode.TCP_CLUSTER_NODE_COM_SOCKET_CREATED)
+						.setNodeId(getContext().id());
+				var messages = socket.handler();
+				var timeout = socket.eventLoop().schedule(() -> ready.tryFail("Node TCP socket setup timed out"),
+						getConfig().getMessageResponseTimeout(), TimeUnit.MILLISECONDS);
+				ChannelFutureListener closed = ignored -> ready.tryFail(new IOException("Node TCP socket closed during setup"));
+				ready.onComplete(result -> {
+					timeout.cancel(false);
+					socket.closeFuture().removeListener(closed);
+					if (result.failed()) socket.close();
+				});
+				socket.handler(response -> {
+					if (response.getCode() != TcpMessageCode.TCP_CLUSTER_NODE_COM_SOCKET_CREATED_OK
+							|| !request.getId().equals(response.getId()) || !member.id().equals(response.getNodeId())
+							|| stopped || !socket.isActive()) {
+						ready.tryFail("Unexpected Node TCP socket setup acknowledgement");
+						return;
+					}
+					socket.handler(messages);
+					ready.tryComplete(socket);
+				});
+				socket.closeFuture().addListener(closed);
+				if (!ready.isComplated()) socket.writeAndFlush(request.serialize().toComBuff()).addListener(written -> {
+					if (!written.isSuccess()) ready.tryFail(written.cause());
+				});
+			} catch (SSLPeerUnverifiedException | RuntimeException failure) {
+				socket.close();
+				ready.tryFail(failure);
+			}
+		});
+	}
+
 	Future<SocketAddress> receiveRemoteServerMessage(AbstractInteractMessage message) {
 		Promise<SocketAddress> promise = Promise.promise();
 		try {
 			switch (message.getCode()) {
 			case TcpMessageCode.TCP_DISCOVERY_RESPONE: {
 				if (message.succeeded()) {
+					var channels = secureChannels;
+					if (channels != null) {
+						var discovery = (TCPMessageSocket) message.getSocket();
+						channels.expect(transportIdentity(discovery).remoteMember(), discovery, null);
+					}
 					message.setCode(TcpMessageCode.TCP_CLUSTER_JOIN_REQUEST)
 							.replySuccess(generateJoinRequest().toBuffer()).addListener(wl -> {
 								if (!wl.isSuccess()) {
@@ -387,6 +595,7 @@ public class TCPDiscovery extends AbstractDiscovery {
 			var stoppedDiscovery = Promise.<Void>promise();
 			shutdown = stoppedDiscovery.future();
 			stopped = true;
+			if (secureChannels != null) secureChannels.stop();
 			if (leaveCheck != null) leaveCheck.cancel(false);
 			var clients = stopDiscoveryClients();
 			mDiscoveryRequests.values().forEach(request -> request.tryFail(new IllegalStateException("Discovery stopped")));
@@ -431,16 +640,28 @@ public class TCPDiscovery extends AbstractDiscovery {
 							(Map<String, Object>) message.getPayload().toJsonArray().get(0));
 					var peer = ClusterNode.fromJson(remoteNodeDef);
 					peer.setDiscoverySocket((TCPMessageSocket) message.getSocket());
+					if (secureChannels != null) {
+						joinCluster(peer, () -> message.setCode(TcpMessageCode.TCP_JOIN_CLUSTER_DONE)
+								.replyAndTerminate(AsyncMessageStatus.SUCCEEDED, generateJoinRequest().toBuffer(), null),
+								result -> {
+									if (result.failed()) replyJoinFailure(message, result.cause());
+								});
+						break;
+					}
 					joinCluster(peer, true, handlerJoin -> {
 						if (handlerJoin.succeeded()) {
 							try {
-								message.setCode(TcpMessageCode.TCP_JOIN_CLUSTER_DONE)
-										.replySuccess(generateJoinRequest());
+									message.setCode(TcpMessageCode.TCP_JOIN_CLUSTER_DONE)
+										.replySuccess(generateJoinRequest()).addListener(written -> {
+											if (!written.isSuccess()) discardUnconfirmedMember(peer);
+										});
 							} catch (Exception e) {
-								message.setCode(TcpMessageCode.TCP_JOIN_CLUSTER_DONE).replyFail(e);
+									discardUnconfirmedMember(peer);
+									message.getSocket().close();
 							}
 						} else {
-							message.setCode(TcpMessageCode.TCP_JOIN_CLUSTER_DONE).replyFail(handlerJoin.cause());
+								message.setCode(TcpMessageCode.TCP_JOIN_CLUSTER_DONE).replyFail(handlerJoin.cause())
+										.addListener(written -> message.getSocket().close());
 						}
 					});
 					break;
@@ -450,8 +671,11 @@ public class TCPDiscovery extends AbstractDiscovery {
 							.filter(p -> p.id().equals(message.getPayload().toJsonObject().getString("nodeId")))
 							.findFirst();
 					if (opNode.isPresent()) {
-						getContext().logger().warn("Node reconnected -> " + opNode.get());
-						opNode.get().setDiscoverySocket((TCPMessageSocket) message.getSocket());
+						if (replaceDiscoverySocket(opNode.get(), (TCPMessageSocket) message.getSocket())) {
+							getContext().logger().warn("Node reconnected -> " + opNode.get());
+						} else {
+							message.getSocket().close();
+						}
 					}
 					break;
 				}
@@ -508,40 +732,90 @@ public class TCPDiscovery extends AbstractDiscovery {
 	@Override
 	public void leaveNode(Node node) {
 		if (stopped || !(node instanceof ClusterNode peer)) return;
-		var connection = peer.getComSocket();
-		if (connection != null && connection.isActive()) return;
-		if (cluster().getNodes().remove(peer.id(), peer)) {
-			var discoverySocket = peer.getDiscoverySocket();
-			if (discoverySocket != null) discoverySocket.close();
+		var channels = secureChannels;
+		if (channels != null) {
+			if (!channels.removeDisconnected(peer)) return;
+		} else {
+			var connection = peer.getComSocket();
+			if (connection != null && connection.isActive() || !cluster().getNodes().remove(peer.id(), peer)) return;
 			if (connection != null) cluster().getCommunicationSpi().getCommClients().remove(peer.id(), connection);
-			cluster().getTopologyChangeHandler().topologyChanged(TopologyChangeEventType.NODE_LEFT, peer);
 		}
+		var discoverySocket = peer.getDiscoverySocket();
+		if (discoverySocket != null) discoverySocket.close();
+		cluster().getTopologyChangeHandler().topologyChanged(TopologyChangeEventType.NODE_LEFT, peer);
 	}
 
 	@Override
 	public void joinCluster(ClusterNode node, boolean createCommSocket, Handler<AsyncResult<ClusterNode>> handler) {
-		createComSocket(node.getComAddress(), handlerCreateComSocket -> {
+		joinCluster(node, null, handler);
+	}
+
+	private void joinCluster(ClusterNode node, TcpMemberChannels.JoinConfirmation confirmation,
+			Handler<AsyncResult<ClusterNode>> handler) {
+		var channels = secureChannels;
+		TcpMemberChannels.Admission admission = null;
+		if (channels != null) {
+			try {
+				var discovery = node.getDiscoverySocket();
+				if (discovery == null || node.id() == null || node.id().isBlank()) {
+					throw new SSLPeerUnverifiedException("TCP cluster join requires a member on a verified Discovery session");
+				}
+				admission = channels.expect(transportIdentity(discovery).remoteMember(), discovery, node.id());
+			} catch (SSLPeerUnverifiedException rejected) {
+				handler.handle(Future.failedFuture(rejected));
+				return;
+			}
+		}
+		var pending = admission;
+		openMemberSocket(node, node.getComAddress(), handlerCreateComSocket -> {
 			if (handlerCreateComSocket.succeeded()) {
 				TCPMessageSocket connection = handlerCreateComSocket.result();
 				TCPMessageSocket discoveryConnection = node.getDiscoverySocket();
 				if (stopped || !connection.isActive() || discoveryConnection != null && !discoveryConnection.isActive()) {
 					connection.close();
+					if (pending != null) channels.abort(pending);
 					handler.handle(Future.failedFuture("Discovery connection closed during join"));
+					return;
+				}
+				if (pending != null) {
+					channels.confirm(pending, node, connection, confirmation).onComplete(result -> {
+						if (result.succeeded()) memberJoined(node, handler);
+						else handler.handle(Future.failedFuture(result.cause()));
+					});
 					return;
 				}
 				node.setComSocket(connection);
 				ClusterNode old = cluster().getNodes().put(node.id(), node);
 				if (old != null && old.getComSocket() != null && old.getComSocket() != connection)
 					old.getComSocket().close();
-				cluster().getTopologyChangeHandler().topologyChanged(TopologyChangeEventType.NODE_JOINED, node);
-				getContext().logger().info("Node [" + node + "] successfully joined to the cluster. ");
-				handler.handle(Future.succeededFuture(node));
+				memberJoined(node, handler);
 
 			} else {
+				if (pending != null) channels.abort(pending);
 				handler.handle(Future.failedFuture(handlerCreateComSocket.cause()));
 			}
 		});
 
+	}
+
+	private void memberJoined(ClusterNode node, Handler<AsyncResult<ClusterNode>> handler) {
+		cluster().getTopologyChangeHandler().topologyChanged(TopologyChangeEventType.NODE_JOINED, node);
+		getContext().logger().info("Node [" + node + "] successfully joined to the cluster. ");
+		handler.handle(Future.succeededFuture(node));
+	}
+
+	private void replyJoinFailure(AbstractInteractMessage message, Throwable cause) {
+		if (message.isTerminated() || !message.getSocket().isActive()) {
+			message.getSocket().close();
+			return;
+		}
+		message.setCode(TcpMessageCode.TCP_JOIN_CLUSTER_DONE).replyFail(cause)
+				.addListener(written -> message.getSocket().close());
+	}
+
+	private void discardUnconfirmedMember(ClusterNode member) {
+		var connection = member.getComSocket();
+		if (connection != null) connection.close().addListener(closed -> leaveNode(member));
 	}
 
 	@Override
@@ -571,6 +845,25 @@ public class TCPDiscovery extends AbstractDiscovery {
 
 	@Override
 	public void resetCommPort(Handler<AsyncResult<Void>> handler) {
+		if (getConfig().getServerConfig().isSsl()) {
+			try {
+				var node = cluster().getCommunicationSpi().getConfig();
+				String clusterId = cluster().getClusterConfig().getClusterId();
+				var stores = List.of(node.getServerConfig().getKeyStoreConfig(), node.getClientConfig().getKeyStoreConfig(),
+						getConfig().getServerConfig().getKeyStoreConfig(), getConfig().getClientConfig().getKeyStoreConfig());
+				String identity = TcpClusterCertificates.member(stores.getFirst(), clusterId);
+				for (var store : stores.subList(1, stores.size())) {
+					if (!identity.equals(TcpClusterCertificates.member(store, clusterId))) {
+						throw new SSLPeerUnverifiedException("Node TCP and TCP Discovery require the same local member identity");
+					}
+				}
+				localIdentity = new LocalIdentity(clusterId, identity);
+				secureChannels = new TcpMemberChannels(cluster());
+			} catch (Exception invalid) {
+				handler.handle(Future.failedFuture(new IllegalArgumentException("Cannot select the TCP cluster TLS identity", invalid)));
+				return;
+			}
+		}
 		handler.handle(Future.succeededFuture());
 
 	}
