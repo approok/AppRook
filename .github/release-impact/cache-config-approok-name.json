@@ -1,0 +1,81 @@
+{
+  "change": "Introduce AppRookCacheConfig as the public read-only cache configuration API",
+  "owner": "AppRook Core maintainers",
+  "next": "Carry the compatibility and migration notes into the 1.0.0 release notes.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Add the read-only API in Core and preserve the five WiCacheConfig declarations and existing creation, registration, and lookup signatures.",
+      "files": [
+        "approok-core/src/main/java/com/approok/cache/AppRookCacheConfig.java",
+        "approok-core/src/main/java/com/approok/cache/WiCacheConfig.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Cover existing signatures, configuration identity, precompiled and source consumers, registration boundaries, and Java and JSON round trips.",
+      "files": [
+        "approok-core/src/test/java/com/approok/cache/AppRookCacheConfigTest.java",
+        "approok-core/src/test/resources/cache-config-compatibility/LegacyCacheConfigConsumer.java",
+        "approok-core/src/test/resources/cache-config-compatibility/NewCacheConfigConsumer.java",
+        "approok-core/src/test/resources/cache-config-compatibility/RejectReadOnlyCacheCreation.java",
+        "approok-core/src/test/resources/cache-config-compatibility/RejectReadOnlyQueueCreation.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The existing com.approok:approok-core artifact supplies both names."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The cache configuration guide distinguishes reading settings, creating caches and queues, and lookup by name.",
+      "files": ["docs/developer/configs/runtime-and-cache.md"]
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The existing runtime and cache guide contains the Java usage."
+    },
+    "api": {
+      "state": "ready",
+      "note": "Javadoc describes the new read-only API and the 1.x support period for the deprecated name.",
+      "files": [
+        "approok-core/src/main/java/com/approok/cache/AppRookCacheConfig.java",
+        "approok-core/src/main/java/com/approok/cache/WiCacheConfig.java"
+      ]
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The existing concrete configuration types and settings stay in use."
+    },
+    "example": {
+      "state": "ready",
+      "note": "The stock-cache example reads and registers the same configuration object.",
+      "files": ["docs/developer/configs/runtime-and-cache.md"]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The existing JSON fields and concrete configuration types are retained."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The runtime and cache guide covers the API change."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The stock lesson demonstrates the new view using its existing configuration."
+    },
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook release maintainers",
+      "note": "Add the new Core type and the 1.x compatibility window to the 1.0.0 release notes."
+    },
+    "migration": {
+      "state": "ready",
+      "note": "Existing WiCacheConfig implementations remain supported throughout 1.x. New read sites can use AppRookCacheConfig on the same object.",
+      "files": ["docs/developer/configs/runtime-and-cache.md"]
+    }
+  }
+}

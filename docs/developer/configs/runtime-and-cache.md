@@ -44,9 +44,16 @@ This extract from the stock lesson registers a local cache on an already deploye
 
 ```java
 var config = new CacheConfig<Integer>("stock").setCacheMode(CacheMode.LOCAL);
+AppRookCacheConfig<Integer> settings = config;
+System.out.println(settings.getName());
+
 Promise<Cache<Integer>> created = Promise.promise();
 app.caching().createOrGetCache(config, created::complete);
 ```
+
+Since 1.0.0, use `AppRookCacheConfig<V>` to read settings from a `CacheConfig<V>`, `QueueCacheConfig<V>`, or an existing `WiCacheConfig<V>` implementation. The variable refers to the original configuration, so you can make further settings changes through the concrete type. Existing implementations and APIs using `WiCacheConfig<V>` remain supported throughout 1.x.
+
+Register a queue with `createOrGetQueueCache(queueConfig, handler)` using a `QueueCacheConfig<V>`. To look up an existing cache, use `getCache(String)` or pass an existing `WiCacheConfig<V>` to `getCache(WiCacheConfig<V>)`. Both look up the name and return `null` when it is absent. [Cache settings API](../../../approok-core/src/main/java/com/approok/cache/AppRookCacheConfig.java)
 
 | Choice at registration | Behavior |
 | --- | --- |
