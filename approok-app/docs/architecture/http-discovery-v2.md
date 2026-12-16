@@ -2,8 +2,6 @@
 
 This note documents how **HTTP Discovery V2** works in the current codebase: how nodes join, how the comm-socket **mesh** is built, how *node left* is detected, and how topology-change events propagate into caching and the event bus.
 
-> Scope: this reflects the current implementation as of 2026-02-23.
-
 ---
 
 ## Key concepts (what the terms mean in this codebase)
@@ -86,7 +84,17 @@ The joining node:
 2. Calls `POST joinRequest` with a *join entry* describing itself.
 3. Receives `{ token: ... }` (and sometimes `{ members: [...] }` immediately).
 
-If `members` is not returned immediately, the joiner polls `joinStatus` until a `result` list is available.
+If `members` is not returned immediately, the joiner calls `POST joinStatus` until a `result` list is available. A coordinator that supports long polling adds `joinStatusWaitMillis` to a pending `joinRequest` response. The joiner may send `{"token":"…","waitMillis":2000}` using `Connection: close`. The maximum hold is 2,000 ms.
+
+The coordinator holds at most one request per pending token and one deferred response per HTTP channel. It admits up to 32 deferred responses, including responses whose writes have not yet finished. When a token becomes active or the hold expires, the coordinator replies with the current status. A held status response includes `waited: true`. The HTTP hold lasts up to 2,000 ms. A stalled write is closed by the 2,250 ms resource deadline, measured from admission.
+
+Without negotiation, with no free slot, or while an earlier response on the channel is unfinished, the server returns the current status immediately. If another request arrives on a channel that already owns a deferred status response, the coordinator closes the channel before dispatching the later request. Ordinary sequential requests and the Discovery documentation routes continue to use their existing responses.
+
+The client counts time spent waiting toward the normal polling interval. One monotonic status deadline covers connection establishment, TLS negotiation, the response body and subsequent polls. A complete `202 pending` response closes that exchange and leaves the total deadline running. When the deadline expires, the active status exchange closes and no further status request is scheduled.
+
+A request without `waitMillis` or a request on a persistent HTTP connection returns the current status immediately. Older coordinators and clients continue using the original status requests. Closing a status channel cancels that wait. The token keeps its existing join expiry, and a later status request can use the same token until it expires. An expired or unknown token returns `404`. A coordinator shutdown clears the pending joins and their connections.
+
+For a planned rollback, pause new joiners while existing members finish their status and mesh work. Check that pending and active joins, held HTTP responses and provisional sockets have drained, or stop the coordinator and wait for it to close those resources. Restart the prior binary with its saved configuration after verifying the listener port is available. Verify that live peers reconnect and old tokens and departed consumers do not return before admitting new joiners.
 
 ### Step 2 — Discovery server enqueues join (single active joiner)
 

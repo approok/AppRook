@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -42,9 +43,19 @@ import com.approok.web.config.HttpClientConfig;
 import com.approok.web.config.HttpDiscoveryServerConfig;
 import com.approok.web.config.HttpServerConfig;
 import com.approok.web.http.HttpServer;
+import com.approok.web.http.HttpServerResponse;
 import com.approok.web.http.route.HttpRouter;
 
+import io.netty.channel.Channel;
+import io.netty.channel.ChannelDuplexHandler;
+import io.netty.channel.ChannelFutureListener;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelPromise;
+import io.netty.handler.codec.http.HttpRequest;
+import io.netty.handler.codec.http.HttpResponse;
 import io.netty.handler.codec.http.HttpScheme;
+import io.netty.handler.codec.http.LastHttpContent;
+import io.netty.util.ReferenceCountUtil;
 
 /**
  * V2 rewrite of HTTP-based discovery.
@@ -68,12 +79,17 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 	private final DiscoveryChannelCatalog channelCatalog;
 
 	private static final long QUEUE_WAIT_MILLIS = 120_000;
+	static final String JOIN_STATUS_WAIT_MILLIS = "joinStatusWaitMillis";
+	static final long MAX_JOIN_STATUS_WAIT_MILLIS = 2_000;
+	private static final long MAX_JOIN_STATUS_RESOURCE_MILLIS = 2_250;
+	private static final int MAX_HELD_JOIN_STATUSES = 32;
 	private enum JoinStage { PENDING, CONNECTING, DONE }
 
 	// Join state is accessed under this discovery instance's monitor.
 	private final Map<String, JoinAttempt> joinsByToken;
 	private final Map<String, JoinAttempt> joinsByNode;
 	private final Deque<JoinAttempt> joinQueue;
+	private final Set<JoinStatusWaiter> heldJoinStatuses = new HashSet<>();
 	private JoinAttempt activeJoin;
 	private final DefaultEventBusRegistryService evetBusRegistryService;
 
@@ -81,6 +97,64 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 	private volatile boolean admitted;
 	private Promise<Void> startup;
 	private Future<Void> shutdown;
+
+	private static final class JoinStatusChannel extends ChannelDuplexHandler {
+		private int unfinished;
+		private boolean finalResponse;
+		private boolean held;
+		private boolean closing;
+
+		boolean canHold() {
+			return unfinished == 1 && !held && !closing;
+		}
+
+		@Override
+		public void channelRead(ChannelHandlerContext ctx, Object message) {
+			if (message instanceof HttpRequest && !closing) {
+				if (held) {
+					closing = true;
+					ctx.close();
+				} else {
+					unfinished++;
+				}
+			}
+			if (closing) ReferenceCountUtil.release(message);
+			else ctx.fireChannelRead(message);
+		}
+
+		@Override
+		public void write(ChannelHandlerContext ctx, Object message, ChannelPromise promise) {
+			if (message instanceof HttpResponse response) finalResponse = response.status().code() >= 200;
+			if (finalResponse && message instanceof LastHttpContent) {
+				finalResponse = false;
+				promise = promise.unvoid();
+				promise.addListener(written -> {
+					if (written.isSuccess()) unfinished--;
+					else ctx.close();
+				});
+			}
+			ctx.write(message, promise);
+		}
+	}
+
+	private static final class JoinStatusWaiter {
+		final JoinAttempt attempt;
+		final HttpServerResponse response;
+		final Channel channel;
+		final long deadline;
+		ChannelFutureListener close;
+		ScheduledFuture<?> timer;
+		boolean dispatched;
+		boolean submitted;
+
+		JoinStatusWaiter(JoinAttempt attempt, HttpServerResponse response) {
+			this.attempt = attempt;
+			this.response = response;
+			this.channel = response.getChannelContext().channel();
+			this.deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(MAX_JOIN_STATUS_RESOURCE_MILLIS);
+		}
+	}
+
 
 	private static final class JoinAttempt {
 		final String token;
@@ -92,6 +166,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 		boolean provisional;
 		JsonObject progress;
 		ScheduledFuture<?> expiry;
+		JoinStatusWaiter statusWaiter;
 		long deadlineNanos;
 
 		JoinAttempt(ClusterNode candidate, boolean reconnect) {
@@ -321,10 +396,22 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 		}, getContext().getContextEventLoopGroup().next());
 	}
 
+	private void installJoinStatusChannels(HttpServer server) {
+		var previous = server.getClientConnected();
+		server.onClientConnected(socket -> {
+			var pipeline = socket.pipeline();
+			if (pipeline.get(JoinStatusChannel.class) != null) return;
+			if (previous != null) previous.handle(socket);
+			pipeline.addAfter("responseEncoder", "discoveryJoinStatus", new JoinStatusChannel());
+		});
+	}
+
+
 	private synchronized void listen(HttpServer server, DiscoveryDocs docs, Handler<AsyncResult<Void>> handler) {
 		if (stopped) { handler.handle(Future.failedFuture("Discovery stopped")); return; }
 		try {
 			if (docs != null) docs.install(server);
+			installJoinStatusChannels(server);
 			server.listen(bound -> {
 				if (bound.failed()) {
 					activeServer = false;
@@ -409,6 +496,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 					return;
 				}
 
+				long supportedWait = joinStatusWaitMillis(resp);
 				if (reconnect) {
 					// Reconnect path: server returned the full member list (same as normal join).
 					// Run the full mesh so this node re-establishes comm sockets to ALL cluster
@@ -450,7 +538,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 						mesh.build(token, reconnectMembers, reconnectMeshDone);
 					} else {
 						// No members yet — poll (same as normal join pending case)
-						httpDiscoveryClient.waitForJoinResult(token, 1000, QUEUE_WAIT_MILLIS, arList -> {
+						httpDiscoveryClient.waitForJoinResult(token, 1000, QUEUE_WAIT_MILLIS, supportedWait, arList -> {
 							if (arList.failed()) {
 								handler.handle(Future.failedFuture(arList.cause()));
 								return;
@@ -505,7 +593,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 					return;
 				}
 
-				httpDiscoveryClient.waitForJoinResult(token, 1000, QUEUE_WAIT_MILLIS, arList -> {
+				httpDiscoveryClient.waitForJoinResult(token, 1000, QUEUE_WAIT_MILLIS, supportedWait, arList -> {
 					if (arList.failed()) {
 						handler.handle(Future.failedFuture(arList.cause()));
 						return;
@@ -520,6 +608,10 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 		} catch (Exception e) {
 			handler.handle(Future.failedFuture(e));
 		}
+	}
+
+	private static long joinStatusWaitMillis(JsonObject offer) {
+		return offer.getValue(JOIN_STATUS_WAIT_MILLIS) instanceof Number millis ? millis.longValue() : 0;
 	}
 
 	private void scheduleReconnect(boolean reconnect, int attempt, Throwable cause, Handler<AsyncResult<Void>> handler) {
@@ -563,6 +655,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 		long timeout = httpDiscoveryServerConfig instanceof HttpDiscoveryServerConfig config
 				? config.getJoinTimeoutMillis() : HttpDiscoveryServerConfig.DEFAULT_JOIN_TIMEOUT_MILLIS;
 		armJoinTimeout(attempt, timeout);
+		wakeJoinStatus(attempt.statusWaiter);
 	}
 
 	private void armJoinTimeout(JoinAttempt attempt, long timeoutMillis) {
@@ -614,6 +707,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 		cancelJoinTimeout(attempt);
 		joinsByToken.remove(attempt.token, attempt);
 		joinsByNode.remove(attempt.candidate.id(), attempt);
+		wakeJoinStatus(attempt.statusWaiter);
 		if (attempt.stage == JoinStage.PENDING) joinQueue.remove(attempt);
 		if (activeJoin == attempt) activeJoin = null;
 		closePendingJoinSockets(attempt);
@@ -624,6 +718,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 			cancelJoinTimeout(attempt);
 			closePendingJoinSockets(attempt);
 		}
+		for (var waiter : List.copyOf(heldJoinStatuses)) waiter.channel.close();
 		joinsByToken.clear();
 		joinsByNode.clear();
 		joinQueue.clear();
@@ -1142,9 +1237,81 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 		String token = enqueueJoinRequest(joinEntry);
 		JoinAttempt attempt = joinsByToken.get(token);
 		var response = new JsonObject().put("status", "accepted").put("token", token);
-		if (attempt.stage != JoinStage.PENDING) response.put("members", generateJoinRequest());
+		if (attempt.stage == JoinStage.PENDING) response.put(JOIN_STATUS_WAIT_MILLIS, MAX_JOIN_STATUS_WAIT_MILLIS);
+		else response.put("members", generateJoinRequest());
 		return response;
 	}
+
+	/**
+	 * Holds one response on a closing HTTP channel while a join is queued. The slot
+	 * stays owned by that response through the last write or channel disposal.
+	 */
+	synchronized boolean awaitJoinStatus(String token, long requestedMillis, HttpServerResponse response) {
+		if (stopped || !activeServer || requestedMillis <= 0 || response.isKeepAlive()) return false;
+		var channel = response.getChannelContext().channel();
+		var requests = channel.pipeline().get(JoinStatusChannel.class);
+		if (!channel.isActive() || requests == null || !requests.canHold()
+				|| heldJoinStatuses.size() >= MAX_HELD_JOIN_STATUSES) return false;
+		var attempt = currentJoin(token);
+		if (attempt == null || attempt.stage != JoinStage.PENDING || attempt.statusWaiter != null) return false;
+
+		var waiter = new JoinStatusWaiter(attempt, response);
+		try {
+			waiter.timer = channel.eventLoop().schedule(() -> wakeJoinStatus(waiter),
+					Math.min(requestedMillis, MAX_JOIN_STATUS_WAIT_MILLIS), TimeUnit.MILLISECONDS);
+		} catch (RejectedExecutionException closed) {
+			return false;
+		}
+		attempt.statusWaiter = waiter;
+		heldJoinStatuses.add(waiter);
+		requests.held = true;
+		waiter.close = ignored -> releaseJoinStatus(waiter);
+		channel.closeFuture().addListener(waiter.close);
+		return true;
+	}
+
+	private synchronized void wakeJoinStatus(JoinStatusWaiter waiter) {
+		if (waiter == null || !heldJoinStatuses.contains(waiter) || waiter.dispatched) return;
+		waiter.dispatched = true;
+		waiter.timer.cancel(false);
+		try {
+			var loop = waiter.channel.eventLoop();
+			waiter.timer = loop.schedule(() -> waiter.channel.close(),
+					Math.max(0, waiter.deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+			loop.execute(() -> writeHeldJoinStatus(waiter));
+		} catch (RejectedExecutionException closed) {
+			waiter.channel.close();
+			if (!waiter.channel.isActive()) releaseJoinStatus(waiter);
+		}
+	}
+
+	private synchronized void writeHeldJoinStatus(JoinStatusWaiter waiter) {
+		if (!heldJoinStatuses.contains(waiter)) return;
+		if (!waiter.channel.isActive() || System.nanoTime() - waiter.deadline >= 0) {
+			waiter.channel.close();
+			return;
+		}
+		var status = getJoinStatus(waiter.attempt.token);
+		waiter.submitted = true;
+		try {
+			var write = HttpDiscoveryControllersV2.writeJoinStatus(waiter.response, status, true);
+			write.addListener(written -> {
+				if (written.isSuccess()) releaseJoinStatus(waiter);
+				else waiter.channel.close();
+			});
+		} catch (RuntimeException failure) {
+			waiter.channel.close();
+		}
+	}
+
+	private synchronized void releaseJoinStatus(JoinStatusWaiter waiter) {
+		if (!heldJoinStatuses.remove(waiter)) return;
+		if (waiter.attempt.statusWaiter == waiter) waiter.attempt.statusWaiter = null;
+		waiter.timer.cancel(false);
+		waiter.channel.closeFuture().removeListener(waiter.close);
+		if (!waiter.submitted) waiter.response.release();
+	}
+
 
 	/**
 	 * Returns the current join status.
