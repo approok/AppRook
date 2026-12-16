@@ -1,18 +1,24 @@
 # Snowflake provider
 
-The AppRook 0.2.1 release candidate includes the optional Snowflake adapter. Declare it explicitly alongside `com.approok.provider:provider` or an existing `com.approok:approok-all` dependency at the same AppRook version. Maven resolves Snowflake JDBC 4.4.1 through the adapter.
+The AppRook 1.0.0-SNAPSHOT source tree includes the optional Snowflake adapter. Declare it explicitly alongside `com.approok.provider:provider` or an existing `com.approok:approok-all` dependency at the same AppRook version. Maven resolves Snowflake JDBC 4.4.1 through the adapter.
 
 ```xml
 <dependency>
     <groupId>com.approok.provider</groupId>
     <artifactId>provider-snowflake</artifactId>
-    <version>0.2.1</version>
+    <version>1.0.0-SNAPSHOT</version>
 </dependency>
 ```
 
 The adapter uses the existing `sqlProvider()` builder.
 
-To try 0.2.1 before public package publication, install the aligned reactor from source. Use the same local Maven repository for the reactor and your consumer.
+To build the snapshot from this checkout, run the following command from the repository root with JDK 21 and Maven 3.10.0. Use the same local Maven repository for the reactor and your consumer.
+
+```sh
+mvn -B -ntp install
+```
+
+See the [0.2.1 candidate release notes](../../docs/developer/release-notes-0.2.1.md) for the original Snowflake adapter changes.
 
 ## Configuration
 
