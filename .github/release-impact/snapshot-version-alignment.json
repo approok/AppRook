@@ -1,0 +1,93 @@
+{
+  "change": "Align AppRook development builds with 1.0.0-SNAPSHOT",
+  "owner": "AppRook maintainers",
+  "next": "Verify the Java 21 reactor and standalone consumers against locally installed snapshot artifacts.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Align Maven versions and the Core runtime version constant.",
+      "files": [
+        "pom.xml",
+        "approok-core/src/main/java/com/approok/core/Context.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Use the Java 21 reactor verification and standalone cache and DuckDB checks.",
+      "files": [
+        "Recipes/espresso-menu-cache/src/main/java/MenuPriceCache.java",
+        "Recipes/page-through-a-sorted-cache-result/src/main/java/PageSortedCache.java",
+        "scripts/release-pilot/duckdb-consumer/src/main/java/example/DuckDbSmoke.java"
+      ]
+    },
+    "catalog": {
+      "state": "ready",
+      "note": "Publishable modules keep their artifact IDs and use the common development version.",
+      "files": [
+        "pom.xml",
+        "approok-all/pom.xml"
+      ]
+    },
+    "guide": {
+      "state": "ready",
+      "note": "Explain the Java 21 local build for the recipes and the stable benchmark filename.",
+      "files": [
+        "Recipes/espresso-menu-cache/README.md",
+        "Recipes/page-through-a-sorted-cache-result/README.md",
+        "benchmarks/README.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "Run the standalone recipes using Core installed from the same checkout.",
+      "files": [
+        "Recipes/espresso-menu-cache/README.md",
+        "Recipes/page-through-a-sorted-cache-result/README.md"
+      ]
+    },
+    "api": {
+      "state": "ready",
+      "note": "The deprecated version constant continues to equal APPROOK_VERSION.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/Context.java"
+      ]
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "Runtime configuration keys and values are unchanged."
+    },
+    "example": {
+      "state": "ready",
+      "note": "Use the checkout version in the two cache recipes and the DuckDB consumer.",
+      "files": [
+        "Recipes/espresso-menu-cache/pom.xml",
+        "Recipes/page-through-a-sorted-cache-result/pom.xml",
+        "scripts/release-pilot/duckdb-consumer/pom.xml"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The existing example configuration still applies."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "Development snapshots are installed locally."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The existing standalone examples cover the local development change."
+    },
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Include the final artifact coordinates in the 1.0.0 release notes."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "This change prepares the source checkout for local development."
+    }
+  }
+}

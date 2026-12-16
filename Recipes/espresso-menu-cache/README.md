@@ -24,11 +24,12 @@ private static int priceFor(String drink, Cache<Integer> prices, Menu menu) thro
 }
 ```
 
-Run these commands from this directory with JDK 25 and Maven in PowerShell or a POSIX shell. The launcher checks the price and read count after each call in the same JVM. [Full Java example](src/main/java/MenuPriceCache.java) · [Maven project](pom.xml)
+Run these commands from this directory with JDK 21 and Maven 3.10.0 in PowerShell or a POSIX shell. The launcher checks the price and read count after each call in the same JVM. [Full Java example](src/main/java/MenuPriceCache.java) · [Maven project](pom.xml)
 
 ```sh
+mvn -f ../../pom.xml -pl approok-core -am install -DskipTests
 mvn package dependency:copy-dependencies "-DincludeScope=runtime" "-DoutputDirectory=target"
 java -cp "target/*" MenuPriceCache
 ```
 
-The project uses AppRook Core 0.1.0. The release example shows how to create the same kind of local cache and wait for a write before reading it. [AppRook Core on Maven Central](https://repo.maven.apache.org/maven2/com/approok/approok-core/0.1.0/) · [Local cache example at v0.1.0](https://github.com/approok/AppRook/blob/v0.1.0/approok-examples/src/main/java/com/approok/examples/cache/LocalCacheExample.java)
+The first command installs the checkout's AppRook Core 1.0.0-SNAPSHOT in your local Maven repository. The AppRook Core 0.1.0 release example shows how to create the same kind of local cache and wait for a write before reading it. [AppRook Core on Maven Central](https://repo.maven.apache.org/maven2/com/approok/approok-core/0.1.0/) · [Local cache example at v0.1.0](https://github.com/approok/AppRook/blob/v0.1.0/approok-examples/src/main/java/com/approok/examples/cache/LocalCacheExample.java)

@@ -20,7 +20,7 @@ mvn -pl approok-web -am install -DskipTests
 mvn -f benchmarks/pom.xml package
 ```
 
-The classpath for every command below is `benchmarks/target/approok-benchmarks-0.2.1.jar:benchmarks/target/dependency/*` (use `;` on Windows). Set `APPROOK_BENCH_COMMIT=$(git rev-parse --short HEAD)` so result files record the commit.
+The classpath for every command below is `benchmarks/target/approok-benchmarks.jar:benchmarks/target/dependency/*` (use `;` on Windows). Set `APPROOK_BENCH_COMMIT=$(git rev-parse --short HEAD)` so result files record the commit.
 
 ## Roles
 

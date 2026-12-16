@@ -9,7 +9,7 @@ set -euo pipefail
 BENCH=${1:?b1 or b3}; shift
 WORKERS=${1:-2}; [ $# -gt 0 ] && shift
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-CP="$HERE/target/approok-benchmarks-0.2.1.jar:$HERE/target/dependency/*"
+CP="$HERE/target/approok-benchmarks.jar:$HERE/target/dependency/*"
 DATA=${DATA:-$HERE/target/mizan-data}
 HTTP_PORT=${HTTP_PORT:-18080}
 JAVA_OPTS=${JAVA_OPTS:--Xms512m -Xmx1g -XX:+UseG1GC}

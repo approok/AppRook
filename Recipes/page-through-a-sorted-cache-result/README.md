@@ -29,8 +29,9 @@ With `offset(2)`, the evaluator skips the first two rows. With `offset(6)`, it r
 
 ## Run it
 
-From this directory, run the command with JDK 25 and Maven. The example uses `com.approok:approok-core:0.1.0` and checks the exact sequence of IDs on each page. [Runnable Java example](src/main/java/PageSortedCache.java)
+From this directory, run these commands with JDK 21 and Maven 3.10.0. The first command installs AppRook Core 1.0.0-SNAPSHOT in your local Maven repository. The example checks the exact sequence of IDs on each page. [Runnable Java example](src/main/java/PageSortedCache.java)
 
 ```sh
+mvn -f ../../pom.xml -pl approok-core -am install -DskipTests
 mvn -q compile exec:java
 ```

@@ -7,7 +7,7 @@
 set -euo pipefail
 DATA=$(cd "${1:?data dir}" && pwd); RUNS=${2:-3}
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
-CP="$HERE/target/approok-benchmarks-0.2.1.jar:$HERE/target/dependency/*"
+CP="$HERE/target/approok-benchmarks.jar:$HERE/target/dependency/*"
 PSQL=(psql "${PGURL:?set PGURL}" -X -q -v ON_ERROR_STOP=1)
 OUT="$HERE/results/postgres"; mkdir -p "$OUT"
 now() { date +%s.%N; }

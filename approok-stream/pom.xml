@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>com.approok</groupId>
 		<artifactId>approok-build</artifactId>
-		<version>0.2.1</version>
+		<version>1.0.0-SNAPSHOT</version>
 	</parent>
 	<groupId>com.approok</groupId>
 	<artifactId>approok-stream</artifactId>
