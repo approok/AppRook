@@ -7,6 +7,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.approok.core.Context;
+import com.approok.core.app.WiApplication;
 import com.approok.core.json.JsonObject;
 import com.approok.core.telemetry.RuntimeTracer;
 import com.approok.core.telemetry.TraceContext;
@@ -55,7 +56,7 @@ public final class OpenTelemetryTracingProvider implements RuntimeTracer, AutoCl
      *
      * @param runtime the runtime that owns this component
      * @param settings the OTLP/HTTP exporter and sample settings
-     * @return the tracing adapter attached to the runtime
+     * @return the tracing adapter, closed if the runtime is already stopping
      */
     public static OpenTelemetryTracingProvider start(Context runtime, JsonObject settings) {
         String endpoint = settings.getString("endpoint", "http://127.0.0.1:4318/v1/traces");
@@ -70,9 +71,30 @@ public final class OpenTelemetryTracingProvider implements RuntimeTracer, AutoCl
                 .setResource(Resource.getDefault().merge(Resource.create(Attributes.of(AttributeKey.stringKey("service.name"), serviceName))))
                 .build();
         var tracing = new OpenTelemetryTracingProvider(runtime, sdk);
-        runtime.tracer(tracing);
-        runtime.getContextEventLoopGroup().terminationFuture().addListener(done -> tracing.close());
-        return tracing;
+        try {
+            if (tracing.attach()) {
+                runtime.getContextEventLoopGroup().terminationFuture().addListener(done -> tracing.close());
+            } else {
+                tracing.close();
+            }
+            return tracing;
+        } catch (RuntimeException | Error failure) {
+            tracing.close();
+            throw failure;
+        }
+    }
+
+    private boolean attach() {
+        var stopping = new AtomicBoolean();
+        if (runtime instanceof WiApplication application) {
+            application.onStopping(() -> stopping.set(true));
+        }
+        // Runtime shutdown takes its tracer under the same monitor.
+        synchronized (runtime) {
+            if (stopping.get() || runtime.getContextEventLoopGroup().isShuttingDown()) return false;
+            runtime.tracer(this);
+            return true;
+        }
     }
 
     @Override
@@ -110,12 +132,17 @@ public final class OpenTelemetryTracingProvider implements RuntimeTracer, AutoCl
 
     private CompletableResultCode shutdown() {
         if (closed.compareAndSet(false, true)) {
-            if (runtime.tracer() == this) runtime.tracer(null);
-            var stopping = provider.shutdown();
-            stopping.whenComplete(() -> {
-                if (stopping.isSuccess()) shutdownComplete.succeed();
-                else shutdownComplete.fail();
-            });
+            try {
+                synchronized (runtime) {
+                    if (runtime.tracer() == this) runtime.tracer(null);
+                }
+            } finally {
+                var stopping = provider.shutdown();
+                stopping.whenComplete(() -> {
+                    if (stopping.isSuccess()) shutdownComplete.succeed();
+                    else shutdownComplete.fail();
+                });
+            }
         }
         return shutdownComplete;
     }

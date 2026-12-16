@@ -1,0 +1,85 @@
+{
+  "change": "Expose the selected deployment profile and defer OTLP tracing setup",
+  "owner": "AppRook maintainers",
+  "next": "Record the trace startup timing in the 1.0.0 release notes.",
+  "impact": "feature",
+  "semver": "major",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "The Core accessor reads the startup selection. The App launcher prepares configured OTLP tracing on a worker after runtime deployment succeeds, resumes the deployment callback on its context, and cancels pending startup at shutdown.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/app/SecurityProfile.java",
+        "approok-app/src/main/java/com/approok/app/ApplicationInitializer.java",
+        "approok-observability/src/main/java/com/approok/observability/OpenTelemetryTracingProvider.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Integration coverage checks profile stability, tracing startup order and callback context, failure cleanup, pending startup cancellation and repeated local stop.",
+      "files": [
+        "approok-app/src/test/java/com/approok/app/DeploymentSecurityProfileIntegrationTest.java",
+        "approok-app/src/test/java/com/approok/app/SecurityProfileStartupIntegrationTest.java",
+        "approok-examples/src/test/java/com/approok/examples/observability/TracingConfigTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The change ships in the existing Core and App artifacts."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The observability guide describes the tracing activation boundary and Java profile accessor.",
+      "files": [
+        "docs/developer/configs/operations.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "The guide explains how to generate and verify spans after startup.",
+      "files": [
+        "docs/developer/configs/operations.md"
+      ]
+    },
+    "api": {
+      "state": "ready",
+      "note": "SecurityProfile.forDeployment(WiApplication) reads the profile selected by Core and reports access before selection.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/app/SecurityProfile.java"
+      ]
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The launcher uses the existing profile and tracing settings."
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "Existing tracing examples generate requests after deployment."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The tracing startup section uses its existing fields."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The product observability guide covers the changed startup behavior."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The existing tracing lesson demonstrates spans from requests after startup."
+    },
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "List the Java accessor and the tracing startup boundary for 1.0.0."
+    },
+    "migration": {
+      "state": "ready",
+      "note": "Generate traffic after deployment to verify configured tracing with existing settings.",
+      "files": [
+        "docs/developer/configs/operations.md"
+      ]
+    }
+  }
+}

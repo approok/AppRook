@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -45,6 +46,7 @@ import com.approok.core.log.FileLogOutputProvider;
 import com.approok.core.log.LogOutputProvider;
 import com.approok.core.log.Logger;
 import com.approok.core.telemetry.TelemetryConfig;
+import com.approok.core.telemetry.TraceContext;
 import com.approok.core.telemetry.WiTelemetryConfig;
 import com.approok.core.type.AuthType;
 import com.approok.core.type.NodeType;
@@ -73,6 +75,8 @@ import com.approok.web.config.HttpServerConfig;
 import com.approok.web.log.WebLogOutputConfig;
 import com.approok.web.log.WebLogOutputProvider;
 
+import io.netty.util.internal.ThreadExecutorMap;
+
 /**
  * Loads launch arguments and configuration, creates the configured runtime type, then dispatches
  * lifecycle hooks. Use {@link AbstractApplication#init(Class, String[])} for ordinary launches.
@@ -97,6 +101,8 @@ public class ApplicationInitializer {
 	private ManagementConfig managementConfig;
 	private final List<FileLogOutputProvider> configuredJsonLogOutputs = new ArrayList<>();
 	private boolean startupCompleted;
+	private volatile boolean startupCancelled;
+	private Runnable startupTracing;
 	private JsonObject metricsConfig;
 	private JsonObject healthConfig;
 
@@ -543,14 +549,13 @@ public class ApplicationInitializer {
 	}
 
 	private void reportStartupFailure(Throwable failure) {
-		reportStartupFailure(failure, null);
-	}
-
-	private void reportStartupFailure(Throwable failure, Runnable stopTracing) {
 		List<FileLogOutputProvider> outputs;
+		Runnable stopTracing;
 		synchronized (this) {
-			if (startupCompleted) return;
+			if (startupCompleted || startupCancelled) return;
 			startupCompleted = true;
+			stopTracing = startupTracing;
+			startupTracing = null;
 			outputs = List.copyOf(configuredJsonLogOutputs);
 			configuredJsonLogOutputs.clear();
 		}
@@ -558,7 +563,9 @@ public class ApplicationInitializer {
 			if (stopTracing != null) stopTracing.run();
 		} finally {
 			Runnable closeFiles = () -> FileLogOutputProvider.closeJsonOutputs(outputs,
-					ignored -> getApplication().onBuildException(failure));
+					ignored -> {
+						if (!startupCancelled) getApplication().onBuildException(failure);
+					});
 			var runtime = getApplication().getApplication();
 			if (runtime == null) closeFiles.run();
 			else runtime.drainLogOutputs(ignored -> closeFiles.run());
@@ -566,18 +573,37 @@ public class ApplicationInitializer {
 	}
 
 	private boolean reportDeployed(WiApplication deployed) {
-		synchronized (this) {
-			if (startupCompleted) return false;
-			startupCompleted = true;
-			configuredJsonLogOutputs.clear();
-		}
+		if (startupCancelled) return false;
+		AbstractApplication recipient;
 		try {
-			getApplication().deployed(deployed);
+			recipient = getApplication();
+		} catch (RuntimeException | Error failure) {
+			reportStartupFailure(failure);
+			return false;
+		}
+		if (!beginDeploymentNotification()) return false;
+		try {
+			recipient.deployed(deployed);
 			return true;
 		} catch (RuntimeException | Error failure) {
 			deployed.logger().error(failure);
 			return false;
 		}
+	}
+
+	// Serialize admission to the notification with stop without holding the monitor in user code.
+	private synchronized boolean beginDeploymentNotification() {
+		if (startupCompleted || startupCancelled) return false;
+		startupCompleted = true;
+		startupTracing = null;
+		configuredJsonLogOutputs.clear();
+		return true;
+	}
+
+	private synchronized void cancelStartup() {
+		startupCancelled = true;
+		startupTracing = null;
+		configuredJsonLogOutputs.clear();
 	}
 
 	private void initLogProviders(WiApplication application, Logger logger) {
@@ -647,43 +673,85 @@ public class ApplicationInitializer {
 		if (!configuredJsonLogOutputs.isEmpty()) {
 			runtime.setConfiguredJsonLogOutputs(configuredJsonLogOutputs);
 		}
-		Runnable stopTracing = startConfiguredTracing(runtime);
+		runtime.onStopping(this::cancelStartup);
+		if (startupCancelled) return;
 		try {
 			runtime.deploy(handlerdeploy -> {
+				if (startupCancelled) return;
 				if (handlerdeploy.failed()) {
-					reportStartupFailure(handlerdeploy.cause(), stopTracing);
+					reportStartupFailure(handlerdeploy.cause());
 					return;
 				}
-				try {
-					if (handlerdeploy.result() instanceof ManagementApplication management) {
-						var catalog = management.getRouteCatalog();
-						String root = catalog.rootPath().equals("/") ? "" : catalog.rootPath();
-						management.logger().info("AppRook Management console at " + catalog.endpoint() + root + "/ui/");
-					}
-					initLogProviders(runtime, runtime.logger());
-					completeDeployment(handlerdeploy.result(), metricsConfig);
-				} catch (RuntimeException | Error failure) {
-					reportStartupFailure(failure, stopTracing);
-				}
+				startConfiguredTracing(runtime, handlerdeploy.result());
 			});
 		} catch (RuntimeException | Error failure) {
-			reportStartupFailure(failure, stopTracing);
+			reportStartupFailure(failure);
 		}
 	}
 
-	private Runnable startConfiguredTracing(WiApplication runtime) {
+	private void startConfiguredTracing(WiApplication runtime, WiApplication deployed) {
 		try {
 			JsonObject settings = getConfig().getJsonObject("tracingConfig");
 			if (settings != null && Boolean.TRUE.equals(settings.getValue("enabled"))) {
-				var provider = OpenTelemetryTracingProvider.start(runtime, settings);
-				return provider::close;
+				SecurityProfile.forDeployment(runtime);
+				Executor callback = deploymentCallbackExecutor(runtime);
+				runtime.runOnWorker(ignored -> prepareTracing(runtime, deployed, settings, callback));
+				return;
+			}
+		} catch (RuntimeException failed) {
+			runtime.logger().warn("Cannot start OpenTelemetry tracing. " + failed.getMessage());
+		}
+		finishDeployment(runtime, deployed);
+	}
+
+	private void prepareTracing(WiApplication runtime, WiApplication deployed, JsonObject settings, Executor callback) {
+		if (startupCancelled) return;
+		try {
+			var provider = OpenTelemetryTracingProvider.start(runtime, settings);
+			synchronized (this) {
+				if (startupCancelled || startupCompleted) return;
+				startupTracing = provider::close;
 			}
 		} catch (NoClassDefFoundError unavailable) {
 			runtime.logger().warn("Cannot start OpenTelemetry tracing. Add approok-observability and its dependencies to the runtime classpath.");
 		} catch (RuntimeException failed) {
 			runtime.logger().warn("Cannot start OpenTelemetry tracing. " + failed.getMessage());
+		} catch (Error failed) {
+			resumeDeployment(callback, () -> reportStartupFailure(failed));
+			return;
 		}
-		return null;
+		resumeDeployment(callback, () -> finishDeployment(runtime, deployed));
+	}
+
+	private void resumeDeployment(Executor callback, Runnable continuation) {
+		if (startupCancelled) return;
+		try {
+			callback.execute(TraceContext.wrap(continuation));
+		} catch (RejectedExecutionException unavailable) {
+			reportStartupFailure(unavailable);
+		}
+	}
+
+	private static Executor deploymentCallbackExecutor(WiApplication runtime) {
+		// Bind completion may arrive on the listening server's own Netty event loop.
+		var executor = ThreadExecutorMap.currentExecutor();
+		if (executor != null) return executor;
+		return action -> runtime.runOnContext(ignored -> action.run());
+	}
+
+	private void finishDeployment(WiApplication runtime, WiApplication deployed) {
+		if (startupCancelled) return;
+		try {
+			if (deployed instanceof ManagementApplication management) {
+				var catalog = management.getRouteCatalog();
+				String root = catalog.rootPath().equals("/") ? "" : catalog.rootPath();
+				management.logger().info("AppRook Management console at " + catalog.endpoint() + root + "/ui/");
+			}
+			initLogProviders(runtime, runtime.logger());
+			completeDeployment(deployed, metricsConfig);
+		} catch (RuntimeException | Error failure) {
+			reportStartupFailure(failure);
+		}
 	}
 
 	private JsonObject configuredOutput(String name) {
@@ -711,11 +779,13 @@ public class ApplicationInitializer {
 	}
 
 	private void startOutputsAndComplete(WiApplication deployed, JsonObject metricsSettings, JsonObject healthSettings) {
+		if (startupCancelled) return;
 		HealthLifecycle health = healthSettings == null ? null : startHealth(deployed, healthSettings);
-		PrometheusMetricsProvider provider = null;
-		if (metricsSettings != null) {
+		Runnable closeMetrics = null;
+		if (metricsSettings != null && !startupCancelled) {
 			try {
-				provider = PrometheusMetricsProvider.start(deployed, metricsSettings);
+				var provider = PrometheusMetricsProvider.start(deployed, metricsSettings);
+				closeMetrics = provider::close;
 				deployed.logger().info("AppRook Prometheus metrics at " + provider.address() + "/metrics");
 			} catch (NoClassDefFoundError unavailable) {
 				deployed.logger().warn("Cannot start Prometheus metrics. Add approok-observability to the runtime classpath.");
@@ -723,31 +793,38 @@ public class ApplicationInitializer {
 				deployed.logger().warn("Cannot start Prometheus metrics. " + failed.getMessage());
 			}
 		}
+		var metricsCleanup = closeMetrics;
 		try {
-			deployed.runOnContext(done -> notifyDeployed(deployed, health));
+			if (startupCancelled) closeStartupOutputs(health, metricsCleanup);
+			else deployed.runOnContext(ignored -> notifyDeployed(deployed, health, metricsCleanup));
 		} catch (RejectedExecutionException unavailable) {
 			try {
-				try {
-					if (health != null) health.close().run();
-				} finally {
-					if (provider != null) provider.close();
-				}
+				closeStartupOutputs(health, metricsCleanup);
 			} finally {
 				reportStartupFailure(unavailable);
 			}
 		}
 	}
 
-	private void notifyDeployed(WiApplication deployed, HealthLifecycle health) {
+	private void notifyDeployed(WiApplication deployed, HealthLifecycle health, Runnable closeMetrics) {
+		boolean ready = false;
 		try {
-			if (reportDeployed(deployed)) {
+			if (reportDeployed(deployed) && !startupCancelled) {
 				if (health != null) health.ready().run();
-			} else if (health != null) {
-				Thread.startVirtualThread(health.close());
+				ready = true;
 			}
-		} catch (RuntimeException | Error failure) {
-			if (health != null) Thread.startVirtualThread(health.close());
-			throw failure;
+		} finally {
+			if (!ready && (health != null || closeMetrics != null)) {
+				Thread.startVirtualThread(() -> closeStartupOutputs(health, closeMetrics));
+			}
+		}
+	}
+
+	private static void closeStartupOutputs(HealthLifecycle health, Runnable closeMetrics) {
+		try {
+			if (health != null) health.close().run();
+		} finally {
+			if (closeMetrics != null) closeMetrics.run();
 		}
 	}
 
