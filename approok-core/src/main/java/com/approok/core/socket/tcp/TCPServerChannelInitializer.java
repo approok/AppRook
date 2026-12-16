@@ -26,7 +26,7 @@ public class TCPServerChannelInitializer
 	}
 
 	TCPServerChannelInitializer(TCPServer server, TCPServerConfig serverConfig, TCPListenerMetrics listener) {
-		super(server, serverConfig, server.clusterMessages() != null && server.clusterMessages().requiresAuthentication());
+		super(server, serverConfig, server.requiresPeerAuthentication());
 		this.listener = listener;
 		this.maxInboundFrameBytes = serverConfig.getMaxInboundFrameBytes();
 		this.clusterMessages = server.clusterMessages();

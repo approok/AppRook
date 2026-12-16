@@ -8,6 +8,7 @@ Omit `clusterConfig` for a standalone application. When you include it, the init
 
 | Path under `clusterConfig` | Choices and behavior |
 | --- | --- |
+| `clusterId` | Stable deployment ID shared by the cluster members. Use a canonical lowercase UUID and keep it when changing `clusterName`. |
 | `discoverySpiConfig.discoveryType` | `TCP` (default) or `HTTP`. TCP discovery has `ips` and `subnets` for locating candidates. HTTP discovery uses a discovery server. |
 | `discoverySpiConfig.httpDiscoveryServerConfig` | Configures the discovery HTTP listener on the server node. Its `host`, `port` and `rootPath` identify the discovery service. |
 | `discoverySpiConfig.httpDiscoveryServerConfig.joinTimeoutMillis` | Positive time limit for an active join to finish its TCP mesh. Defaults to `60000` ms. An expired attempt is removed and the next waiting node can join. |
@@ -16,6 +17,12 @@ Omit `clusterConfig` for a standalone application. When you include it, the init
 | `communicationSpiConfig.localAddress` | Peer transport bind address for this node. Each node on the same host needs a distinct listening socket. |
 | `communicationSpiConfig.connectTimeout` / `messageResponseTimeout` | TCP connect and cluster-message response deadlines, respectively. Defaults are `2000` and `1000` ms. `reconnectAttempts` and `reconnectInterval` configure reconnect behavior. |
 | `sslConfiguration` / `connectionLostDelay` | Cluster transport TLS settings and the delay for declaring a lost connection. The default delay is `4000` ms. |
+
+For example, set `"clusterId": "a7aa2f85-c908-4f2d-8a31-c4519b7bc501"` inside `clusterConfig` in JSON, or use `ClusterConfig.setClusterId(String)` in Java. Assign a UUID to each deployment and keep a copy with its deployment settings.
+
+With mutual TLS over Node TCP and TCP discovery, give each member a distinct URI SAN of the form `urn:approok:cluster:<cluster-id>:member:<member-id>`. Use a lowercase UUID for the member ID and keep it when renewing that member's keys and certificates. All four client and server TLS settings for the same node must select that member identity before the listeners bind. Server certificates also need DNS or IP SANs matching the addresses used by peers. A Node TCP connection is accepted only for the member authenticated on its corresponding TCP discovery session.
+
+TCP discovery deployments in Production and Legacy require mutual TLS on both transports. Development can use plaintext only when both ends of each connection use loopback. Use a concrete local IP address for each listener. Before upgrading, save the previous working configuration and trust material, provision the new certificates for every member, and verify both advertised endpoints. Plan a coordinated restart unless you have verified a secure mixed-version deployment. For rollback, restore the previously verified secure configuration across all members together.
 
 The distributed cache lesson starts an HTTP discovery server, a store and a client in one JVM. All three have individual peer TCP addresses. [Discovery options](../../../approok-core/src/main/java/com/approok/core/cluster/discovery/DiscoveryConfig.java) · [Communication options](../../../approok-core/src/main/java/com/approok/core/socket/spi/CommunicationSpiConfig.java) · [Cluster settings](../../../approok-core/src/main/java/com/approok/core/cluster/ClusterConfig.java) · [Discovery publication options](../../../approok-core/src/main/java/com/approok/core/documentation/DiscoveryDocumentationConfig.java) · [Distributed cache lesson](../../../approok-examples/src/main/java/com/approok/examples/cache/DistributedCacheExample.java)
 

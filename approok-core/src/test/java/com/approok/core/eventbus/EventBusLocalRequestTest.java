@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.app.EventBusApplication;
+import com.approok.core.app.SecurityProfile;
 import com.approok.core.async.Handler;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.ClusterConfig;
@@ -230,18 +231,26 @@ class EventBusLocalRequestTest {
         var config = AppRookConfig.defaultConfig();
         config.setContextThreadCount(1);
         config.setWorkerThreadCount(1);
+        if (clustered) {
+            config.setSecurityProfile(SecurityProfile.DEVELOPMENT);
+        }
         app = new EventBusApplication("event-bus-local-request", config);
-        app.setClustered(clustered);
-        var loopback = SocketAddress.inetSocketAddress(0, "127.0.0.1");
-        app.setClusterConfig(new ClusterConfig("local-request-test")
-                .setDiscoverySpiConfig(new DiscoveryConfig(loopback).setDiscoveryType(DiscoveryType.TCP))
-                .setCommunicationSpiConfig(new CommunicationSpiConfig(loopback)));
+        if (clustered) {
+            var loopback = SocketAddress.inetSocketAddress(0, "127.0.0.1");
+            app.setClusterConfig(new ClusterConfig("local-request-test")
+                    .setDiscoverySpiConfig(new DiscoveryConfig(loopback).setDiscoveryType(DiscoveryType.TCP))
+                    .setCommunicationSpiConfig(new CommunicationSpiConfig(loopback)));
+        }
         var ready = new CompletableFuture<Void>();
         app.deploy(result -> {
             if (result.succeeded()) ready.complete(null);
             else ready.completeExceptionally(result.cause());
         });
         ready.get(5, SECONDS);
+        assertEquals(clustered, app.isClustered());
+        if (!clustered) {
+            assertTrue(app.tcpServerDiagnostics().sample(app.id(), null).listeners().isEmpty());
+        }
     }
 
     @AfterEach
