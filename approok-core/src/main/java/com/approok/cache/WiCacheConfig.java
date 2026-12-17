@@ -8,21 +8,26 @@ import java.io.Serializable;
  * Shared configuration contract for typed cache implementations.
  *
  * @param <V> the value type
+ * @deprecated Since 1.0.0, use {@link AppRookCacheConfig} to read cache settings.
+ *             Existing implementations and APIs using this interface remain supported throughout 1.x.
  */
-public interface WiCacheConfig< V> extends Serializable {
+@Deprecated(since = "1.0.0", forRemoval = false)
+public interface WiCacheConfig<V> extends Serializable, AppRookCacheConfig<V> {
 
-	/** {@return the replication} */
-	default CacheReplicationConfig getReplication() { return new CacheReplicationConfig(); }
+    @Override
+    default CacheReplicationConfig getReplication() {
+        return AppRookCacheConfig.super.getReplication();
+    }
 
-	/** {@return the group that participates in the cache} */
-	public CacheGroup getCacheGroup();
-	
-	/** {@return the group eligible to store entries} */
-	public CacheGroup getStoreGroup();
+    @Override
+    CacheGroup getCacheGroup();
 
-	/** {@return the cache placement mode} */
-	public CacheMode getCacheMode();
-	
-	/** {@return the name} */
-	public String getName();
+    @Override
+    CacheGroup getStoreGroup();
+
+    @Override
+    CacheMode getCacheMode();
+
+    @Override
+    String getName();
 }
