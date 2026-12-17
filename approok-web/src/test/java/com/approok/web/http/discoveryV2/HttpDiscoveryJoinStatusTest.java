@@ -16,6 +16,7 @@ import com.approok.core.json.JsonObject;
 import com.approok.core.security.AccessEntry;
 import com.approok.core.socket.SocketAddress;
 import com.approok.core.socket.spi.CommunicationSpiConfig;
+import com.approok.core.socket.tcp.TCPServer;
 import com.approok.core.tls.JksConfig;
 import com.approok.core.tls.KeyStoreConfig;
 import com.approok.core.tls.KeyStoreHelper;
@@ -533,10 +534,13 @@ class HttpDiscoveryJoinStatusTest {
     }
 
     @Test void stopDisposesHeldResponsesAndRestartDoesNotReviveOldTokens() throws Exception {
-        int port = freePort();
+        int port;
+        int communicationPort;
         String cluster = "discovery-restart-" + UUID.randomUUID();
         String previousToken;
-        try (var coordinator = new Coordinator(storage, 30_000, port, cluster)) {
+        try (var coordinator = new Coordinator(storage, 30_000, cluster, null, false)) {
+            port = coordinator.port;
+            communicationPort = coordinator.communicationPort;
             coordinator.offer();
             previousToken = coordinator.offer().token();
             try (var held = coordinator.connect()) {
@@ -553,8 +557,10 @@ class HttpDiscoveryJoinStatusTest {
             }
         }
 
-        try (var rebound = new Coordinator(storage, 30_000, port, cluster);
+        try (var rebound = new Coordinator(storage, 30_000, port, communicationPort, cluster, null, false);
                 var old = rebound.connect()) {
+            assertEquals(port, rebound.port);
+            assertEquals(communicationPort, rebound.communicationPort);
             old.status(previousToken, 2_000L, true);
             assertEquals(404, old.response().code);
             var current = rebound.offer();
@@ -644,7 +650,7 @@ class HttpDiscoveryJoinStatusTest {
 
     private void checkDocumentation(boolean tls, boolean hold) throws Exception {
         var credentials = tls ? TestTls.create(storage) : null;
-        try (var coordinator = new Coordinator(storage, 30_000, freePort(),
+        try (var coordinator = new Coordinator(storage, 30_000,
                 "discovery-docs-" + UUID.randomUUID(), credentials, true)) {
             var requestsReachingDocs = new AtomicInteger();
             var paths = new LinkedBlockingQueue<String>();
@@ -985,26 +991,27 @@ class HttpDiscoveryJoinStatusTest {
     private static final class Coordinator implements AutoCloseable {
         final String cluster;
         final int port;
+        final int communicationPort;
         final EventBusApplication app;
         final HttpDiscoveryV2 discovery;
         final TestTls tls;
         boolean stopped;
 
         Coordinator(Path storage, long activeTimeout) throws Exception {
-            this(storage, activeTimeout, freePort(), "discovery-status-" + UUID.randomUUID());
+            this(storage, activeTimeout, "discovery-status-" + UUID.randomUUID(), null, false);
         }
 
-        Coordinator(Path storage, long activeTimeout, int port, String cluster) throws Exception {
-            this(storage, activeTimeout, port, cluster, null, false);
+        Coordinator(Path storage, long activeTimeout, String cluster, TestTls tls, boolean docs) throws Exception {
+            this(storage, activeTimeout, 0, 0, cluster, tls, docs);
         }
 
-        Coordinator(Path storage, long activeTimeout, int port, String cluster, TestTls tls, boolean docs) throws Exception {
+        Coordinator(Path storage, long activeTimeout, int httpPort, int tcpPort,
+                String cluster, TestTls tls, boolean docs) throws Exception {
             this.cluster = cluster;
-            this.port = port;
             this.tls = tls;
             var runtime = runtime();
             runtime.setCachePersistenceDirectory(storage.toString());
-            var listening = new HttpDiscoveryServerConfig().setHost(HOST).setPort(port)
+            var listening = new HttpDiscoveryServerConfig().setHost(HOST).setPort(httpPort)
                     .setJoinTimeoutMillis(activeTimeout);
             listening.setWorkerThreads(1);
             if (tls != null) {
@@ -1017,7 +1024,7 @@ class HttpDiscoveryJoinStatusTest {
                 listening.getAccessEntry().addHost(HOST);
                 settings.setDocumentation(new DiscoveryDocumentationConfig(true, "discovery", "/docs", null, null, null));
             }
-            var communication = new CommunicationSpiConfig(SocketAddress.inetSocketAddress(0, HOST));
+            var communication = new CommunicationSpiConfig(SocketAddress.inetSocketAddress(tcpPort, HOST));
             communication.getServerConfig().setWorkerThreads(1);
             app = new EventBusApplication("coordinator", runtime);
             app.setClusterConfig(new ClusterConfig(cluster).setCommunicationSpiConfig(communication)
@@ -1026,6 +1033,18 @@ class HttpDiscoveryJoinStatusTest {
             try {
                 HttpDiscoveryJoinStatusTest.<EventBusApplication>await(app::deploy);
                 discovery = (HttpDiscoveryV2) app.cluster().getDiscoverySpi();
+                port = discovery.getHttpServer().getConfig().getPort();
+                assertTrue(port > 0, "The HTTP listener must publish its bound port");
+                var listeners = app.tcpServerDiagnostics().sample(app.id(), null).listeners().stream()
+                        .filter(listener -> listener.kind() == TCPServer.Kind.CLUSTER_COMMUNICATION)
+                        .toList();
+                assertEquals(1, listeners.size(), "Expected one TCP communication listener");
+                var bound = listeners.getFirst().boundAddress();
+                assertNotNull(bound, "The TCP listener must publish its bound address");
+                assertNotNull(bound.port(), "The TCP listener must publish its bound port");
+                communicationPort = bound.port();
+                assertTrue(communicationPort > 0);
+                assertNotEquals(port, communicationPort, "HTTP and TCP must have distinct listeners");
             } catch (Exception | AssertionError failure) {
                 try {
                     close();
