@@ -1,5 +1,6 @@
 package com.approok.core.cluster;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.approok.core.SslConfig;
 import com.approok.core.app.AppRookApplication;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
@@ -40,6 +41,9 @@ public class ClusterConfig implements Serializable {
 
 	/** Cluster name. */
 	private String clusterName;
+
+	/** Explicit deployment identity. */
+	private String clusterId;
 
 	/** Discovery spi configuration. */
 	private DiscoveryConfig discoverySpiConfig;
@@ -99,6 +103,25 @@ public class ClusterConfig implements Serializable {
 	 */
 	public ClusterConfig setClusterName(String clusterName) {
 		this.clusterName = clusterName;
+		return this;
+	}
+
+	/** {@return the configured deployment identity, or {@code null} if unset} */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	public String getClusterId() {
+		return clusterId;
+	}
+
+	/**
+	 * Supplies the stable deployment identity stored in the {@code clusterId} JSON property.
+	 * Use a canonical lowercase UUID and keep it when renaming the cluster. The supplied
+	 * value is stored as written for validation when it is used for cluster TLS.
+	 *
+	 * @param clusterId the deployment identity, or {@code null} to leave it unset
+	 * @return this cluster configuration
+	 */
+	public ClusterConfig setClusterId(String clusterId) {
+		this.clusterId = clusterId;
 		return this;
 	}
 

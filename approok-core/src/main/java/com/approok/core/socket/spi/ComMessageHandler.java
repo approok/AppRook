@@ -12,6 +12,7 @@ import com.approok.core.async.Future;
 import com.approok.core.async.Promise;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.ClusterNode;
+import com.approok.core.cluster.discovery.TCPDiscovery;
 import com.approok.core.eventbus.EventBusComMessageHandler;
 import com.approok.core.message.AbstractInteractMessage;
 import com.approok.core.message.TCPMessage;
@@ -164,6 +165,8 @@ public class ComMessageHandler extends AbstractMessageHandler {
 		}
 
 		case TcpMessageCode.TCP_COM_RECONNECT_INFO: {
+			if (getCommunicationSpi().getConfig().isRequirePeerAuthentication()
+					&& getContext().cluster().getDiscoverySpi() instanceof TCPDiscovery) break;
 			Optional<ClusterNode> opNode = Nodes.getAllNodes(getContext()).stream()
 					.filter(p -> p.id().equals(message.getPayload().toJsonObject().getString("nodeId"))).findFirst();
 			if (opNode.isPresent()) {

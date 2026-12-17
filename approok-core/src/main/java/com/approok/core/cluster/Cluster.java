@@ -146,10 +146,22 @@ public class Cluster {
 	 */
 	public void start(Handler<AsyncResult<Cluster>> handler) {
 
+		if (getDiscoverySpi() instanceof TCPDiscovery) {
+			try {
+				TcpClusterStartup.validate(getContext(), getClusterConfig());
+			} catch (IllegalArgumentException | IllegalStateException invalid) {
+				handler.handle(Future.failedFuture(invalid));
+				return;
+			}
+		}
 		getContext().logger().info("Cluster starting -> " + this);
 		getCommunicationSpi().getConfig().setReconnectAttempts(0);
 
 		getDiscoverySpi().resetCommPort(hndlrRc -> {
+			if (getDiscoverySpi() instanceof TCPDiscovery && hndlrRc.failed()) {
+				handler.handle(Future.failedFuture(hndlrRc.cause()));
+				return;
+			}
 			getCommunicationSpi().start(handleStartComSpi -> {
 
 				if (handleStartComSpi.succeeded()) {

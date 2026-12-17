@@ -13,6 +13,7 @@ import javax.net.ssl.SSLPeerUnverifiedException;
 /** Handles byte frames and connection events for an accepted TCP channel. */
 public class TCPServerHandlerAdapter extends AbstractServerHandlerAdapter<TCPMessageSocket, AbstractInteractMessage,byte[]> {
 	private final TCPConnectionMeter meter;
+	private final boolean requirePeerAuthentication;
 	private boolean authenticated;
 
 	/**
@@ -30,21 +31,23 @@ public class TCPServerHandlerAdapter extends AbstractServerHandlerAdapter<TCPMes
 			AbstractNetworkSocket<AbstractInteractMessage> socket, TCPConnectionMeter meter) {
 		super(server, socket);
 		this.meter = meter;
+		requirePeerAuthentication = getSocket().requiresClusterPeerAuthentication()
+				|| server instanceof TCPServer tcp && tcp.requiresPeerAuthentication();
 	}
 
 	@Override
 	public void channelActive(ChannelHandlerContext ctx) throws Exception {
-		if (!getSocket().requiresClusterPeerAuthentication()) super.channelActive(ctx);
+		if (!requirePeerAuthentication) super.channelActive(ctx);
 	}
 
 	@Override
 	public void channelInactive(ChannelHandlerContext ctx) throws Exception {
-		if (!getSocket().requiresClusterPeerAuthentication() || authenticated) super.channelInactive(ctx);
+		if (!requirePeerAuthentication || authenticated) super.channelInactive(ctx);
 	}
 
 	@Override
 	public void userEventTriggered(ChannelHandlerContext ctx, Object event) throws Exception {
-		if (getSocket().requiresClusterPeerAuthentication() && event instanceof SslHandshakeCompletionEvent handshake
+		if (requirePeerAuthentication && event instanceof SslHandshakeCompletionEvent handshake
 				&& handshake.isSuccess() && !authenticated) {
 			try {
 				ctx.pipeline().get(SslHandler.class).engine().getSession().getPeerPrincipal();
@@ -60,7 +63,7 @@ public class TCPServerHandlerAdapter extends AbstractServerHandlerAdapter<TCPMes
 
 	@Override
 	public void channelRead0(ChannelHandlerContext ctx, byte[] msg) {
-		if (getSocket().requiresClusterPeerAuthentication() && !authenticated) {
+		if (requirePeerAuthentication && !authenticated) {
 			ctx.close();
 			return;
 		}

@@ -152,6 +152,12 @@ public final class TCPServer extends AbstractServer<TCPMessageSocket> {
 		return clusterMessages;
 	}
 	
+	boolean requiresPeerAuthentication() {
+		return clusterMessages != null && clusterMessages.requiresAuthentication()
+				|| kind == Kind.CLUSTER_DISCOVERY && getConfig().isSsl()
+						&& getConfig().getClientAuth() == io.netty.handler.ssl.ClientAuth.REQUIRE;
+	}
+
 	/**
 	 * Begins an asynchronous bind. Bind failure initiates event loop group shutdown.
 	 * @param handler callback for bind success or failure
