@@ -35,3 +35,5 @@ Legacy password records remain readable and keep the existing upgrade on success
 ## HTTP endpoints
 
 Keep existing settings for the initial upgrade. When restricting CORS to one origin, set the listener's `origins` string to a single explicit origin and set `allowAdditionalNullOrigin` to `false`. Check a representative browser preflight and the application's credential behavior before switching traffic. An origin wildcard still includes opaque origins. For static serving, opt in to confinement after checking which assets resolve inside each mount. Configure a separate mount for shared assets that live outside it. [Cross-origin access](configs/network.md#cross-origin-access) · [Static file mounts](configs/network.md#confine-a-static-file-mount)
+
+For the CORS policy introduced in AppRook 1.0.0, see [Migrate CORS to AppRook 1.0.0](migrate-cors-to-1.0.0.md).

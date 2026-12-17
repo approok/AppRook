@@ -87,8 +87,7 @@
 			"sslEngine": "JDK"
 		},
 		"corsConfig": {
-			"allow": false,
-			"origins": "*"
+			"allow": false
 		},
 		"httpSecurityConfig": {
 			"xssFilterEnabled": true,

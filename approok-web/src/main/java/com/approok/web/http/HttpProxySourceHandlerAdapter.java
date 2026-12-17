@@ -121,6 +121,10 @@ public class HttpProxySourceHandlerAdapter extends ChannelInboundHandlerAdapter 
         source.config().setAutoRead(false);
         ctx.read();
     }
+    boolean acceptsRequestHead() {
+        return !closing && (current == null || (current.downstreamKeepAlive && current.responseFlushed()));
+    }
+
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object msg) {
         try {
@@ -132,7 +136,7 @@ public class HttpProxySourceHandlerAdapter extends ChannelInboundHandlerAdapter 
             boolean first = msg instanceof HttpRequest;
             if (first) {
                 if (current != null) {
-                    if (!current.downstreamKeepAlive || !current.responseFlushed()) {
+                    if (!acceptsRequestHead()) {
                         fail(current, HttpResponseStatus.BAD_REQUEST);
                         return;
                     }
@@ -373,6 +377,8 @@ public class HttpProxySourceHandlerAdapter extends ChannelInboundHandlerAdapter 
                 DefaultHttpResponse head = new DefaultHttpResponse(e.request.protocolVersion(), response.status());
                 head.headers().set(response.headers());
                 stripConnectionHeaders(head.headers());
+                stripUpstreamCorsHeaders(head.headers());
+                stripCorsTrailerDeclarations(head.headers());
                 if (!e.informational) {
                     e.responseStarted = true;
                     // WiLabs backends close non-200 replies, including older versions
@@ -408,6 +414,7 @@ public class HttpProxySourceHandlerAdapter extends ChannelInboundHandlerAdapter 
                 if (last) {
                     DefaultLastHttpContent tail = new DefaultLastHttpContent(content.content().retainedDuplicate());
                     tail.trailingHeaders().set(((LastHttpContent) content).trailingHeaders());
+                    stripUpstreamCorsHeaders(tail.trailingHeaders());
                     outgoing = tail;
                     e.responseEnded = true;
                     completeHealth(e, 1);
@@ -575,6 +582,35 @@ public class HttpProxySourceHandlerAdapter extends ChannelInboundHandlerAdapter 
             if (source.eventLoop().inEventLoop()) task.run(); else source.eventLoop().execute(task);
         } catch (java.util.concurrent.RejectedExecutionException stopped) { rejected.run(); }
     }
+    private static void stripUpstreamCorsHeaders(HttpHeaders headers) {
+        for (String name : headers.names()) {
+            if (isCorsField(name)) headers.remove(name);
+        }
+    }
+
+    private static void stripCorsTrailerDeclarations(HttpHeaders headers) {
+        List<String> declared = headers.getAll(HttpHeaderNames.TRAILER);
+        if (declared.isEmpty()) return;
+
+        var retained = new ArrayList<String>();
+        for (String field : declared) {
+            for (String value : field.split(",")) {
+                String name = value.trim();
+                if (!name.isEmpty() && !isCorsField(name)) retained.add(name);
+            }
+        }
+        if (retained.isEmpty()) {
+            headers.remove(HttpHeaderNames.TRAILER);
+        } else {
+            headers.set(HttpHeaderNames.TRAILER, String.join(", ", retained));
+        }
+    }
+
+    private static boolean isCorsField(String name) {
+        String prefix = "Access-Control-";
+        return name.regionMatches(true, 0, prefix, 0, prefix.length());
+    }
+
     private static void stripConnectionHeaders(HttpHeaders headers) {
         for (String value : headers.getAll(HttpHeaderNames.CONNECTION)) {
             for (String name : value.split(",")) headers.remove(name.trim());

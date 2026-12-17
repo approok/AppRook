@@ -1,12 +1,22 @@
 package com.approok.web.config;
 
 import java.io.Serializable;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+import com.fasterxml.jackson.annotation.JsonGetter;
+import com.fasterxml.jackson.annotation.JsonSetter;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.cors.CorsConfigBuilder;
+import io.netty.util.NetUtil;
 
 /**
  * Configures whether the HTTP pipeline installs CORS handling and which origin, methods
@@ -21,18 +31,18 @@ public class CorsConfig implements Serializable {
 	}
 
 	/**
-	 * The default Allow Cross-Origin Pattern = {@code *}
+	 * The historical wildcard value. Enabled policies require concrete origins.
 	 */
 	public static final String DEFAULT_ALLOW_CROSS_ORIGIN_PATTERN = "*";
 
 	/**
-	 * The default Allow Cross-Origin Resource Shearing = {@code false}
+	 * The default cross-origin resource sharing setting = {@code false}
 	 */
 	public static final boolean DEFAULT_ALLOW_CROSS_ORIGIN = false;
 
 	/** Origins. */
-	@JsonProperty(value = "origins")
-	private String origins = DEFAULT_ALLOW_CROSS_ORIGIN_PATTERN;
+	private String origins;
+	private List<String> originList;
 	/** Allow. */
 	@JsonProperty(value = "allow")
 	private boolean allow = DEFAULT_ALLOW_CROSS_ORIGIN;
@@ -50,7 +60,7 @@ public class CorsConfig implements Serializable {
 	private HttpMethod[] allowedMethods;
 
 	/**
-	 * Set the server allow cross-origin resource shearing
+	 * Sets whether an explicit cross-origin policy may be enabled.
 	 *
 	 * @param allow whether allow is enabled
 	 * @return this CORS configuration
@@ -70,29 +80,67 @@ public class CorsConfig implements Serializable {
 	}
 
 	/**
-	 * Get the allowed origin. This can either be a wildcard or an origin value.
-	 * <p>
-	 * the value that will be used for the CORS response header
-	 * 'Access-Control-Allow-Origin'
+	 * Returns the configured value of the single-origin form.
 	 *
-	 * @return the origins
+	 * @return the single-origin value, or null when it is unset
 	 */
 	public String allowOrigins() {
 		return origins;
 	}
 
 	/**
-	 * Set the allowed origin. This can either be a wildcard or an origin value.
-	 * <p>
-	 * the value that will be used for the CORS response header
-	 * 'Access-Control-Allow-Origin'
+	 * Selects a single HTTP or HTTPS origin. An enabled policy rejects wildcards.
 	 *
-	 * @param allowCrossOrigins allow cross origins for this operation
+	 * @param allowCrossOrigins the origin, or null to clear the single-origin form
 	 * @return this CORS configuration
 	 */
 	public CorsConfig allowOrigins(String allowCrossOrigins) {
 		this.origins = allowCrossOrigins;
 		return this;
+	}
+
+	/**
+	 * Selects explicit HTTP or HTTPS origins. The policy takes a copy of the supplied list.
+	 *
+	 * @param origins the allowed origins, or null to clear the list form
+	 * @return this CORS configuration
+	 */
+	public CorsConfig allowOriginList(List<String> origins) {
+		this.originList = origins == null ? null : new ArrayList<>(origins);
+		return this;
+	}
+
+	@JsonGetter("origins")
+	private Object jsonOrigins() {
+		checkOriginForm();
+		return originList == null ? origins : originList;
+	}
+
+	@JsonSetter("origins")
+	private void setJsonOrigins(Object value) {
+		if (value == null || value instanceof String) {
+			allowOrigins((String) value);
+			allowOriginList(null);
+			return;
+		}
+		if (!(value instanceof List<?> values)) {
+			throw new IllegalArgumentException("CORS origins must be a string or an array of strings");
+		}
+		List<String> list = new ArrayList<>();
+		for (Object entry : values) {
+			if (!(entry instanceof String origin)) {
+				throw new IllegalArgumentException("CORS origins must contain only strings");
+			}
+			list.add(origin);
+		}
+		allowOrigins(null);
+		allowOriginList(list);
+	}
+
+	private void checkOriginForm() {
+		if (origins != null && originList != null) {
+			throw new IllegalArgumentException("CORS origins must use either the single-origin or list form");
+		}
 	}
 
 	/**
@@ -135,7 +183,7 @@ public class CorsConfig implements Serializable {
 
 	/**
 	 * Controls whether this policy advertises support for credentialed requests.
-	 * The legacy behavior is enabled when no value is supplied.
+	 * Credentials are disabled unless explicitly enabled.
 	 *
 	 * @param allowCredentials whether to allow credentials
 	 * @return this CORS configuration
@@ -146,12 +194,10 @@ public class CorsConfig implements Serializable {
 	}
 
 	/**
-	 * Controls whether a policy adds the literal null origin to its configured origin.
-	 * To exclude null origins, use an explicit, non-null origin and disable this option.
-	 * An unrestricted origin policy covers all origins. The legacy behavior adds null
-	 * origins when no value is supplied.
+	 * Retains the legacy option for configuration compatibility. Enabled policies reject
+	 * a request to allow an opaque origin.
 	 *
-	 * @param allowAdditionalNullOrigin whether to add the null origin
+	 * @param allowAdditionalNullOrigin the legacy null-origin flag
 	 * @return this CORS configuration
 	 */
 	public CorsConfig allowAdditionalNullOrigin(boolean allowAdditionalNullOrigin) {
@@ -166,23 +212,76 @@ public class CorsConfig implements Serializable {
 	 * @return Netty policy for pipeline installation
 	 */
 	public io.netty.handler.codec.http.cors.CorsConfig toNettyCorsConfig() {
-		CorsConfigBuilder builder = CorsConfigBuilder.forOrigin(origins);
-		if (!Boolean.FALSE.equals(allowAdditionalNullOrigin)) {
-			builder.allowNullOrigin();
+		if (!allow) {
+			return CorsConfigBuilder.forOrigins().disable().build();
 		}
-		if (!Boolean.FALSE.equals(allowCredentials)) {
+		checkOriginForm();
+		if (Boolean.TRUE.equals(allowAdditionalNullOrigin)) {
+			throw new IllegalArgumentException("CORS cannot allow opaque origins");
+		}
+
+		Set<String> allowed = new LinkedHashSet<>();
+		if (origins != null) {
+			addOrigin(allowed, origins);
+		} else if (originList != null) {
+			originList.forEach(origin -> addOrigin(allowed, origin));
+		}
+		CorsConfigBuilder builder = CorsConfigBuilder.forOrigins(allowed.toArray(String[]::new));
+		if (allowed.isEmpty()) {
+			return builder.disable().build();
+		}
+		if (Boolean.TRUE.equals(allowCredentials)) {
 			builder.allowCredentials();
 		}
-		if (allowedHeaders != null) { 
-			builder.allowedRequestHeaders(allowedHeaders);
-		}else {
-			builder.allowedRequestHeaders("*");
-		}
+		builder.allowedRequestHeaders(allowedHeaders == null ? new String[] {"*"} : allowedHeaders);
 		if (allowedMethods != null) {
 			builder.allowedRequestMethods(allowedMethods);
 		}
 		return builder.build();
-
 	}
 
+	private static void addOrigin(Set<String> allowed, String value) {
+		if (value == null) throw invalidOrigin();
+		URI uri;
+		try {
+			uri = URI.create(value);
+		} catch (IllegalArgumentException failure) {
+			throw invalidOrigin();
+		}
+		String scheme = uri.getScheme();
+		String host = uri.getHost();
+		int port = uri.getPort();
+		boolean https = "https".equalsIgnoreCase(scheme);
+		if ((!https && !"http".equalsIgnoreCase(scheme)) || host == null || host.contains("%")
+				|| uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null
+				|| !"".equals(uri.getRawPath()) || port == 0 || port > 65535
+				|| (port == -1 && !host.equalsIgnoreCase(uri.getRawAuthority()))) {
+			throw invalidOrigin();
+		}
+
+		String name = scheme.toLowerCase(Locale.ROOT) + "://" + browserHost(host);
+		int defaultPort = https ? 443 : 80;
+		allowed.add(value);
+		if (port == -1 || port == defaultPort) {
+			allowed.add(name);
+			allowed.add(name + ":" + defaultPort);
+		} else {
+			allowed.add(name + ":" + port);
+		}
+	}
+
+	private static String browserHost(String host) {
+		if (!host.startsWith("[")) {
+			return host.toLowerCase(Locale.ROOT);
+		}
+		byte[] address = NetUtil.createByteArrayFromIpAddressString(host);
+		if (address == null || address.length != 16) {
+			throw invalidOrigin();
+		}
+		return "[" + NetUtil.bytesToIpAddress(address) + "]";
+	}
+
+	private static IllegalArgumentException invalidOrigin() {
+		return new IllegalArgumentException("CORS requires explicit HTTP or HTTPS origins with no path, query or fragment");
+	}
 }

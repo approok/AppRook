@@ -70,8 +70,7 @@
 		"useDefaultBodyHanlder": true,
 		"onNotFoundHandleParentPath": true,
 		"corsConfig": {
-			"allow": false,
-			"origins": "*"
+			"allow": false
 		},
 		"workerThreads": 40,
 		"httpSecurityConfig": {

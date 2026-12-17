@@ -11,6 +11,7 @@ import com.approok.web.socket.WebSocketFrameHandler;
 import io.netty.handler.codec.compression.StandardCompressionOptions;
 import io.netty.handler.codec.http.HttpContentCompressor;
 import io.netty.handler.codec.http.HttpServerExpectContinueHandler;
+import io.netty.handler.codec.http.cors.CorsConfig;
 import io.netty.handler.codec.http.cors.CorsHandler;
 import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolHandler;
 import io.netty.handler.ssl.SslHandler;
@@ -19,6 +20,7 @@ import io.netty.handler.stream.ChunkedWriteHandler;
 /** Installs HTTP decoding and the configured protocol handlers on a server child socket. */
 public class HttpServerChannelInitializer extends AbstractServerChannelInitializer<HttpMessageSocket<HttpRequest>, HttpRequest> {
 	private final Listener observation;
+	private final CorsConfig cors;
 
 	/**
 	 * Creates a HTTP server channel initializer with the supplied server and server configuration.
@@ -27,13 +29,14 @@ public class HttpServerChannelInitializer extends AbstractServerChannelInitializ
 	 * @param serverConfig server configuration for this operation
 	 */
 	public HttpServerChannelInitializer(AbstractServer<HttpMessageSocket<HttpRequest>> server, HttpServerConfig serverConfig) {
-		this(server, serverConfig, null);
+		this(server, serverConfig, null, serverConfig.getCorsConfig().toNettyCorsConfig());
 	}
 
 	HttpServerChannelInitializer(AbstractServer<HttpMessageSocket<HttpRequest>> server, HttpServerConfig serverConfig,
-			Listener observation) {
+			Listener observation, CorsConfig cors) {
 		super(server, serverConfig);
 		this.observation = observation;
+		this.cors = cors;
 	}
 
 	@Override
@@ -83,8 +86,8 @@ public class HttpServerChannelInitializer extends AbstractServerChannelInitializ
 			ch.pipeline().addLast("respondExpectContinue", new HttpServerExpectContinueHandler());
 		}
 
-		if (getServer().getConfig().getCorsConfig().isAllowCrossOrigin()) {
-			ch.pipeline().addLast(new CorsHandler(getServer().getConfig().getCorsConfig().toNettyCorsConfig()));
+		if (cors.isCorsSupportEnabled()) {
+			ch.pipeline().addLast(new CorsHandler(cors));
 		}
 		if (getServer().getConfig().getHttpSecurityConfig() != null) {
 			ch.pipeline().addLast("httpSecurity", new HttpSecurityHandler(getServer().getConfig().getHttpSecurityConfig()));
