@@ -1,0 +1,99 @@
+{
+  "change": "Require explicit browser origins and one CORS policy per HTTP entry point",
+  "owner": "AppRook maintainers",
+  "next": "Include the explicit-origin settings and Gateway ownership in the 1.0.0 release notes.",
+  "impact": "feature",
+  "semver": "major",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Validate explicit CORS policies before binding. Gateway applies its own policy and filters upstream CORS response fields.",
+      "files": [
+        "approok-web/src/main/java/com/approok/web/config/CorsConfig.java",
+        "approok-web/src/main/java/com/approok/web/http/HttpServer.java",
+        "approok-web/src/main/java/com/approok/web/http/HttpProxyServer.java",
+        "approok-web/src/main/java/com/approok/web/http/HttpProxySourceHandlerAdapter.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Independent tests cover listener startup, named origins, credentials, preflight, headers and trailers.",
+      "files": [
+        "approok-web/src/test/java/com/approok/web/config/CorsConfigTest.java",
+        "approok-web/src/test/java/com/approok/web/app/CorsContractIntegrationTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "CORS ships in the existing Web module."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "Documents the opt-in policy and listener ownership.",
+      "files": [
+        "docs/developer/configs/network.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "Shows a named origin list and browser verification.",
+      "files": [
+        "docs/developer/configs/network.md",
+        "docs/developer/migrate-cors-to-1.0.0.md"
+      ]
+    },
+    "api": {
+      "state": "ready",
+      "note": "Keeps the single-origin methods and provides a list setter.",
+      "files": [
+        "approok-web/src/main/java/com/approok/web/config/CorsConfig.java",
+        "approok-web/src/main/java/com/approok/web/config/HttpServerConfig.java"
+      ]
+    },
+    "configs": {
+      "state": "ready",
+      "note": "Examples with enabled CORS use an explicit browser origin.",
+      "files": [
+        "approok-app/configs/GatewayConfig.json",
+        "approok-app/configs/RestAPIConfig1.json"
+      ]
+    },
+    "example": {
+      "state": "ready",
+      "note": "Shows configuration for a browser reaching Gateway or REST directly.",
+      "files": [
+        "approok-app/configs/GatewayConfig.json",
+        "approok-app/configs/RestAPIConfig1.json"
+      ]
+    },
+    "json": {
+      "state": "ready",
+      "note": "The existing origins field accepts a named string or an array.",
+      "files": [
+        "approok-app/configs/GatewayConfig.json",
+        "approok-app/configs/RestAPIConfig1.json"
+      ]
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The repository configuration and migration guides cover the policy."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The independent loopback suite exercises browser-style requests with the real listeners."
+    },
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Describe the default-off policy, explicit credentials and Gateway ownership in the 1.0.0 release notes."
+    },
+    "migration": {
+      "state": "ready",
+      "note": "Explains wildcard conversion, controlled rollout and rollback.",
+      "files": [
+        "docs/developer/migrate-cors-to-1.0.0.md"
+      ]
+    }
+  }
+}

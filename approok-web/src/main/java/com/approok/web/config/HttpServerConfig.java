@@ -253,18 +253,16 @@ public class HttpServerConfig extends AbstractTCPServerConfig {
 	}
 
 	/**
-	 * Allow Cross-Origin Resource Sharing for client which specify in
+	 * Enables cross-origin sharing for clients explicitly listed in
 	 * {@link #getCorsConfig()}
 	 * <p>
-	 * Default is -> <code>Any (*) </code>
-	 * <p>
-	 * More configuration can give via {@link #setCorsConfig(CorsConfig)}
+	 * A policy without an explicit origin remains disabled.
+	 * Configure the policy with {@link #setCorsConfig(CorsConfig)}.
 	 * 
 	 * @return for fluently coding
 	 */
 	@JsonIgnore
 	public HttpServerConfig allowCrosOrigin() {
-		this.setCorsConfig(new CorsConfig().allowOrigins(CorsConfig.DEFAULT_ALLOW_CROSS_ORIGIN_PATTERN));
 		this.getCorsConfig().allow(true);
 		return this;
 	}

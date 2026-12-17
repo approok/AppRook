@@ -18,6 +18,7 @@ import com.approok.web.http.route.HttpRouter;
 import com.approok.web.socket.WebSocketManager;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
+import io.netty.handler.codec.http.cors.CorsConfig;
 
 /**
  * Netty HTTP listener for AppRook routes. Create it with an application context, install a
@@ -162,12 +163,22 @@ public class HttpServer extends AbstractServer<HttpMessageSocket<HttpRequest>> {
 		Listener observation = getContext().httpServerDiagnostics().register(kind, config.isSsl(), config.getRootPath(),
 				getAddress(), config.getHost(), config.getPort());
 		listenerObservation = observation;
+		CorsConfig cors;
+		try {
+			cors = config.getCorsConfig().toNettyCorsConfig();
+		} catch (RuntimeException failure) {
+			observation.failed();
+			super.stop();
+			handler.handle(Future.failedFuture(failure));
+			return;
+		}
+
 		Future<Channel> bind;
 		try {
 			ServerBootstrap b = new ServerBootstrap();
 			config.initSocketWorker(b, getAddress().isDomainSocket());
 			b.group(mBossGroup, mWorkerGroup).channel(HttpServerSocketChannel.class)
-					.childHandler(new HttpServerChannelInitializer(this, config, observation));
+					.childHandler(new HttpServerChannelInitializer(this, config, observation, cors));
 			bind = doBind(b);
 		} catch (RuntimeException | Error failure) {
 			observation.failed();

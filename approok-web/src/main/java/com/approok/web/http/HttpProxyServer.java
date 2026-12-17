@@ -26,6 +26,7 @@ import com.approok.web.http.client.HttpProxyClientPool;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
 import io.netty.channel.nio.NioEventLoopGroup;
+import io.netty.handler.codec.http.cors.CorsConfig;
 
 /**
  * Listener for gateway proxy traffic. Install a request handler before binding and use a
@@ -99,6 +100,7 @@ public class HttpProxyServer extends AbstractServer<HttpMessageSocket<HttpReques
         config.getRootPath(), getAddress(), config.getHost(), config.getPort());
     listenerObservation = observation;
     try {
+      var cors = config.getCorsConfig().toNettyCorsConfig();
       // The gateway block is optional. Capture its settings for this listener start.
       GatewayConfig gateway = ((GatewayApplication) getContext()).getGatewayConfig();
       GatewayConfig effective = gateway != null ? gateway : GatewayConfig.getDefault();
@@ -108,7 +110,7 @@ public class HttpProxyServer extends AbstractServer<HttpMessageSocket<HttpReques
       getContext().runOnWorker(ignored -> {
         var prepared = prepareIngress(countryFile);
         try {
-          getContext().runOnContext(onContext -> startProxy(prepared, clientCfg, observation, handler));
+          getContext().runOnContext(onContext -> startProxy(prepared, clientCfg, observation, cors, handler));
         } catch (RejectedExecutionException failure) {
           failProxy(observation, failure, handler);
         }
@@ -126,7 +128,8 @@ public class HttpProxyServer extends AbstractServer<HttpMessageSocket<HttpReques
     }
   }
 
-  private synchronized Future<Channel> bindProxy(HttpClientConfig clientCfg, Listener observation, GatewayIngress ingress) {
+  private synchronized Future<Channel> bindProxy(HttpClientConfig clientCfg, Listener observation,
+      GatewayIngress ingress, CorsConfig cors) {
     if (stopping) return Future.failedFuture("Gateway HTTP endpoint stopped during initialization");
     final int workerThreadCount = getEventLoopGroup().executorCount();
 
@@ -156,13 +159,13 @@ public class HttpProxyServer extends AbstractServer<HttpMessageSocket<HttpReques
 
     b.group(mBossGroup, mWorkerGroup)
       .channel(HttpServerSocketChannel.class)
-      .childHandler(new HttpProxyServerChannelInitializer(this, getConfig(), proxyClient, observation, ingress));
+      .childHandler(new HttpProxyServerChannelInitializer(this, getConfig(), proxyClient, observation, ingress, cors));
 
     return doBind(b);
   }
 
   private void startProxy(AsyncResult<GatewayIngress> prepared, HttpClientConfig clientCfg, Listener observation,
-      Handler<AsyncResult<AbstractServer<HttpMessageSocket<HttpRequest>>>> handler) {
+      CorsConfig cors, Handler<AsyncResult<AbstractServer<HttpMessageSocket<HttpRequest>>>> handler) {
     if (prepared.failed()) {
       failProxy(observation, prepared.cause(), handler);
       return;
@@ -170,7 +173,7 @@ public class HttpProxyServer extends AbstractServer<HttpMessageSocket<HttpReques
     GatewayIngress ingress = prepared.result();
     Future<Channel> bind;
     try {
-      bind = bindProxy(clientCfg, observation, ingress);
+      bind = bindProxy(clientCfg, observation, ingress, cors);
     } catch (RuntimeException failure) {
       failProxy(observation, failure, handler);
       return;

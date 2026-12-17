@@ -71,8 +71,7 @@
 		"maxBodySize": 5242880,
 		"useDefaultBodyHanlder": true,
 		"corsConfig": {
-			"allow": false,
-			"origins": "*"
+			"allow": false
 		},
 		"httpSecurityConfig": {
 			"xssFilterEnabled": true,

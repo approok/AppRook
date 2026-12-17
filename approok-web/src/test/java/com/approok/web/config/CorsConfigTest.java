@@ -1,6 +1,7 @@
 package com.approok.web.config;
 
 import com.approok.core.json.Json;
+import com.approok.core.json.JsonObject;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.handler.codec.http.DefaultFullHttpRequest;
 import io.netty.handler.codec.http.FullHttpResponse;
@@ -13,14 +14,31 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CorsConfigTest {
-    @Test void oldSettingsRetainThePublishedBehavior() {
+    @Test void disabledLegacyWildcardRemainsReadable() {
         assertFalse(new CorsConfig().isAllowCrossOrigin());
         CorsConfig legacy = Json.decodeValue("""
-                {"allow": true, "origins": "*", "allowedMethods": ["GET"]}
+                {"allow": false, "origins": "*", "allowedMethods": ["GET"]}
                 """, CorsConfig.class);
-        assertTrue(legacy.isAllowCrossOrigin());
-        assertTrue(legacy.toNettyCorsConfig().isNullOriginAllowed());
-        assertTrue(legacy.toNettyCorsConfig().isCredentialsAllowed());
+        assertFalse(legacy.isAllowCrossOrigin());
+        assertEquals("*", legacy.allowOrigins());
+    }
+
+    @Test void jsonSingleAndArrayKeepTheirOriginalShape() {
+        HttpServerConfig single = Json.decodeValue("""
+                {"corsConfig":{"allow":true,"origins":"https://ui.example.test"}}
+                """, HttpServerConfig.class);
+        var singleJson = new JsonObject(Json.encode(single.getCorsConfig()));
+        assertEquals("https://ui.example.test", single.getCorsConfig().allowOrigins());
+        assertEquals("https://ui.example.test", singleJson.getValue("origins"));
+
+        HttpServerConfig multiple = assertDoesNotThrow(() -> Json.decodeValue("""
+                {"corsConfig":{"allow":true,"origins":["https://ui.example.test","https://admin.example.test:8443"]}}
+                """, HttpServerConfig.class), "the existing JSON origins field must also accept an array");
+        var arrayJson = new JsonObject(Json.encode(multiple.getCorsConfig()));
+        assertNotNull(arrayJson.getJsonArray("origins"));
+        assertEquals("[\"https://ui.example.test\",\"https://admin.example.test:8443\"]",
+                arrayJson.getJsonArray("origins").encode());
+        assertFalse(arrayJson.containsKey("originList"));
     }
 
     @Test void explicitJsonOptionsKeepNamedOriginWithoutAddingCredentialsOrNull() {
@@ -36,13 +54,6 @@ class CorsConfigTest {
         assertNull(ordinary.credentials);
         assertNull(opaque.origin);
         assertNull(opaque.credentials);
-    }
-
-    @Test void credentialSettingCanBeDisabledWithoutChangingWildcardOrigin() {
-        CorsConfig policy = new CorsConfig().allow(true).allowCredentials(false);
-        var response = preflight(policy, "https://client.example");
-        assertEquals("*", response.origin);
-        assertNull(response.credentials);
     }
 
     private static Headers preflight(CorsConfig policy, String origin) {

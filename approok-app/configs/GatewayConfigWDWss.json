@@ -80,7 +80,7 @@
 		},
 		"corsConfig": {
 			"allow": true,
-			"origins": "*"
+			"origins": ["https://console.example.com"]
 		},
 		"httpSecurityConfig": {
 			"xssFilterEnabled": true,

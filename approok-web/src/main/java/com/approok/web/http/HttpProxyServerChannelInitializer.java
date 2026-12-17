@@ -1,6 +1,7 @@
 package com.approok.web.http;
 
 import java.net.InetSocketAddress;
+import java.util.function.BooleanSupplier;
 
 import com.approok.core.socket.AbstractNetworkSocket;
 import com.approok.core.socket.AbstractServer;
@@ -15,6 +16,7 @@ import com.approok.web.http.client.HttpProxyClientPool;
 import io.netty.channel.ChannelOption;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.handler.codec.http.cors.CorsConfig;
 import io.netty.handler.codec.http.cors.CorsHandler;
 import io.netty.handler.ssl.SslHandler;
 
@@ -27,6 +29,7 @@ public class HttpProxyServerChannelInitializer
   private final HttpProxyClientPool proxyClient;
   private final Listener observation;
   private final GatewayIngress ingress;
+  private final CorsConfig cors;
 
   /**
    * Creates a HTTP proxy server channel initializer with the supplied server, server configuration and proxy client.
@@ -39,15 +42,16 @@ public class HttpProxyServerChannelInitializer
       AbstractServer<HttpMessageSocket<HttpRequest>> server,
       HttpServerConfig serverConfig,
       HttpProxyClientPool proxyClient) {
-    this(server, serverConfig, proxyClient, null, null);
+    this(server, serverConfig, proxyClient, null, null, serverConfig.getCorsConfig().toNettyCorsConfig());
   }
 
   HttpProxyServerChannelInitializer(AbstractServer<HttpMessageSocket<HttpRequest>> server,
-      HttpServerConfig serverConfig, HttpProxyClientPool proxyClient, Listener observation, GatewayIngress ingress) {
+      HttpServerConfig serverConfig, HttpProxyClientPool proxyClient, Listener observation, GatewayIngress ingress, CorsConfig cors) {
     super(server, serverConfig);
     this.proxyClient = proxyClient;
     this.observation = observation;
     this.ingress = ingress;
+    this.cors = cors;
   }
 
   @Override
@@ -85,9 +89,6 @@ public class HttpProxyServerChannelInitializer
             getServer().getContext(), com.approok.core.telemetry.RuntimeTracer.Kind.GATEWAY));
     if (ingress != null) ch.pipeline().addLast("gatewayIngressTraffic", ingressHandler(ingress));
 
-    if (getServer().getConfig().getCorsConfig().isAllowCrossOrigin()) {
-      ch.pipeline().addLast("cors", new CorsHandler(getServer().getConfig().getCorsConfig().toNettyCorsConfig()));
-    }
 
     GatewayConfig gw = ((GatewayApplication) getServer().getContext()).getGatewayConfig();
     // Programmatic usage may skip setGatewayConfig() — fall back to safe defaults
@@ -96,14 +97,30 @@ public class HttpProxyServerChannelInitializer
       gw = GatewayConfig.getDefault();
     }
 
-    ch.pipeline().addLast(
-        "proxyHandler",
-        new HttpProxySourceHandlerAdapter(getServer(), getServer().getConfig(), gw, proxyClient)
-    );
+    var proxyHandler = new HttpProxySourceHandlerAdapter(getServer(), getServer().getConfig(), gw, proxyClient);
+    if (cors.isCorsSupportEnabled()) {
+      ch.pipeline().addLast("cors", corsHandler(cors, proxyHandler::acceptsRequestHead));
+    }
+    ch.pipeline().addLast("proxyHandler", proxyHandler);
 
     if (!getServerConfig().isSsl() && getServer().getClientConnected() != null) {
       getServer().getClientConnected().handle(socket);
     }
+  }
+
+  static CorsHandler corsHandler(CorsConfig cors, BooleanSupplier acceptsRequestHead) {
+    return new CorsHandler(cors) {
+      @Override
+      public void channelRead(ChannelHandlerContext ctx, Object message) throws Exception {
+        if (message instanceof io.netty.handler.codec.http.HttpRequest request
+            && (!request.decoderResult().isSuccess() || !acceptsRequestHead.getAsBoolean())) {
+          // Use the proxy's existing rejection path without changing the active request's CORS state.
+          ctx.fireChannelRead(message);
+          return;
+        }
+        super.channelRead(ctx, message);
+      }
+    };
   }
 
   static ChannelInboundHandlerAdapter ingressHandler(GatewayIngress ingress) {
