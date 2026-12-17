@@ -1,0 +1,71 @@
+{
+  "change": "Preview the planned AppRook 1.2.0 work and three Management designs in the README",
+  "owner": "AppRook maintainers",
+  "next": "Update the README as the release plans change.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "not-needed",
+      "note": "The change is confined to repository documentation."
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Checked the README links and delivery record, and verified that all three PNG files match the supplied images.",
+      "files": [
+        "README.md"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The preview describes planned work."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The README identifies 1.0.0 as in development, summarizes the 1.2.0 plan, and shows three Management designs with synthetic data.",
+      "files": [
+        "README.md",
+        "docs/images/1.2.0/mqtt-flow.png",
+        "docs/images/1.2.0/auth-sessions.png",
+        "docs/images/1.2.0/log-search.png"
+      ]
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The preview introduces no user procedure."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "No API changes."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "No configuration changes."
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "No example changes."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "No runtime JSON changes."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "GitHub renders the repository README."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "No demo changes."
+    },
+    "notes": {
+      "state": "not-needed",
+      "note": "The README preview can ship independently of a product release."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "The preview requires no migration."
+    }
+  }
+}
