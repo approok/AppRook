@@ -1,0 +1,23 @@
+{
+  "change": "Let the HTTP Discovery test listener own its assigned port",
+  "owner": "AppRook maintainers",
+  "next": "Verify the HTTP Discovery test fixture under Java 21 and Java 25.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "The change is limited to the HTTP Discovery test fixture."},
+    "tests": {"state": "ready", "note": "Use the bound HTTP port in local Discovery tests and preserve the same-port restart scenario.", "files": ["approok-web/src/test/java/com/approok/web/http/discoveryV2/HttpDiscoveryJoinStatusTest.java"]},
+    "catalog": {"state": "not-needed", "note": "The reactor module list stays the same."},
+    "guide": {"state": "not-needed", "note": "Existing developer documentation covers HTTP Discovery."},
+    "how-to": {"state": "not-needed", "note": "The selected test uses the usual Maven command."},
+    "api": {"state": "not-needed", "note": "The fixture reads the bound port through the existing HTTP server configuration."},
+    "configs": {"state": "not-needed", "note": "Only local test listener configuration changes."},
+    "example": {"state": "not-needed", "note": "Existing Discovery examples still apply."},
+    "json": {"state": "not-needed", "note": "Existing application configuration formats still apply."},
+    "site": {"state": "not-needed", "note": "The change affects repository tests."},
+    "demo": {"state": "not-needed", "note": "The regression is exercised by an automated local test."},
+    "notes": {"state": "not-needed", "note": "The change corrects how the fixture claims its listener ports."},
+    "migration": {"state": "not-needed", "note": "Application behavior and configuration are unaffected."}
+  }
+}
