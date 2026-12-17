@@ -21,6 +21,33 @@ AppRook is the open-source release of WiLabs, a Java platform that has run data-
 
 *AppRook 0.1.0 is WiLabs 9.5.36, renamed for open source. Banks don't allow us to name them. See the [roadmap](ROADMAP.md) for what comes before 1.0.*
 
+## Upcoming Releases
+
+AppRook 1.0.0 is in development. The 1.2.0 plan includes the following work.
+
+- Log search and pagination in Management, with visibility into sign-in activity.
+- MQTT List and Flow views in Management, plus secure remote access to the embedded MQTT broker.
+- Benchmarks for cache query latency and write throughput, and for method-level scaling against PostgreSQL.
+
+<details>
+<summary>Management design previews</summary>
+
+**MQTT Flow** · Design preview · Synthetic data
+
+![MQTT message flow between publishers, brokers, and subscribers](docs/images/1.2.0/mqtt-flow.png)
+
+**Auth Sessions** · Design preview · Synthetic data
+
+![Management view of active sessions and sign-in activity by service](docs/images/1.2.0/auth-sessions.png)
+
+**Log Search** · Design preview · Synthetic data
+
+![Management log search with severity filters, an activity chart, and paginated results](docs/images/1.2.0/log-search.png)
+
+</details>
+
+Follow progress on GitHub. [Milestones](https://github.com/approok/AppRook/milestones) · [Announcements](https://github.com/approok/AppRook/discussions/categories/announcements)
+
 ## Runtime and EventBus
 
 Run asynchronous handlers, timers, and queue workers. The EventBus supports request and reply as well as one-way publish. Use it within one JVM or between connected AppRook nodes. [Core module](approok-core/) · [EventBus example](approok-examples/README.md#request-and-publish-on-the-eventbus)
