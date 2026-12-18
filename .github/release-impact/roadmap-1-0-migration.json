@@ -1,0 +1,83 @@
+{
+  "change": "Align the public roadmap, changelog and migration guidance with the planned stable release and follow-up",
+  "owner": "AppRook maintainers",
+  "next": "Recheck the documented scope and example acceptance map against the final 1.0.0 candidate.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {
+      "state": "not-needed",
+      "note": "The change covers documentation and its delivery record."
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Verified local links, release scope, delivery record and preservation of the existing management previews.",
+      "files": [
+        "README.md",
+        "ROADMAP.md",
+        "CHANGELOG.md",
+        "docs/developer/migrate-to-1.0.0.md"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The change introduces no package or module."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The README, roadmap and migration guide describe planned release scope, acceptance checks and existing lessons.",
+      "files": [
+        "README.md",
+        "ROADMAP.md",
+        "docs/developer/migrate-to-1.0.0.md"
+      ]
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "Deployment preparation is covered in the migration guide."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "No API changes."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "No configuration changes."
+    },
+    "example": {
+      "state": "ready",
+      "note": "The migration guide maps existing examples to final candidate checks; lesson source is unchanged.",
+      "files": [
+        "docs/developer/migrate-to-1.0.0.md",
+        "approok-examples/README.md"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "No runtime JSON changes."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "GitHub renders the repository documents."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "No demo changes."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "The changelog records verified development source changes and pending release acceptance.",
+      "files": [
+        "CHANGELOG.md"
+      ]
+    },
+    "migration": {
+      "state": "ready",
+      "note": "The guide records the planned upgrade checks and keeps component acceptance open.",
+      "files": [
+        "docs/developer/migrate-to-1.0.0.md"
+      ]
+    }
+  }
+}

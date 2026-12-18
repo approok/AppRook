@@ -1,0 +1,1276 @@
+# Kubernetes reference template. Provision final configuration and identity before applying.
+---
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "approok-reference-discovery",
+    "namespace": "approok-reference",
+    "labels": {
+      "app.kubernetes.io/part-of": "approok-reference",
+      "approok.dev/owner": "REPLACE_OWNER",
+      "approok.dev/expires": "REPLACE_UTC_EXPIRY",
+      "app.kubernetes.io/component": "discovery",
+      "app.kubernetes.io/instance": "approok-reference-discovery"
+    }
+  },
+  "spec": {
+    "replicas": 1,
+    "strategy": {
+      "type": "Recreate"
+    },
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/part-of": "approok-reference",
+        "app.kubernetes.io/component": "discovery",
+        "app.kubernetes.io/instance": "approok-reference-discovery"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/part-of": "approok-reference",
+          "approok.dev/owner": "REPLACE_OWNER",
+          "approok.dev/expires": "REPLACE_UTC_EXPIRY",
+          "app.kubernetes.io/component": "discovery",
+          "app.kubernetes.io/instance": "approok-reference-discovery"
+        }
+      },
+      "spec": {
+        "terminationGracePeriodSeconds": 45,
+        "automountServiceAccountToken": false,
+        "enableServiceLinks": false,
+        "securityContext": {
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "runAsGroup": 10001,
+          "fsGroup": 10001,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "containers": [
+          {
+            "name": "approok",
+            "image": "localhost/approok/reference:REPLACE_WITH_CANDIDATE_TAG",
+            "imagePullPolicy": "Never",
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "ports": [
+              {
+                "name": "discovery",
+                "containerPort": 8381,
+                "protocol": "TCP"
+              },
+              {
+                "name": "node",
+                "containerPort": 4381,
+                "protocol": "TCP"
+              }
+            ],
+            "env": [
+              {
+                "name": "APPROOK_SECURITY_PROFILE",
+                "value": "Production"
+              },
+              {
+                "name": "APPROOK_MAIN_CLASS",
+                "valueFrom": {
+                  "configMapKeyRef": {
+                    "name": "approok-reference-discovery-config",
+                    "key": "mainClass"
+                  }
+                }
+              },
+              {
+                "name": "POD_IP",
+                "valueFrom": {
+                  "fieldRef": {
+                    "fieldPath": "status.podIP"
+                  }
+                }
+              },
+              {
+                "name": "POD_NAME",
+                "valueFrom": {
+                  "fieldRef": {
+                    "fieldPath": "metadata.name"
+                  }
+                }
+              },
+              {
+                "name": "APPROOK_DISCOVERY_URL",
+                "value": "https://approok-reference-discovery:8381/dsc/"
+              },
+              {
+                "name": "APPROOK_NODE_STORE_PASSWORD",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "name": "approok-reference-discovery-tls",
+                    "key": "node-store-password"
+                  }
+                }
+              },
+              {
+                "name": "APPROOK_TRUST_STORE_PASSWORD",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "name": "approok-reference-discovery-tls",
+                    "key": "trust-store-password"
+                  }
+                }
+              }
+            ],
+            "volumeMounts": [
+              {
+                "name": "config",
+                "mountPath": "/etc/approok/config",
+                "readOnly": true
+              },
+              {
+                "name": "tls",
+                "mountPath": "/etc/approok/tls",
+                "readOnly": true
+              },
+              {
+                "name": "runtime",
+                "mountPath": "/var/approok"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "256Mi"
+              },
+              "limits": {
+                "cpu": "1",
+                "memory": "768Mi"
+              }
+            },
+            "startupProbe": {
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "/opt/approok/probe.sh",
+                  "livez"
+                ]
+              },
+              "timeoutSeconds": 4,
+              "periodSeconds": 2,
+              "failureThreshold": 60
+            },
+            "livenessProbe": {
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "/opt/approok/probe.sh",
+                  "livez"
+                ]
+              },
+              "timeoutSeconds": 4,
+              "periodSeconds": 10,
+              "failureThreshold": 3
+            },
+            "readinessProbe": {
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "/opt/approok/probe.sh",
+                  "readyz"
+                ]
+              },
+              "timeoutSeconds": 4,
+              "periodSeconds": 3,
+              "failureThreshold": 3
+            }
+          }
+        ],
+        "volumes": [
+          {
+            "name": "config",
+            "configMap": {
+              "name": "approok-reference-discovery-config",
+              "items": [
+                {
+                  "key": "application.json",
+                  "path": "application.json"
+                }
+              ]
+            }
+          },
+          {
+            "name": "tls",
+            "secret": {
+              "secretName": "approok-reference-discovery-tls",
+              "defaultMode": 288,
+              "items": [
+                {
+                  "key": "node.p12",
+                  "path": "node.p12"
+                },
+                {
+                  "key": "trust.p12",
+                  "path": "trust.p12"
+                }
+              ]
+            }
+          },
+          {
+            "name": "runtime",
+            "emptyDir": {}
+          }
+        ]
+      }
+    }
+  }
+}
+---
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "approok-reference-gateway",
+    "namespace": "approok-reference",
+    "labels": {
+      "app.kubernetes.io/part-of": "approok-reference",
+      "approok.dev/owner": "REPLACE_OWNER",
+      "approok.dev/expires": "REPLACE_UTC_EXPIRY",
+      "app.kubernetes.io/component": "gateway",
+      "app.kubernetes.io/instance": "approok-reference-gateway"
+    }
+  },
+  "spec": {
+    "replicas": 1,
+    "strategy": {
+      "type": "Recreate"
+    },
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/part-of": "approok-reference",
+        "app.kubernetes.io/component": "gateway",
+        "app.kubernetes.io/instance": "approok-reference-gateway"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/part-of": "approok-reference",
+          "approok.dev/owner": "REPLACE_OWNER",
+          "approok.dev/expires": "REPLACE_UTC_EXPIRY",
+          "app.kubernetes.io/component": "gateway",
+          "app.kubernetes.io/instance": "approok-reference-gateway"
+        }
+      },
+      "spec": {
+        "terminationGracePeriodSeconds": 45,
+        "automountServiceAccountToken": false,
+        "enableServiceLinks": false,
+        "securityContext": {
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "runAsGroup": 10001,
+          "fsGroup": 10001,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "containers": [
+          {
+            "name": "approok",
+            "image": "localhost/approok/reference:REPLACE_WITH_CANDIDATE_TAG",
+            "imagePullPolicy": "Never",
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "ports": [
+              {
+                "name": "https",
+                "containerPort": 8443,
+                "protocol": "TCP"
+              },
+              {
+                "name": "node",
+                "containerPort": 4381,
+                "protocol": "TCP"
+              }
+            ],
+            "env": [
+              {
+                "name": "APPROOK_SECURITY_PROFILE",
+                "value": "Production"
+              },
+              {
+                "name": "APPROOK_MAIN_CLASS",
+                "valueFrom": {
+                  "configMapKeyRef": {
+                    "name": "approok-reference-gateway-config",
+                    "key": "mainClass"
+                  }
+                }
+              },
+              {
+                "name": "POD_IP",
+                "valueFrom": {
+                  "fieldRef": {
+                    "fieldPath": "status.podIP"
+                  }
+                }
+              },
+              {
+                "name": "POD_NAME",
+                "valueFrom": {
+                  "fieldRef": {
+                    "fieldPath": "metadata.name"
+                  }
+                }
+              },
+              {
+                "name": "APPROOK_DISCOVERY_URL",
+                "value": "https://approok-reference-discovery:8381/dsc/"
+              },
+              {
+                "name": "APPROOK_NODE_STORE_PASSWORD",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "name": "approok-reference-gateway-tls",
+                    "key": "node-store-password"
+                  }
+                }
+              },
+              {
+                "name": "APPROOK_TRUST_STORE_PASSWORD",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "name": "approok-reference-gateway-tls",
+                    "key": "trust-store-password"
+                  }
+                }
+              }
+            ],
+            "volumeMounts": [
+              {
+                "name": "config",
+                "mountPath": "/etc/approok/config",
+                "readOnly": true
+              },
+              {
+                "name": "tls",
+                "mountPath": "/etc/approok/tls",
+                "readOnly": true
+              },
+              {
+                "name": "runtime",
+                "mountPath": "/var/approok"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "256Mi"
+              },
+              "limits": {
+                "cpu": "1",
+                "memory": "768Mi"
+              }
+            },
+            "startupProbe": {
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "/opt/approok/probe.sh",
+                  "livez"
+                ]
+              },
+              "timeoutSeconds": 4,
+              "periodSeconds": 2,
+              "failureThreshold": 60
+            },
+            "livenessProbe": {
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "/opt/approok/probe.sh",
+                  "livez"
+                ]
+              },
+              "timeoutSeconds": 4,
+              "periodSeconds": 10,
+              "failureThreshold": 3
+            },
+            "readinessProbe": {
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "/opt/approok/probe.sh",
+                  "readyz"
+                ]
+              },
+              "timeoutSeconds": 4,
+              "periodSeconds": 3,
+              "failureThreshold": 3
+            }
+          }
+        ],
+        "volumes": [
+          {
+            "name": "config",
+            "configMap": {
+              "name": "approok-reference-gateway-config",
+              "items": [
+                {
+                  "key": "application.json",
+                  "path": "application.json"
+                }
+              ]
+            }
+          },
+          {
+            "name": "tls",
+            "secret": {
+              "secretName": "approok-reference-gateway-tls",
+              "defaultMode": 288,
+              "items": [
+                {
+                  "key": "node.p12",
+                  "path": "node.p12"
+                },
+                {
+                  "key": "trust.p12",
+                  "path": "trust.p12"
+                }
+              ]
+            }
+          },
+          {
+            "name": "runtime",
+            "emptyDir": {}
+          }
+        ]
+      }
+    }
+  }
+}
+---
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "approok-reference-auth",
+    "namespace": "approok-reference",
+    "labels": {
+      "app.kubernetes.io/part-of": "approok-reference",
+      "approok.dev/owner": "REPLACE_OWNER",
+      "approok.dev/expires": "REPLACE_UTC_EXPIRY",
+      "app.kubernetes.io/component": "auth",
+      "app.kubernetes.io/instance": "approok-reference-auth"
+    }
+  },
+  "spec": {
+    "replicas": 1,
+    "strategy": {
+      "type": "Recreate"
+    },
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/part-of": "approok-reference",
+        "app.kubernetes.io/component": "auth",
+        "app.kubernetes.io/instance": "approok-reference-auth"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/part-of": "approok-reference",
+          "approok.dev/owner": "REPLACE_OWNER",
+          "approok.dev/expires": "REPLACE_UTC_EXPIRY",
+          "app.kubernetes.io/component": "auth",
+          "app.kubernetes.io/instance": "approok-reference-auth"
+        }
+      },
+      "spec": {
+        "terminationGracePeriodSeconds": 45,
+        "automountServiceAccountToken": false,
+        "enableServiceLinks": false,
+        "securityContext": {
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "runAsGroup": 10001,
+          "fsGroup": 10001,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "containers": [
+          {
+            "name": "approok",
+            "image": "localhost/approok/reference:REPLACE_WITH_CANDIDATE_TAG",
+            "imagePullPolicy": "Never",
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "ports": [
+              {
+                "name": "https",
+                "containerPort": 8444,
+                "protocol": "TCP"
+              },
+              {
+                "name": "node",
+                "containerPort": 4381,
+                "protocol": "TCP"
+              }
+            ],
+            "env": [
+              {
+                "name": "APPROOK_SECURITY_PROFILE",
+                "value": "Production"
+              },
+              {
+                "name": "APPROOK_MAIN_CLASS",
+                "valueFrom": {
+                  "configMapKeyRef": {
+                    "name": "approok-reference-auth-config",
+                    "key": "mainClass"
+                  }
+                }
+              },
+              {
+                "name": "POD_IP",
+                "valueFrom": {
+                  "fieldRef": {
+                    "fieldPath": "status.podIP"
+                  }
+                }
+              },
+              {
+                "name": "POD_NAME",
+                "valueFrom": {
+                  "fieldRef": {
+                    "fieldPath": "metadata.name"
+                  }
+                }
+              },
+              {
+                "name": "APPROOK_DISCOVERY_URL",
+                "value": "https://approok-reference-discovery:8381/dsc/"
+              },
+              {
+                "name": "APPROOK_NODE_STORE_PASSWORD",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "name": "approok-reference-auth-tls",
+                    "key": "node-store-password"
+                  }
+                }
+              },
+              {
+                "name": "APPROOK_TRUST_STORE_PASSWORD",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "name": "approok-reference-auth-tls",
+                    "key": "trust-store-password"
+                  }
+                }
+              }
+            ],
+            "volumeMounts": [
+              {
+                "name": "config",
+                "mountPath": "/etc/approok/config",
+                "readOnly": true
+              },
+              {
+                "name": "tls",
+                "mountPath": "/etc/approok/tls",
+                "readOnly": true
+              },
+              {
+                "name": "runtime",
+                "mountPath": "/var/approok"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "256Mi"
+              },
+              "limits": {
+                "cpu": "1",
+                "memory": "768Mi"
+              }
+            },
+            "startupProbe": {
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "/opt/approok/probe.sh",
+                  "livez"
+                ]
+              },
+              "timeoutSeconds": 4,
+              "periodSeconds": 2,
+              "failureThreshold": 60
+            },
+            "livenessProbe": {
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "/opt/approok/probe.sh",
+                  "livez"
+                ]
+              },
+              "timeoutSeconds": 4,
+              "periodSeconds": 10,
+              "failureThreshold": 3
+            },
+            "readinessProbe": {
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "/opt/approok/probe.sh",
+                  "readyz"
+                ]
+              },
+              "timeoutSeconds": 4,
+              "periodSeconds": 3,
+              "failureThreshold": 3
+            }
+          }
+        ],
+        "volumes": [
+          {
+            "name": "config",
+            "configMap": {
+              "name": "approok-reference-auth-config",
+              "items": [
+                {
+                  "key": "application.json",
+                  "path": "application.json"
+                }
+              ]
+            }
+          },
+          {
+            "name": "tls",
+            "secret": {
+              "secretName": "approok-reference-auth-tls",
+              "defaultMode": 288,
+              "items": [
+                {
+                  "key": "node.p12",
+                  "path": "node.p12"
+                },
+                {
+                  "key": "trust.p12",
+                  "path": "trust.p12"
+                }
+              ]
+            }
+          },
+          {
+            "name": "runtime",
+            "emptyDir": {}
+          }
+        ]
+      }
+    }
+  }
+}
+---
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "approok-reference-rest-a",
+    "namespace": "approok-reference",
+    "labels": {
+      "app.kubernetes.io/part-of": "approok-reference",
+      "approok.dev/owner": "REPLACE_OWNER",
+      "approok.dev/expires": "REPLACE_UTC_EXPIRY",
+      "app.kubernetes.io/component": "rest",
+      "app.kubernetes.io/instance": "approok-reference-rest-a"
+    }
+  },
+  "spec": {
+    "replicas": 1,
+    "strategy": {
+      "type": "Recreate"
+    },
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/part-of": "approok-reference",
+        "app.kubernetes.io/component": "rest",
+        "app.kubernetes.io/instance": "approok-reference-rest-a"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/part-of": "approok-reference",
+          "approok.dev/owner": "REPLACE_OWNER",
+          "approok.dev/expires": "REPLACE_UTC_EXPIRY",
+          "app.kubernetes.io/component": "rest",
+          "app.kubernetes.io/instance": "approok-reference-rest-a"
+        }
+      },
+      "spec": {
+        "terminationGracePeriodSeconds": 45,
+        "automountServiceAccountToken": false,
+        "enableServiceLinks": false,
+        "securityContext": {
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "runAsGroup": 10001,
+          "fsGroup": 10001,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "containers": [
+          {
+            "name": "approok",
+            "image": "localhost/approok/reference:REPLACE_WITH_CANDIDATE_TAG",
+            "imagePullPolicy": "Never",
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "ports": [
+              {
+                "name": "https",
+                "containerPort": 8445,
+                "protocol": "TCP"
+              },
+              {
+                "name": "node",
+                "containerPort": 4381,
+                "protocol": "TCP"
+              }
+            ],
+            "env": [
+              {
+                "name": "APPROOK_SECURITY_PROFILE",
+                "value": "Production"
+              },
+              {
+                "name": "APPROOK_MAIN_CLASS",
+                "valueFrom": {
+                  "configMapKeyRef": {
+                    "name": "approok-reference-rest-a-config",
+                    "key": "mainClass"
+                  }
+                }
+              },
+              {
+                "name": "POD_IP",
+                "valueFrom": {
+                  "fieldRef": {
+                    "fieldPath": "status.podIP"
+                  }
+                }
+              },
+              {
+                "name": "POD_NAME",
+                "valueFrom": {
+                  "fieldRef": {
+                    "fieldPath": "metadata.name"
+                  }
+                }
+              },
+              {
+                "name": "APPROOK_DISCOVERY_URL",
+                "value": "https://approok-reference-discovery:8381/dsc/"
+              },
+              {
+                "name": "APPROOK_NODE_STORE_PASSWORD",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "name": "approok-reference-rest-a-tls",
+                    "key": "node-store-password"
+                  }
+                }
+              },
+              {
+                "name": "APPROOK_TRUST_STORE_PASSWORD",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "name": "approok-reference-rest-a-tls",
+                    "key": "trust-store-password"
+                  }
+                }
+              }
+            ],
+            "volumeMounts": [
+              {
+                "name": "config",
+                "mountPath": "/etc/approok/config",
+                "readOnly": true
+              },
+              {
+                "name": "tls",
+                "mountPath": "/etc/approok/tls",
+                "readOnly": true
+              },
+              {
+                "name": "runtime",
+                "mountPath": "/var/approok"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "256Mi"
+              },
+              "limits": {
+                "cpu": "1",
+                "memory": "768Mi"
+              }
+            },
+            "startupProbe": {
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "/opt/approok/probe.sh",
+                  "livez"
+                ]
+              },
+              "timeoutSeconds": 4,
+              "periodSeconds": 2,
+              "failureThreshold": 60
+            },
+            "livenessProbe": {
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "/opt/approok/probe.sh",
+                  "livez"
+                ]
+              },
+              "timeoutSeconds": 4,
+              "periodSeconds": 10,
+              "failureThreshold": 3
+            },
+            "readinessProbe": {
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "/opt/approok/probe.sh",
+                  "readyz"
+                ]
+              },
+              "timeoutSeconds": 4,
+              "periodSeconds": 3,
+              "failureThreshold": 3
+            }
+          }
+        ],
+        "volumes": [
+          {
+            "name": "config",
+            "configMap": {
+              "name": "approok-reference-rest-a-config",
+              "items": [
+                {
+                  "key": "application.json",
+                  "path": "application.json"
+                }
+              ]
+            }
+          },
+          {
+            "name": "tls",
+            "secret": {
+              "secretName": "approok-reference-rest-a-tls",
+              "defaultMode": 288,
+              "items": [
+                {
+                  "key": "node.p12",
+                  "path": "node.p12"
+                },
+                {
+                  "key": "trust.p12",
+                  "path": "trust.p12"
+                }
+              ]
+            }
+          },
+          {
+            "name": "runtime",
+            "emptyDir": {}
+          }
+        ]
+      }
+    }
+  }
+}
+---
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "approok-reference-rest-b",
+    "namespace": "approok-reference",
+    "labels": {
+      "app.kubernetes.io/part-of": "approok-reference",
+      "approok.dev/owner": "REPLACE_OWNER",
+      "approok.dev/expires": "REPLACE_UTC_EXPIRY",
+      "app.kubernetes.io/component": "rest",
+      "app.kubernetes.io/instance": "approok-reference-rest-b"
+    }
+  },
+  "spec": {
+    "replicas": 1,
+    "strategy": {
+      "type": "Recreate"
+    },
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/part-of": "approok-reference",
+        "app.kubernetes.io/component": "rest",
+        "app.kubernetes.io/instance": "approok-reference-rest-b"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/part-of": "approok-reference",
+          "approok.dev/owner": "REPLACE_OWNER",
+          "approok.dev/expires": "REPLACE_UTC_EXPIRY",
+          "app.kubernetes.io/component": "rest",
+          "app.kubernetes.io/instance": "approok-reference-rest-b"
+        }
+      },
+      "spec": {
+        "terminationGracePeriodSeconds": 45,
+        "automountServiceAccountToken": false,
+        "enableServiceLinks": false,
+        "securityContext": {
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "runAsGroup": 10001,
+          "fsGroup": 10001,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "containers": [
+          {
+            "name": "approok",
+            "image": "localhost/approok/reference:REPLACE_WITH_CANDIDATE_TAG",
+            "imagePullPolicy": "Never",
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "ports": [
+              {
+                "name": "https",
+                "containerPort": 8445,
+                "protocol": "TCP"
+              },
+              {
+                "name": "node",
+                "containerPort": 4381,
+                "protocol": "TCP"
+              }
+            ],
+            "env": [
+              {
+                "name": "APPROOK_SECURITY_PROFILE",
+                "value": "Production"
+              },
+              {
+                "name": "APPROOK_MAIN_CLASS",
+                "valueFrom": {
+                  "configMapKeyRef": {
+                    "name": "approok-reference-rest-b-config",
+                    "key": "mainClass"
+                  }
+                }
+              },
+              {
+                "name": "POD_IP",
+                "valueFrom": {
+                  "fieldRef": {
+                    "fieldPath": "status.podIP"
+                  }
+                }
+              },
+              {
+                "name": "POD_NAME",
+                "valueFrom": {
+                  "fieldRef": {
+                    "fieldPath": "metadata.name"
+                  }
+                }
+              },
+              {
+                "name": "APPROOK_DISCOVERY_URL",
+                "value": "https://approok-reference-discovery:8381/dsc/"
+              },
+              {
+                "name": "APPROOK_NODE_STORE_PASSWORD",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "name": "approok-reference-rest-b-tls",
+                    "key": "node-store-password"
+                  }
+                }
+              },
+              {
+                "name": "APPROOK_TRUST_STORE_PASSWORD",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "name": "approok-reference-rest-b-tls",
+                    "key": "trust-store-password"
+                  }
+                }
+              }
+            ],
+            "volumeMounts": [
+              {
+                "name": "config",
+                "mountPath": "/etc/approok/config",
+                "readOnly": true
+              },
+              {
+                "name": "tls",
+                "mountPath": "/etc/approok/tls",
+                "readOnly": true
+              },
+              {
+                "name": "runtime",
+                "mountPath": "/var/approok"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "256Mi"
+              },
+              "limits": {
+                "cpu": "1",
+                "memory": "768Mi"
+              }
+            },
+            "startupProbe": {
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "/opt/approok/probe.sh",
+                  "livez"
+                ]
+              },
+              "timeoutSeconds": 4,
+              "periodSeconds": 2,
+              "failureThreshold": 60
+            },
+            "livenessProbe": {
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "/opt/approok/probe.sh",
+                  "livez"
+                ]
+              },
+              "timeoutSeconds": 4,
+              "periodSeconds": 10,
+              "failureThreshold": 3
+            },
+            "readinessProbe": {
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "/opt/approok/probe.sh",
+                  "readyz"
+                ]
+              },
+              "timeoutSeconds": 4,
+              "periodSeconds": 3,
+              "failureThreshold": 3
+            }
+          }
+        ],
+        "volumes": [
+          {
+            "name": "config",
+            "configMap": {
+              "name": "approok-reference-rest-b-config",
+              "items": [
+                {
+                  "key": "application.json",
+                  "path": "application.json"
+                }
+              ]
+            }
+          },
+          {
+            "name": "tls",
+            "secret": {
+              "secretName": "approok-reference-rest-b-tls",
+              "defaultMode": 288,
+              "items": [
+                {
+                  "key": "node.p12",
+                  "path": "node.p12"
+                },
+                {
+                  "key": "trust.p12",
+                  "path": "trust.p12"
+                }
+              ]
+            }
+          },
+          {
+            "name": "runtime",
+            "emptyDir": {}
+          }
+        ]
+      }
+    }
+  }
+}
+---
+{
+  "apiVersion": "v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "approok-reference-discovery",
+    "namespace": "approok-reference",
+    "labels": {
+      "app.kubernetes.io/part-of": "approok-reference",
+      "approok.dev/owner": "REPLACE_OWNER",
+      "approok.dev/expires": "REPLACE_UTC_EXPIRY",
+      "app.kubernetes.io/component": "discovery"
+    }
+  },
+  "spec": {
+    "type": "ClusterIP",
+    "selector": {
+      "app.kubernetes.io/part-of": "approok-reference",
+      "app.kubernetes.io/component": "discovery"
+    },
+    "ports": [
+      {
+        "name": "discovery",
+        "port": 8381,
+        "targetPort": "discovery",
+        "protocol": "TCP"
+      }
+    ]
+  }
+}
+---
+{
+  "apiVersion": "v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "approok-reference-gateway",
+    "namespace": "approok-reference",
+    "labels": {
+      "app.kubernetes.io/part-of": "approok-reference",
+      "approok.dev/owner": "REPLACE_OWNER",
+      "approok.dev/expires": "REPLACE_UTC_EXPIRY",
+      "app.kubernetes.io/component": "gateway"
+    }
+  },
+  "spec": {
+    "type": "ClusterIP",
+    "selector": {
+      "app.kubernetes.io/part-of": "approok-reference",
+      "app.kubernetes.io/component": "gateway"
+    },
+    "ports": [
+      {
+        "name": "https",
+        "port": 8443,
+        "targetPort": "https",
+        "protocol": "TCP"
+      }
+    ]
+  }
+}
+---
+{
+  "apiVersion": "v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "approok-reference-auth",
+    "namespace": "approok-reference",
+    "labels": {
+      "app.kubernetes.io/part-of": "approok-reference",
+      "approok.dev/owner": "REPLACE_OWNER",
+      "approok.dev/expires": "REPLACE_UTC_EXPIRY",
+      "app.kubernetes.io/component": "auth"
+    }
+  },
+  "spec": {
+    "type": "ClusterIP",
+    "selector": {
+      "app.kubernetes.io/part-of": "approok-reference",
+      "app.kubernetes.io/component": "auth"
+    },
+    "ports": [
+      {
+        "name": "https",
+        "port": 8444,
+        "targetPort": "https",
+        "protocol": "TCP"
+      }
+    ]
+  }
+}
+---
+{
+  "apiVersion": "v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "approok-reference-rest",
+    "namespace": "approok-reference",
+    "labels": {
+      "app.kubernetes.io/part-of": "approok-reference",
+      "approok.dev/owner": "REPLACE_OWNER",
+      "approok.dev/expires": "REPLACE_UTC_EXPIRY",
+      "app.kubernetes.io/component": "rest"
+    }
+  },
+  "spec": {
+    "type": "ClusterIP",
+    "selector": {
+      "app.kubernetes.io/part-of": "approok-reference",
+      "app.kubernetes.io/component": "rest"
+    },
+    "ports": [
+      {
+        "name": "https",
+        "port": 8445,
+        "targetPort": "https",
+        "protocol": "TCP"
+      }
+    ]
+  }
+}

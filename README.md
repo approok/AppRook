@@ -23,11 +23,16 @@ AppRook is the open-source release of WiLabs, a Java platform that has run data-
 
 ## Upcoming Releases
 
-AppRook 1.0.0 is in development. The 1.2.0 plan includes the following work.
+AppRook 1.0.0 is in development. The next stable release targets Java 21 and 25 validation, AppRook type names with 1.x compatibility, a Starter, local container image builds, inside-Pod health probes, and EventBus measurements in a single JVM and across two nodes. See the [roadmap](ROADMAP.md), [migration guide](docs/developer/migrate-to-1.0.0.md) and [changelog](CHANGELOG.md) for the acceptance scope.
+
+AppRook Maven is planned as the primary 1.0.0 distribution channel, with Azure Maven as an alternative. Maven Central distribution for 1.0.0 remains pending. Version 0.1.0 remains available on Maven Central. [AppRook Maven](https://maven.approok.com/releases/) · [Azure Maven](https://approokmaven.z16.web.core.windows.net/releases/)
+
+The 1.2.0 plan includes the following work.
 
 - Log search and pagination in Management, with visibility into sign-in activity.
 - MQTT List and Flow views in Management, plus secure remote access to the embedded MQTT broker.
 - Benchmarks for cache query latency and write throughput, and for method-level scaling against PostgreSQL.
+- Helm charts, ready-built container images, Pod IP health probes and centralized Prometheus export from Management.
 
 <details>
 <summary>Management design previews</summary>
