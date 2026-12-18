@@ -10,6 +10,8 @@ import java.util.concurrent.ExecutorService;
 
 import org.HdrHistogram.Histogram;
 
+import com.approok.core.app.SecurityProfile;
+
 /**
  * Command-line entry point. Roles:
  * <pre>
@@ -69,12 +71,21 @@ public final class Bench {
             case "driver" -> {
                 String bench = argv.length > 1 ? argv[1] : "";
                 Args a = new Args(argv, 2);
+                boolean local = "b1".equals(bench) && "local".equals(a.str("route", "lookup"));
                 String out = a.str("results", "results");
-                int expectWorkers = a.integer("expect-workers", 1);
-                try (Node n = Node.create(a, "driver", false)) {
+                int expectWorkers = a.integer("expect-workers", local ? 0 : 1);
+                if (local && expectWorkers != 0) {
+                    throw new IllegalArgumentException("--route=local runs with zero remote workers");
+                }
+                try (Node n = local ? Node.createLocal(a) : Node.create(a, "driver", false)) {
                     n.deploy();
-                    // discovery + workers + this driver; other parallel drivers may also be present
-                    n.awaitMembers(expectWorkers + 2, 120_000);
+                    if (local) {
+                        B1EventBus.registerWorker(n.app.eventBus(), a);
+                    } else {
+                        // Discovery + workers + this driver. Other parallel drivers may be present.
+                        n.awaitMembers(expectWorkers + 2, 120_000);
+                    }
+                    int membersAtStart = n.memberCount();
                     Map<String, Object> metrics = switch (bench) {
                         case "b1" -> B1EventBus.drive(n, a);
                         case "b3" -> B3Mizan.drive(n, a);
@@ -84,9 +95,12 @@ public final class Bench {
                     Map<String, Object> result = new LinkedHashMap<>();
                     result.put("benchmark", bench);
                     result.put("driver", n.name);
-                    result.put("clusterMembersAtStart", n.memberCount());
+                    result.put("clusterMembersAtStart", membersAtStart);
                     result.put("params", Report.params(a.used()));
                     result.put("environment", Report.environment());
+                    if ("b1".equals(bench)) {
+                        result.put("securityProfile", SecurityProfile.forDeployment(n.app).name());
+                    }
                     result.put("metrics", metrics);
                     Path p = Report.write(out, bench, result);
                     printSummary(bench, metrics);
@@ -171,7 +185,8 @@ public final class Bench {
                 Usage: java -cp <classpath> com.approok.bench.Bench <role> [--key=value ...]
                   discovery        --host --port --http-port
                   worker           --discovery=<url> --host --port [--data=<dir> --parallel=N] [--reply-bytes=N]
-                  driver b1        --discovery=<url> --expect-workers=N --payload-bytes --inflight --rate --warmup-s --duration-s
+                  driver b1        --route=local|lookup|direct [--discovery=<url> --expect-workers=N] --verify-echo
+                                   --payload-bytes --inflight --rate --warmup-s --duration-s
                   driver b3        --discovery=<url> --expect-workers=N --data=<dir> --inflight [--output=<csv>]
                   mizan-gen        --data=<dir> --customers --rows-per-customer --chunk-rows --sub-accounts --size-dist --seed
                   mizan-reference  --data=<dir> [--output=<csv>]

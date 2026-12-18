@@ -17,9 +17,8 @@ import com.approok.web.config.HttpDiscoveryServerConfig;
 import com.approok.web.http.discoveryV2.HttpDiscoveryV2;
 
 /**
- * One AppRook cluster member as used by every benchmark role. Membership uses HTTP discovery:
- * one process runs the discovery server, the others point at it. EventBus traffic itself goes
- * over the persistent TCP mesh between members.
+ * An AppRook EventBus runtime for a local driver or a cluster member. Cluster members
+ * use HTTP discovery and carry EventBus traffic over the persistent TCP mesh.
  */
 final class Node implements AutoCloseable {
     final EventBusApplication app;
@@ -47,14 +46,21 @@ final class Node implements AutoCloseable {
         var cc = new ClusterConfig(cluster)
                 .setDiscoverySpiConfig(discovery.setDiscoveryType(DiscoveryType.HTTP))
                 .setCommunicationSpiConfig(new CommunicationSpiConfig(SocketAddress.inetSocketAddress(port, host)));
+        return create(a, name, cc);
+    }
 
+    static Node createLocal(Args a) {
+        return create(a, a.str("name", "driver-local"), null);
+    }
+
+    private static Node create(Args a, String name, ClusterConfig cluster) {
         AppRookConfig rc = AppRookConfig.defaultConfig();
         int cpus = Runtime.getRuntime().availableProcessors();
         rc.setContextThreadCount(a.integer("context-threads", cpus));
         rc.setWorkerThreadCount(a.integer("worker-threads", cpus));
 
         var app = new EventBusApplication(name, rc);
-        app.setClusterConfig(cc);
+        if (cluster != null) app.setClusterConfig(cluster);
         var ebc = EventBusConfig.defaultConfig();
         ebc.setTimeout(a.integer("timeout-ms", 60_000));
         app.setEventBusConfig(ebc);
@@ -81,7 +87,7 @@ final class Node implements AutoCloseable {
     }
 
     int memberCount() {
-        return app.cluster().getAllNodes().size();
+        return app.cluster() == null ? 1 : app.cluster().getAllNodes().size();
     }
 
     /** Waits until at least {@code n} members (including self) are visible. */
