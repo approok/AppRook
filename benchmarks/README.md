@@ -1,6 +1,6 @@
 # AppRook benchmarks
 
-Reproducible benchmarks for the AppRook claims that matter most: EventBus throughput over the TCP mesh (B1) and method-level scaling of a data-heavy job (B3). Every run writes a JSON file with its parameters, the JVM and host it ran on, the AppRook commit, and the full latency histogram.
+Reproducible benchmarks for EventBus request/reply in one JVM and over the TCP mesh (B1), and method-level scaling of a data-heavy job (B3). Each driver run writes its parameters, environment, AppRook commit and latency histogram to JSON.
 
 The module is not part of the root reactor, so a normal `mvn package` at the repository root does not build it.
 
@@ -10,7 +10,7 @@ The module is not part of the root reactor, so a normal `mvn package` at the rep
 - Hardware, network, JVM flags and AppRook settings are published with the result.
 - Competitors run on the same machines with documented, reasonable settings. If a competitor's maintainers point out a better setting, rerun and publish both.
 - Report the median of at least three runs plus p99 and p99.9 latency. Never report only the best run.
-- Load generators never share a machine with the system under test.
+- For distributed measurements, put load generators on separate machines from the workers.
 - `scripts/run-local.sh` runs everything on one machine. Use it to check the harness, not to produce numbers.
 
 ## Build
@@ -24,13 +24,14 @@ The classpath for every command below is `benchmarks/target/approok-benchmarks.j
 
 ## Roles
 
-Every process is an AppRook cluster member. Membership uses HTTP discovery, and EventBus traffic uses the persistent TCP connections between members.
+Remote drivers and workers use HTTP discovery and exchange EventBus requests over persistent TCP connections. A local B1 driver hosts the echo consumer in the same application.
 
 | Command | What it does |
 | --- | --- |
 | `discovery --host=<ip> --http-port=18080` | Runs the discovery server. One per cluster. Prints the URL to pass as `--discovery`. |
 | `worker --discovery=<url> --host=<ip>` | Serves the B1 echo method. With `--data=<dir> --parallel=N` it also serves the B3 mizan method on N threads. |
 | `driver b1 --discovery=<url> --host=<ip> --expect-workers=N ...` | Generates B1 load and writes `results/b1-*.json`. |
+| `driver b1 --route=local ...` | Runs the B1 driver and echo consumer in the same JVM. |
 | `driver b3 --discovery=<url> --host=<ip> --expect-workers=N --data=<dir>` | Runs one B3 job and writes `results/b3-*.json`. |
 | `mizan-gen --data=<dir> ...` | Writes the synthetic e-Defter data set. |
 | `mizan-reference --data=<dir>` | Runs the same mizan method serially in one process. |
@@ -41,7 +42,10 @@ Every process is an AppRook cluster member. Membership uses HTTP discovery, and 
 
 ## B1: EventBus request/reply
 
-Each worker registers an echo consumer. The driver keeps `--inflight` requests outstanding (closed loop), or with `--rate=<req/s>` sends on a fixed schedule and measures latency from the intended send time, so queueing delay is counted.
+Each worker registers an echo consumer. The closed-loop driver keeps up to `--inflight` requests outstanding; inline local replies complete before the local sender issues its next request. With `--rate=<req/s>` the driver sends on a fixed schedule and measures latency from the intended send time, so queueing delay is counted.
+The success count and latency histogram include the successful replies completed in the same measurement window.
+The driver also records requests sent, responses received, response failures and dropped requests across warmup, sampling and draining. The matrix requires every sent request to finish successfully, with no dropped requests. A drain timeout fails the driver.
+Each B1 result records the driver's effective deployment security profile.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -49,7 +53,8 @@ Each worker registers an echo consumer. The driver keeps `--inflight` requests o
 | `--inflight` | 64 | Outstanding requests per driver. |
 | `--rate` | 0 | Requests per second for open-loop runs. 0 means closed loop. |
 | `--warmup-s` / `--duration-s` | 10 / 30 | Warmup is discarded. |
-| `--route` | `lookup` | `lookup` uses the public `EventBus.request` API, which chooses a consumer node for every request. `direct` resolves the consumer nodes once and sends over the same TCP path, round robin. The difference is the cost of per-request routing. |
+| `--route` | `lookup` | `local` hosts the consumer in the driver JVM. `lookup` chooses a remote consumer per request. `direct` resolves remote consumers once and uses them round robin. |
+| `--verify-echo` | `false` | Compares the probe and each successful reply with the request bytes. A probe mismatch stops the driver. Load mismatches count as failures and are included in `echoMismatches`. Use the workers' default echo bodies for this check. |
 
 One driver cannot load a large cluster. Start one driver per load machine with the same settings, then run `merge` on their result files.
 
@@ -79,6 +84,18 @@ PGURL=postgresql://user@db-host:5432/bench benchmarks/baseline/postgres/run.sh /
 The script loads the same CSV chunks into one table, runs `baseline/postgres/mizan.sql` three times and checksums the output with the same code as the AppRook driver. Load time and query time are reported separately, because AppRook reads the files on each run while PostgreSQL loads them once. Record `max_parallel_workers_per_gather`, `work_mem` and `shared_buffers`; the script stores them in its result file.
 
 ## Local smoke test
+
+With PowerShell 7 and Java 21, the B1 matrix runs a 64-byte echo in one JVM under the Production profile. It runs three repetitions at 20 requests/s and reports medians for throughput and latency. Raw JSON, histograms, role commands and logs stay in the requested output directory. Use this short matrix to verify the harness. The optional `-IncludeLoopbackMesh` switch also exercises the existing HTTP discovery smoke topologies with one or two workers on 127.0.0.1. A separate two-member authenticated TCP Discovery and Node TCP measurement needs the supported secure launch configuration and must be validated with the selected AppRook build.
+
+```powershell
+$jar = (Resolve-Path -LiteralPath benchmarks/target/approok-benchmarks.jar).Path
+$dependencies = (Resolve-Path benchmarks/target/dependency).Path
+$cp = $jar + [IO.Path]::PathSeparator + (Join-Path $dependencies '*')
+$env:APPROOK_BENCH_COMMIT = git rev-parse HEAD
+$env:APPROOK_SECURITY_PROFILE = 'Production'
+$output = Join-Path ([IO.Path]::GetTempPath()) ('approok-b1-' + [guid]::NewGuid().ToString('N'))
+pwsh -File benchmarks/scripts/run-b1-matrix.ps1 -Classpath $cp -OutputDirectory $output
+```
 
 ```sh
 benchmarks/scripts/run-local.sh b1 2 --warmup-s=3 --duration-s=10

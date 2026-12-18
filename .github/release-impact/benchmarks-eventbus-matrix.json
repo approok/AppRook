@@ -1,0 +1,73 @@
+{
+  "change": "Add a repeatable local and remote EventBus benchmark check",
+  "owner": "AppRook maintainers",
+  "next": "Validate the separate two-member mutual TLS startup and collect source-pinned measurements.",
+  "impact": "process",
+  "semver": "none",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "The standalone B1 driver can host an echo consumer in the same JVM and check response bytes.",
+      "files": [
+        "benchmarks/src/main/java/com/approok/bench/Bench.java",
+        "benchmarks/src/main/java/com/approok/bench/B1EventBus.java",
+        "benchmarks/src/main/java/com/approok/bench/Node.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "The Production matrix defaults to three same-JVM echo checks. Optional loopback worker scenarios exercise the existing harness.",
+      "files": [
+        "benchmarks/scripts/run-b1-matrix.ps1"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The harness stays outside the product catalog."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The benchmark guide describes routing, echo validation and the loopback matrix.",
+      "files": [
+        "benchmarks/README.md"
+      ]
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The benchmark guide includes the run command."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The driver uses the existing EventBus API."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The change is scoped to the standalone benchmark driver."
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "The loopback matrix is the runnable benchmark example."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The benchmark produces result JSON in its output directory."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The change covers the benchmark harness and its guide."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The PowerShell matrix is a local harness check."
+    },
+    "notes": {
+      "state": "not-needed",
+      "note": "The standalone benchmark harness is outside product release artifacts."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Applications keep their existing EventBus calls and runtime settings."
+    }
+  }
+}
