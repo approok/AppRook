@@ -1,0 +1,85 @@
+{
+  "change": "Add a local runtime image and Kubernetes reference template",
+  "owner": "AppRook maintainers",
+  "next": "Verify the final secure Discovery, application profiles and local image deployment against the reference acceptance checks.",
+  "impact": "process",
+  "semver": "none",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "A Java 21 runtime Dockerfile and local image archive script provide a shared image for the reference roles.",
+      "files": [
+        "approok-examples/deployment/kubernetes/Dockerfile",
+        "approok-examples/deployment/kubernetes/build-local-image.sh",
+        "approok-examples/deployment/kubernetes/entrypoint.sh",
+        "approok-examples/deployment/kubernetes/probe.sh"
+      ]
+    },
+    "tests": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Local static shell and manifest checks and health behavior evidence are available. Image build, import, secure member join, protected request and restart acceptance require the selected cluster and final runtime."
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The reference builds a local image, with no catalog artifact."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The reference describes local build, topology, health, telemetry, and acceptance.",
+      "files": [
+        "approok-examples/deployment/kubernetes/README.md",
+        "approok-examples/deployment/kubernetes/config-contract.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "The reference describes the one-command local archive build and configuration prerequisites.",
+      "files": [
+        "approok-examples/deployment/kubernetes/README.md"
+      ]
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "No application or network APIs are changed."
+    },
+    "configs": {
+      "state": "ready",
+      "note": "The reference declares role-specific configuration and TLS inputs without credential values.",
+      "files": [
+        "approok-examples/deployment/kubernetes/workloads.template.yaml",
+        "approok-examples/deployment/kubernetes/config-contract.md"
+      ]
+    },
+    "example": {
+      "state": "ready",
+      "note": "Five member workload templates with local health checks and four internal services.",
+      "files": [
+        "approok-examples/deployment/kubernetes/workloads.template.yaml"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The final application input JSON varies with deployment identities and existing application profile contracts."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The source reference is maintained with the examples."
+    },
+    "demo": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Demonstrate final secure application profiles and a controlled REST replacement after local image import."
+    },
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Record verified deployment-reference availability in release notes after runtime and cluster acceptance."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Existing applications and configurations retain their behavior."
+    }
+  }
+}
