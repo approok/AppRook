@@ -1,0 +1,129 @@
+{
+  "change": "Bind HTTP Discovery members to their TLS identities and route REST session checks to Auth in the Kubernetes example",
+  "owner": "AppRook maintainers",
+  "next": "Rebuild the reference image from the release revision and repeat the five-member replacement check with the published configuration.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Use each store’s own password, confirm membership across authenticated peers, route session checks to Auth and load Gateway trust from the configured file.",
+      "files": [
+        "approok-app/src/main/java/com/approok/app/ApplicationInitializer.java",
+        "approok-app/src/main/java/examples/EventBusByConfigApp.java",
+        "approok-app/src/main/java/examples/GatewayByConfigApp.java",
+        "approok-app/src/main/java/examples/RestApiBasicAuthByConfigApp.java",
+        "approok-auth/src/main/java/com/approok/auth/AuthApplication.java",
+        "approok-core/src/main/java/com/approok/core/cluster/Cluster.java",
+        "approok-core/src/main/java/com/approok/core/cluster/discovery/AbstractDiscovery.java",
+        "approok-core/src/main/java/com/approok/core/cluster/discovery/Discovery.java",
+        "approok-core/src/main/java/com/approok/core/eventbus/EventBus.java",
+        "approok-core/src/main/java/com/approok/core/eventbus/EventBusConfig.java",
+        "approok-core/src/main/java/com/approok/core/eventbus/EventBusMessage.java",
+        "approok-core/src/main/java/com/approok/core/eventbus/SessionRoute.java",
+        "approok-core/src/main/java/com/approok/core/socket/spi/ComMessageHandler.java",
+        "approok-core/src/main/java/com/approok/core/socket/spi/CommunicationSpi.java",
+        "approok-core/src/main/java/com/approok/core/socket/spi/ComRequestWrapper.java",
+        "approok-core/src/main/java/com/approok/core/tls/PfxConfig.java",
+        "approok-examples/src/main/java/com/approok/examples/auth/AuthServiceLauncher.java",
+        "approok-web/src/main/java/com/approok/web/WebSecurity.java",
+        "approok-web/src/main/java/com/approok/web/config/GatewayConfig.java",
+        "approok-web/src/main/java/com/approok/web/config/GatewayProxyClientDeserializer.java",
+        "approok-web/src/main/java/com/approok/web/http/discoveryV2/HttpDiscoveryClientV2.java",
+        "approok-web/src/main/java/com/approok/web/http/discoveryV2/HttpDiscoveryControllersV2.java",
+        "approok-web/src/main/java/com/approok/web/http/discoveryV2/HttpDiscoveryMembers.java",
+        "approok-web/src/main/java/com/approok/web/http/discoveryV2/HttpDiscoveryMesh.java",
+        "approok-web/src/main/java/com/approok/web/http/discoveryV2/HttpDiscoveryV2.java",
+        "approok-web/src/main/java/com/approok/web/http/HttpServerChannelInitializer.java",
+        "approok-examples/deployment/kubernetes/build-local-image.sh",
+        "approok-core/src/main/java/com/approok/core/app/WiApplication.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Exercise member acknowledgements, recovery after connection failures, session policy, independent TLS store credentials, Auth reloads and the example service lifecycle.",
+      "files": [
+        "approok-app/src/test/java/com/approok/app/GatewayProxyTrustStoreTest.java",
+        "approok-app/src/test/java/com/approok/app/HttpDiscoveryJsonTlsTest.java",
+        "approok-auth/src/test/java/com/approok/auth/AuthApplicationReloadTest.java",
+        "approok-core/src/test/java/com/approok/core/tls/PfxConfigCopyTest.java",
+        "approok-examples/src/test/java/com/approok/examples/auth/AuthServiceLauncherTest.java",
+        "approok-web/src/test/java/com/approok/web/http/discoveryV2/HttpDiscoveryMembersTest.java",
+        "approok-core/src/test/java/com/approok/core/eventbus/SessionValidationTest.java",
+        "approok-web/src/test/java/com/approok/web/http/discoveryV2/HttpDiscoveryJoinRetryTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "All changes use existing modules."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "Identify the five members, their launchers and the session and trust settings.",
+      "files": [
+        "approok-examples/deployment/kubernetes/config-contract.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "Build a local image and check a REST member replacement.",
+      "files": [
+        "approok-examples/deployment/kubernetes/README.md",
+        "approok-examples/deployment/kubernetes/config-contract.md"
+      ]
+    },
+    "api": {
+      "state": "ready",
+      "note": "Document the session validation configuration and the lifecycle of the Auth service example.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/eventbus/EventBusConfig.java",
+        "approok-examples/src/main/java/com/approok/examples/auth/AuthServiceLauncher.java"
+      ]
+    },
+    "configs": {
+      "state": "ready",
+      "note": "Describe the certificate URI, exact validation topic and file-backed Gateway trust store.",
+      "files": [
+        "approok-examples/deployment/kubernetes/config-contract.md"
+      ]
+    },
+    "example": {
+      "state": "ready",
+      "note": "Start Discovery, Auth, two REST instances and Gateway from role configurations.",
+      "files": [
+        "approok-app/src/main/java/examples/EventBusByConfigApp.java",
+        "approok-app/src/main/java/examples/GatewayByConfigApp.java",
+        "approok-app/src/main/java/examples/RestApiBasicAuthByConfigApp.java",
+        "approok-examples/src/main/java/com/approok/examples/auth/AuthServiceLauncher.java"
+      ]
+    },
+    "json": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Provide complete application inputs with deployment-specific identities and Secret references."
+    },
+    "site": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Update the Kubernetes guide for the release packages."
+    },
+    "demo": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Repeat the secure join and REST replacement demonstration on the release build."
+    },
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Describe HTTP Discovery member identity, the optional validation route and the example launchers."
+    },
+    "migration": {
+      "state": "ready",
+      "note": "Explain certificate identities, the optional session validation block and trust store rotation.",
+      "files": [
+        "approok-examples/deployment/kubernetes/config-contract.md"
+      ]
+    }
+  }
+}

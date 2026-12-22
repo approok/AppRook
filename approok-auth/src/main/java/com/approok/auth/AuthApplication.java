@@ -16,6 +16,7 @@ import com.approok.core.app.WiLabsConfig;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Future;
 import com.approok.core.async.Handler;
+import com.approok.core.eventbus.Consumer;
 import com.approok.core.eventbus.EventBusMessage;
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonArray;
@@ -48,7 +49,8 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 	/** Cipher options. */
 	private CipherOptions cipherOptions;
 	/** Auth provider. */
-	private AbstractJWTAuthProvider authProvider;
+	private volatile AbstractJWTAuthProvider authProvider;
+	private transient volatile Consumer sessionValidator;
 	/** Captcha provider. */
 	private CaptchaProvider captchaProvider;
 	/** Captcha type. */
@@ -112,56 +114,46 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 
 	@Override
 	public void runConfiguration(JsonObject config, Handler<AsyncResult<Boolean>> handler) {
-		if (reloadExplicitCipher(config, handler)) {
-			return;
-		}
-		super.runConfiguration(config, handlerRunConfig -> {
-			try {
-				boolean authOptionsChanged = false;
-				if (config.containsKey("auth")) {
-					if (config.getJsonObject("auth").containsKey("authOptions")) {
-						authOptionsChanged = true;
-					}
-				}
-				if (handlerRunConfig.result() || authOptionsChanged) {
-					setAuthOptions(Json.decodeValue(
-							config.getJsonObject("auth").getJsonObject("authOptions").toString(), AuthOptions.class));
-					initAuthService();
-				}
-
-			} catch (Exception e) {
-				handler.handle(Future.failedFuture(e));
-			}
-		});
-
-	}
-
-	private boolean reloadExplicitCipher(JsonObject config, Handler<AsyncResult<Boolean>> handler) {
-		CipherOptions settings = getCipherOptions();
-		if (!usesExplicitTransformation(settings) || !config.containsKey("auth")) {
-			return false;
-		}
+		boolean changed;
 		try {
-			JsonObject auth = config.getJsonObject("auth");
-			if (auth == null || !auth.containsKey("authOptions")) {
-				return false;
-			}
-			if (config.containsKey("endPointConfiguration")) {
-				JsonObject requested = config.getJsonObject("endPointConfiguration");
-				var current = new JsonObject(Json.encode(getEndPointConfig())).toMap();
-				if (requested == null || !current.equals(new JsonObject(requested.encode()).toMap())) {
-					throw new UnsupportedOperationException("Changing the HTTP endpoint together with auth settings is unsupported");
-				}
-			}
-			AuthOptions options = AuthOptions.of(auth.getJsonObject("authOptions"));
-			var provider = AbstractJWTAuthProvider.create(this, options, getUserRepository());
-			Cipher candidate = prepareCipher(options, settings);
-			activateAuthService(provider, candidate);
+			changed = reloadAuthOptions(config);
 		} catch (Exception failure) {
 			handler.handle(Future.failedFuture(failure));
-			return true;
+			return;
 		}
-		handler.handle(Future.succeededFuture(true));
+		handler.handle(Future.succeededFuture(changed));
+	}
+
+	private boolean ownsSessionValidator() {
+		var current = sessionValidator;
+		return current != null && eventBus().matchesSessionAddress(current.getTopic())
+				&& eventBus().getLocalConsumers().keySet().stream().anyMatch(registered -> registered == current);
+	}
+
+	private boolean reloadAuthOptions(JsonObject config) throws Exception {
+		JsonObject auth = config.getJsonObject("auth");
+		if (auth == null || !auth.containsKey("authOptions")) {
+			return false;
+		}
+		if (config.containsKey("endPointConfiguration")) {
+			JsonObject requested = config.getJsonObject("endPointConfiguration");
+			var current = new JsonObject(Json.encode(getEndPointConfig())).toMap();
+			if (requested == null || !current.equals(new JsonObject(requested.encode()).toMap())) {
+				throw new UnsupportedOperationException("Changing the HTTP endpoint together with auth settings is unsupported");
+			}
+		}
+		AuthOptions options = AuthOptions.of(auth.getJsonObject("authOptions"));
+		requireValidationAddress(options);
+		var provider = AbstractJWTAuthProvider.create(this, options, getUserRepository());
+		CipherOptions settings = getCipherOptions();
+		// Startup tolerates legacy initialization failures. A reload must leave the
+		// working provider and its validator untouched unless preparation succeeds.
+		Cipher candidate = usesExplicitTransformation(settings) ? prepareCipher(options, settings)
+				: loadCipher(options, false).init(settings, false);
+		if (candidate == null) {
+			throw new IllegalStateException("Could not initialize the legacy cipher for Auth reload");
+		}
+		activateAuthService(provider, candidate);
 		return true;
 	}
 
@@ -181,8 +173,9 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 
 	private void initAuthService() throws Exception {
 		AuthOptions options = requireAuthOptions(getAuthOptions());
+		requireValidationAddress(options);
 		var provider = AbstractJWTAuthProvider.create(this, options, getUserRepository());
-		installAuthControllers();
+		if (!ownsSessionValidator()) installAuthControllers();
 		activateAuthService(provider, null);
 	}
 
@@ -192,20 +185,42 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 		addRestController(new ControllerAuthOTP());
 	}
 
-	private void activateAuthService(AbstractJWTAuthProvider provider, Cipher candidate) {
+	private void requireValidationAddress(AuthOptions options) {
+		if (!eventBus().matchesSessionAddress(options.getTokenValidationAddress())) {
+			throw new IllegalArgumentException("Auth validation address does not match EventBus session validation");
+		}
+	}
+
+	private synchronized void activateAuthService(AbstractJWTAuthProvider provider, Cipher candidate) {
 		AuthOptions options = provider.getAuthOptions();
+		requireValidationAddress(options);
 		logger().info(getName() + " Auth Provider initializing..");
-		if (candidate == null || !Objects.equals(options.getTokenValidationAddress(), getAuthOptions().getTokenValidationAddress())) {
-			eventBus().consumer(options.getTokenValidationAddress(), this::validateToken);
+		var previous = sessionValidator;
+		var previousOptions = authOptions;
+		var previousProvider = authProvider;
+		var previousCipher = cipher;
+		String topic = options.getTokenValidationAddress();
+		// The registered handler looks up the active provider on every delivery.
+		boolean reuse = ownsSessionValidator() && Objects.equals(previous.getTopic(), topic);
+		var next = reuse ? previous : eventBus().consumer(topic, this::validateToken);
+		try {
+			setAuthOptions(options);
+			setAuthProvider(provider);
+			if (candidate != null) {
+				setCipher(candidate);
+			} else if (!usesExplicitTransformation(getCipherOptions())) {
+				initLegacyCipher(options);
+			}
+			initCaches();
+		} catch (RuntimeException failure) {
+			authOptions = previousOptions;
+			authProvider = previousProvider;
+			cipher = previousCipher;
+			if (!reuse) eventBus().removeConsumerRegistration(next);
+			throw failure;
 		}
-		setAuthOptions(options);
-		setAuthProvider(provider);
-		if (candidate != null) {
-			setCipher(candidate);
-		} else if (!usesExplicitTransformation(getCipherOptions())) {
-			initLegacyCipher(options);
-		}
-		initCaches();
+		sessionValidator = next;
+		if (!reuse && previous != null) eventBus().removeConsumerRegistration(previous);
 		logger().info(getName() + " Auth Provider initialized");
 	}
 
