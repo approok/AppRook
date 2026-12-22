@@ -18,6 +18,8 @@ import com.approok.core.app.SecurityProfile;
  *   discovery            HTTP discovery server (one per cluster)
  *   worker               cluster member serving the B1 echo and B3 mizan methods
  *   driver b1|b3         cluster member that generates load and writes a result file
+ *   check-b1-pair         validates the two-member B1 input without deploying either member
+ *   b1-pair               authenticated loopback worker or driver using TCP Discovery
  *   mizan-gen            writes the synthetic e-Defter data set (shared directory)
  *   mizan-reference      single-process reference run of the same method
  *   mizan-checksum       checksums an external result (e.g. the PostgreSQL baseline)
@@ -46,6 +48,8 @@ public final class Bench {
 
     private static int run(String[] argv) throws Exception {
         switch (argv[0]) {
+            case "check-b1-pair" -> B1Pair.main(java.util.Arrays.copyOfRange(argv, 1, argv.length));
+            case "b1-pair" -> B1PairRun.run(argv);
             case "discovery" -> {
                 Args a = new Args(argv, 1);
                 try (Node n = Node.create(a, "discovery", true)) {
@@ -183,6 +187,8 @@ public final class Bench {
     private static void usage() {
         System.out.println("""
                 Usage: java -cp <classpath> com.approok.bench.Bench <role> [--key=value ...]
+                  check-b1-pair <b1-pair.properties>  (offline validation only)
+                  b1-pair worker|driver <b1-pair.properties> [results-directory]
                   discovery        --host --port --http-port
                   worker           --discovery=<url> --host --port [--data=<dir> --parallel=N] [--reply-bytes=N]
                   driver b1        --route=local|lookup|direct [--discovery=<url> --expect-workers=N] --verify-echo
