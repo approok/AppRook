@@ -49,6 +49,8 @@ The following extract binds a loopback HTTP service. Port `0` asks the OS to cho
 | `webSocketEnabled`, `webSocketConfig` | WebSocket support defaults to `false`. Use the WebSocket options when configuring an upgrade and the bridge. |
 | `routeDrainTimeout` | Time budget for draining a route, default `30000` ms. |
 
+The REST server applies `maxBodySize` to the entire request body, including multipart boundaries and form fields. A body exactly at the limit is accepted. If the declared length or the accumulated bytes exceed the limit, the server returns HTTP 413 and closes the connection before dispatching the request to a route. The default upload handler saves files only after the complete body passes this check.
+
 [HTTP server options](../../../approok-web/src/main/java/com/approok/web/config/HttpServerConfig.java) · [TLS options](../../../approok-core/src/main/java/com/approok/core/SslConfig.java) · [Complete HTTPS startup profile](../../../approok-examples/src/main/resources/examples/oauth/crm-api.json) · [WebSocket bridge lesson](../../../approok-examples/README.md#bridge-websocket-requests-to-the-eventbus)
 
 ### Cross-origin access

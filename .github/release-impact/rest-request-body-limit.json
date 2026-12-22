@@ -1,0 +1,78 @@
+{
+  "change": "Apply the configured request body limit on the REST server",
+  "owner": "AppRook maintainers",
+  "next": "Verify request sizes and multipart uploads against the release packages.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Check declared and received body sizes before route dispatch. Defer saving multipart files until the full body is accepted.",
+      "files": [
+        "approok-web/src/main/java/com/approok/web/http/HttpServerHandlerAdapter.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Exercise default and configured limits, chunked UTF-8 requests and a late multipart rejection that preserves earlier uploads.",
+      "files": [
+        "approok-web/src/test/java/com/approok/web/app/RestRequestBodyLimitTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The fix ships in the existing Web module."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The REST configuration guide explains the limit and the HTTP 413 response.",
+      "files": [
+        "docs/developer/configs/network.md"
+      ]
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The network settings reference covers the existing configuration."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "No public type or method signature changes."
+    },
+    "configs": {
+      "state": "ready",
+      "note": "The existing maxBodySize setting applies to the entire request body.",
+      "files": [
+        "docs/developer/configs/network.md"
+      ]
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "Existing examples keep the default request size."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The configuration schema and default values are unchanged."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The change is documented in the versioned network guide."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "No standalone demonstration is required for this runtime correction."
+    },
+    "notes": {
+      "state": "pending",
+      "note": "Mention the REST body limit and HTTP 413 in the 1.0.0 release notes.",
+      "owner": "AppRook maintainers"
+    },
+    "migration": {
+      "state": "ready",
+      "note": "Review client upload sizes against the configured server limit before upgrading.",
+      "files": [
+        "docs/developer/configs/network.md"
+      ]
+    }
+  }
+}
