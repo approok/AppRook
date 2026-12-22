@@ -294,11 +294,11 @@ public abstract class WiApplication extends Context {
 		KeyStoreConfig trustKeyStoreOptions = null;
 
 		if (sslConfiguration.getKeyStoreType().equalsIgnoreCase("JKS")) {
-			keyStoreOptions = new JksConfig().setKeySotoreFile(sslConfiguration.getKeyStoreFilePath()).setPassword(sslConfiguration.getTrustStorePassword());
+			keyStoreOptions = new JksConfig().setKeySotoreFile(sslConfiguration.getKeyStoreFilePath()).setPassword(sslConfiguration.getKeyStorePassword());
 		}
 
 		if (sslConfiguration.getKeyStoreType().startsWith("PKCS12")) {
-			keyStoreOptions = new PfxConfig().setKeySotoreFile(sslConfiguration.getKeyStoreFilePath()).setPassword(sslConfiguration.getTrustStorePassword());
+			keyStoreOptions = new PfxConfig().setKeySotoreFile(sslConfiguration.getKeyStoreFilePath()).setPassword(sslConfiguration.getKeyStorePassword());
 		}
 
 		if (sslConfiguration.getTrustStoreType().equalsIgnoreCase("JKS")) {
