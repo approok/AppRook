@@ -5,6 +5,7 @@ import com.approok.core.socket.AbstractNetworkSocket;
 import com.approok.core.socket.AbstractServer;
 import com.approok.core.socket.AbstractServerHandlerAdapter;
 import com.approok.web.HttpUtil;
+import com.approok.web.app.RestAPIApplication;
 
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.http.HttpContent;
@@ -30,6 +31,8 @@ public class HttpServerHandlerAdapter extends AbstractServerHandlerAdapter<HttpM
 	protected com.approok.web.http.HttpRequest mRequest;
 	/** Partial content. */
 	protected HttpData mPartialContent;
+	private long remainingBodyBytes;
+	private boolean rejectingBody;
 
 	/**
 	 * Creates a HTTP server handler adapter with the supplied server and socket.
@@ -48,7 +51,8 @@ public class HttpServerHandlerAdapter extends AbstractServerHandlerAdapter<HttpM
 
 	@Override
 	public void channelRead0(ChannelHandlerContext ctx, HttpObject msg) throws Exception {
-
+		// The 413 response closes this connection after flushing. Ignore already decoded frames.
+		if (rejectingBody) return;
 
 		if (msg.decoderResult().isSuccess()) {
 			if (msg instanceof HttpRequest) {
@@ -57,10 +61,19 @@ public class HttpServerHandlerAdapter extends AbstractServerHandlerAdapter<HttpM
 					mRequest.reset();
 				}
 				mRequest = (HttpRequest) msg;
+				remainingBodyBytes = Long.MAX_VALUE;
 
 				if (getServer().getConfig().isWebSocketEnabled() && isWebSocketPath(mRequest)) {
 					ctx.fireChannelRead(msg);
 					return;
+				}
+
+				if (isRestEndpoint()) {
+					remainingBodyBytes = getServer().getConfig().getMaxBodySize();
+					if (io.netty.handler.codec.http.HttpUtil.getContentLength(mRequest, -1L) > remainingBodyBytes) {
+						rejectBody(ctx);
+						return;
+					}
 				}
 
 				mRequest.setChannelContext(ctx);
@@ -76,9 +89,15 @@ public class HttpServerHandlerAdapter extends AbstractServerHandlerAdapter<HttpM
 				}
 				
 			} else {
-				if (msg instanceof HttpContent) {
+				if (msg instanceof HttpContent content) {
 					try {
-						readContent((HttpContent) msg);
+						int bytes = content.content().readableBytes();
+						if (bytes > remainingBodyBytes) {
+							rejectBody(ctx);
+							return;
+						}
+						remainingBodyBytes -= bytes;
+						readContent(content);
 						if (msg instanceof LastHttpContent) {
 							if (mRequest != null) {
 								mRequest.cleanupPostDecoder();
@@ -96,11 +115,31 @@ public class HttpServerHandlerAdapter extends AbstractServerHandlerAdapter<HttpM
 		}
 	}
 
+	private boolean isRestEndpoint() {
+		// This adapter also handles auxiliary listeners such as HTTP Discovery.
+		return getServer().getContext() instanceof RestAPIApplication rest && rest.webServer() == getServer();
+	}
+
+	private void rejectBody(ChannelHandlerContext ctx) {
+		rejectingBody = true;
+		if (mRequest.getHandler() instanceof DefaultHttpRequestBodyHandler) {
+			if (mRequest.getBody() != null) mRequest.getBody().release();
+			if (mRequest.getFormData() != null) mRequest.getFormData().values().forEach(Buffer::release);
+		}
+		mRequest.reset();
+		new HttpServerResponse(ctx, mRequest.protocolVersion(), HttpResponseStatus.REQUEST_ENTITY_TOO_LARGE, false).end();
+		mRequest = null;
+	}
+
 	private void readContent(HttpContent content) throws Exception {
 
 		if (HttpPostRequestDecoder.isMultipart(mRequest)) {
 			if (mRequest.mPostDecoder != null) {
 				mRequest.mPostDecoder.offer(content);
+				// Keep parts owned by the decoder until the entire body passes the limit.
+				// A late 413 then destroys only this request's temporary data on reset.
+				if (!(content instanceof LastHttpContent) && isRestEndpoint()
+						&& mRequest.getHandler() instanceof DefaultHttpRequestBodyHandler) return;
 				readMultipartChunk(content);
 			}
 
