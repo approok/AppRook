@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.util.List;
+import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -75,6 +76,31 @@ class SQLiteProviderTest {
             SQLProvider reopened = build(pool);
             QueryResult rows = success(handler -> reopened.executeQuery("select value from notes order by id", handler));
             assertEquals(List.of("kept"), rows.toJsonArray().stream().map(row -> row.getString("value")).toList());
+        }
+    }
+
+    @Test
+    void replacementReopensTheSameFileWithTheConfiguredConnectionSettings() throws Exception {
+        Path file = directory.resolve("renewal # %.db");
+        var options = new SQLiteConnectionOptions().setDatabase(file.toString()).setBusyTimeoutMillis(321);
+        var properties = new Properties();
+        properties.setProperty("busy_timeout", "5000");
+        options.setConfigurationProperties(properties);
+        try (var pool = new SQLiteConnectionPool(null, options, 1, true)) {
+            SQLProvider provider = build(pool);
+            SQLiteProviderTest.<SQLOperationResult>success(handler -> provider.executeStatement(
+                    "CREATE TABLE notes AS SELECT 7 AS id", null, handler));
+            assertTrue(Files.isRegularFile(file));
+            pool.discardConnection(success(pool::getConnection));
+            assertTrue(pool.getAvailableConnections().isEmpty());
+
+            assertEquals(List.of(7), ids(success(handler -> provider.executeQuery("SELECT id FROM notes", handler))));
+            QueryResult timeout = success(handler -> provider.executeQuery("PRAGMA busy_timeout", handler));
+            assertEquals(321, timeout.toJsonArray().getFirst().getInteger("timeout"));
+            QueryResult keys = success(handler -> provider.executeQuery("PRAGMA foreign_keys", handler));
+            assertEquals(1, keys.toJsonArray().getFirst().getInteger("foreign_keys"));
+            assertEquals(0, pool.getAllocatedConnectionCount());
+            assertEquals(1, pool.getAvailableConnections().size());
         }
     }
 

@@ -1,0 +1,30 @@
+{
+  "change": "Test pooled connection replacement in DuckDB, H2 and SQLite",
+  "owner": "AppRook maintainers",
+  "next": "Check the Java and delivery results on the pull request and include the embedded database results in the coverage report for #189.",
+  "impact": "process",
+  "semver": "none",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "Only test sources change in the provider module."},
+    "tests": {
+      "state": "ready",
+      "note": "DuckDB and H2 tests check that replacement connections see only committed rows in file and named in-memory databases. The SQLite test checks that a replacement reopens the same file and applies the busy timeout and foreign key settings.",
+      "files": [
+        "providers/provider/src/test/java/com/approok/provider/EmbeddedDataSourceTest.java",
+        "providers/provider/src/test/java/com/approok/provider/SQLiteProviderTest.java"
+      ]
+    },
+    "catalog": {"state": "not-needed", "note": "The tests use the existing provider artifacts."},
+    "guide": {"state": "not-needed", "note": "The connection lifecycle for applications stays the same."},
+    "how-to": {"state": "not-needed", "note": "The tests create their own databases without a separate setup step."},
+    "api": {"state": "not-needed", "note": "The tests exercise the existing connection pool API."},
+    "configs": {"state": "not-needed", "note": "The SQLite options apply only to the test database."},
+    "example": {"state": "not-needed", "note": "The test fixtures exercise connection replacement directly."},
+    "json": {"state": "not-needed", "note": "The tests configure connections in Java."},
+    "site": {"state": "not-needed", "note": "The new checks run in the repository test suite."},
+    "demo": {"state": "not-needed", "note": "JUnit covers the reconnect scenarios automatically."},
+    "notes": {"state": "not-needed", "note": "The tests add coverage without changing runtime behavior."},
+    "migration": {"state": "not-needed", "note": "Applications can keep their current data files and settings."}
+  }
+}

@@ -1,11 +1,14 @@
 package com.approok.provider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -54,7 +57,39 @@ class EmbeddedDataSourceTest {
         }
         try (SQLConnectionPool pool = filePool(type, path, false)) {
             SQLProvider provider = build(type, pool);
-            assertEquals(List.of(2), page(provider, 0, 1));
+            assertEquals(List.of(2), page(provider, 0, 5));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DuckDB, true", "DuckDB, false", "H2, true", "H2, false"})
+    void replacementConnectionSeesOnlyCommittedRows(ConnectionType type, boolean inMemory) throws Exception {
+        String memoryPrefix = type == ConnectionType.DuckDB ? "jdbc:duckdb:memory:" : "jdbc:h2:mem:";
+        try (SQLConnectionPool pool = inMemory
+                ? pool(type, memoryPrefix + UUID.randomUUID(), 2, true)
+                : filePool(type, directory.resolve("renewal").toString().replace('\\', '/'), true)) {
+            SQLProvider provider = build(type, pool);
+            // Keep the named database alive and force all provider work through the other slot.
+            try (Connection keeper = success(pool::getConnection)) {
+                EmbeddedDataSourceTest.<SQLOperationResult>success(handler -> provider.executeStatement(
+                        "CREATE TABLE events(id INTEGER PRIMARY KEY, note VARCHAR(60))", null, handler));
+                write(provider, "events", 1, "committed", true);
+                write(provider, "events", 2, "rolled back", false);
+                pool.discardConnection(success(pool::getConnection));
+                assertTrue(pool.getAvailableConnections().isEmpty());
+                assertEquals(List.of(1), page(provider, 0, 5));
+                write(provider, "events", 3, "after renewal", true);
+                try (var statement = keeper.createStatement();
+                     var rows = statement.executeQuery("SELECT id FROM events ORDER BY id")) {
+                    assertTrue(rows.next());
+                    assertEquals(1, rows.getInt(1));
+                    assertTrue(rows.next());
+                    assertEquals(3, rows.getInt(1));
+                    assertFalse(rows.next());
+                }
+            }
+            assertEquals(0, pool.getAllocatedConnectionCount());
+            assertEquals(2, pool.getAvailableConnections().size());
         }
     }
 
