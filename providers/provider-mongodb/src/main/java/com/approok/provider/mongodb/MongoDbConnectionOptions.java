@@ -8,7 +8,11 @@ import javax.net.ssl.SSLContext;
 
 import org.bson.UuidRepresentation;
 
+import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import com.mongodb.AuthenticationMechanism;
 import com.mongodb.ReadPreference;
 import com.mongodb.connection.SocketSettings;
@@ -56,10 +60,11 @@ public class MongoDbConnectionOptions extends NoSQLConnectionOptions {
 	private int heartbeatFrequencyMS = 10 * 1000;
 	/** Replica set. */
 	private String replicaSet;
-	/** TLS. */
+	// Preserve the serialized boolean fields. An unset flag differs from an explicit false.
 	private boolean ssl;
-	/** TLS. */
 	private boolean tls;
+	private boolean sslConfigured;
+	private boolean tlsConfigured;
 	/** TLS insecure. */
 	private boolean tlsInsecure;
 	/** TLS invalid host name allowed. */
@@ -354,43 +359,62 @@ public class MongoDbConnectionOptions extends NoSQLConnectionOptions {
 	}
 
 	/**
-	 * Get whether to connect using TLS.
-	 *
-	 * @return whether TLS is set
+	 * Returns the same effective setting as {@link #isTls()}.
+	 * @return whether the driver will use TLS
+	 * @throws IllegalArgumentException if the two settings disagree
 	 */
 	public boolean isSsl() {
-		return ssl;
+		return isTls();
 	}
 
 	/**
-	 * Set whether to connect using TLS.
-	 *
-	 * @param ssl new TLS
+	 * Sets the legacy alias for {@link #setTls(boolean)}. If both are supplied they must agree.
+	 * @param ssl whether to use TLS
 	 */
+	@JsonSetter(value = "ssl", nulls = Nulls.SKIP)
 	public void setSsl(boolean ssl) {
 		this.ssl = ssl;
+		sslConfigured = true;
 	}
 
 	/**
-	 * Get whether to connect using TLS.
-	 * <p>
-	 * Supersedes the {@link #isSsl()} option
-	 *
-	 * @return whether TLS is set
+	 * Resolves the TLS setting before a client is opened. The default is disabled.
+	 * @return whether the driver will use TLS
+	 * @throws IllegalArgumentException if the two settings disagree
 	 */
 	public boolean isTls() {
-		return tls;
+		validateTls();
+		return tls || ssl;
 	}
 
 	/**
-	 * Set whether to connect using TLS.
-	 * <p>
-	 * Supersedes the {@link #setSsl(boolean)} option
-	 *
-	 * @param tls new TLS
+	 * Enables or disables TLS. If {@link #setSsl(boolean)} is also supplied the values
+	 * must agree, regardless of the order in which they were set.
+	 * @param tls whether to use TLS
 	 */
+	@JsonSetter(value = "tls", nulls = Nulls.SKIP)
 	public void setTls(boolean tls) {
 		this.tls = tls;
+		tlsConfigured = true;
+	}
+
+	void validateTls() {
+		if ((sslConfigured || ssl) && (tlsConfigured || tls) && ssl != tls) {
+			throw new IllegalArgumentException("MongoDB ssl and tls must agree when both are set");
+		}
+	}
+
+	// JSON round trips must not turn a missing alias into a second explicit setting.
+	@JsonGetter("ssl")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Boolean configuredSsl() {
+		return sslConfigured || ssl ? ssl : null;
+	}
+
+	@JsonGetter("tls")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Boolean configuredTls() {
+		return tlsConfigured || tls ? tls : null;
 	}
 
 	/**
