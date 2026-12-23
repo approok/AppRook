@@ -1,0 +1,23 @@
+{
+  "change": "Verify EventBus echoes between two Java processes using mutual TLS on loopback",
+  "owner": "AppRook maintainers",
+  "next": "Run the single-JVM and separate-machine measurements on the same release candidate for #182.",
+  "impact": "process",
+  "semver": "none",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {"state": "ready", "note": "The driver checks membership, both TLS sessions and the responding worker.", "files": ["benchmarks/src/main/java/com/approok/bench/B1PairRun.java", "benchmarks/src/main/java/com/approok/bench/B1PairTls.java", "benchmarks/src/main/java/com/approok/bench/B1EventBus.java"]},
+    "tests": {"state": "ready", "note": "Unit tests cover inputs and response validation. The opt-in integration test starts two JVMs with temporary identities.", "files": ["benchmarks/src/test/java/com/approok/bench/B1PairTest.java", "benchmarks/src/test/java/com/approok/bench/B1PairRunTest.java", "benchmarks/src/test/java/com/approok/bench/B1PairLoopbackIT.java"]},
+    "catalog": {"state": "not-needed", "note": "The benchmark is outside the published module catalog."},
+    "guide": {"state": "ready", "note": "The guide distinguishes the loopback check from distributed measurements.", "files": ["benchmarks/README.md", "benchmarks/acceptance.md"]},
+    "how-to": {"state": "ready", "note": "The benchmark guide includes offline and two-process commands.", "files": ["benchmarks/README.md"]},
+    "api": {"state": "not-needed", "note": "The standalone benchmark changes no library API."},
+    "configs": {"state": "ready", "note": "Synthetic addresses and member identifiers are included without key material.", "files": ["benchmarks/b1-pair.example.properties"]},
+    "example": {"state": "ready", "note": "The sample provides inputs for the driver and worker.", "files": ["benchmarks/b1-pair.example.properties"]},
+    "json": {"state": "not-needed", "note": "Benchmark result files are local run outputs. Application JSON is unchanged."},
+    "site": {"state": "not-needed", "note": "No performance figures are published by this change."},
+    "demo": {"state": "not-needed", "note": "The standalone benchmark runs from the command line."},
+    "notes": {"state": "not-needed", "note": "This change affects only the measurement tools."},
+    "migration": {"state": "not-needed", "note": "Existing application deployments and driver commands remain compatible."}
+  }
+}
