@@ -18,6 +18,8 @@ Omit `clusterConfig` for a standalone application. When you include it, the init
 | `communicationSpiConfig.connectTimeout` / `messageResponseTimeout` | TCP connect and cluster-message response deadlines, respectively. Defaults are `2000` and `1000` ms. `reconnectAttempts` and `reconnectInterval` configure reconnect behavior. |
 | `sslConfiguration` / `connectionLostDelay` | Cluster transport TLS settings and the delay for declaring a lost connection. The default delay is `4000` ms. |
 
+For JKS and PKCS12, set `clusterConfig.sslConfiguration.keyStorePassword` to the password for the member's key store and `trustStorePassword` to the password for its trust store. Before upgrading, check both settings on every member. The runtime uses each value only for its own store. If both stores use the same password, supply it in both fields.
+
 For example, set `"clusterId": "a7aa2f85-c908-4f2d-8a31-c4519b7bc501"` inside `clusterConfig` in JSON, or use `ClusterConfig.setClusterId(String)` in Java. Assign a UUID to each deployment and keep a copy with its deployment settings.
 
 With mutual TLS over Node TCP and TCP discovery, give each member a distinct URI SAN of the form `urn:approok:cluster:<cluster-id>:member:<member-id>`. Use a lowercase UUID for the member ID and keep it when renewing that member's keys and certificates. All four client and server TLS settings for the same node must select that member identity before the listeners bind. Server certificates also need DNS or IP SANs matching the addresses used by peers. A Node TCP connection is accepted only for the member authenticated on its corresponding TCP discovery session.
