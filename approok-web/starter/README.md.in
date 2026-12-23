@@ -1,0 +1,22 @@
+# greeting-service
+
+This Web API Starter targets AppRook 1.0.0 and Java 21. Use JDK 21 or 25 and Maven. The default build requires the 1.0.0 artifacts on [AppRook Maven](https://maven.approok.com/releases/). To use Azure Maven instead, replace the repository ID in `pom.xml` with `approok-azure` and its URL with `https://approokmaven.z16.web.core.windows.net/releases/`.
+
+## Run from a terminal
+
+Unpack the ZIP into a new directory. From the directory containing `pom.xml`, run these commands.
+
+```sh
+mvn clean verify
+java -cp "target/*" example.webapi.GreetingServer
+```
+
+The build tests the route on loopback and copies the runtime dependencies alongside the application JAR. The server prints a URL with an available port. Open it in a browser to request `GET /greetings?name=Ada`. Expect HTTP 200 with `{"message":"Hello, Ada!"}`. Remove `?name=Ada` to check that the route returns HTTP 400 with `{"error":"A name is required"}`.
+
+Press Enter in the launch terminal to stop the server.
+
+For a local development check with the AppRook snapshot already installed and all dependencies and plugins cached, use `mvn -o "-Dapprook.version=1.0.0-SNAPSHOT" clean verify` for the build step. Use the default version for release verification.
+
+## Run from Eclipse
+
+Import the unpacked directory as an existing Maven project. Select JDK 21 or 25 and run `example.webapi.GreetingServer` as a Java application. Use the URL in the Eclipse console and press Enter there to stop the server.

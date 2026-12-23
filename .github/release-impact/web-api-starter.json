@@ -1,0 +1,75 @@
+{
+  "change": "Generate a standalone Web API Starter project for AppRook 1.0.0",
+  "owner": "AppRook maintainers",
+  "next": "Check the downloaded ZIP in Eclipse and with empty Maven caches on JDK 21 and 25 once the 1.0.0 artifacts are available.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "WebApiStarter writes a Maven project ZIP for the selected service name and HTTP route.",
+      "files": [
+        "approok-web/starter/WebApiStarter.java",
+        "approok-web/starter/pom.xml.in"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "The generated test sends loopback requests and checks the HTTP status and JSON body for a greeting and a missing name.",
+      "files": ["approok-web/src/test/java/example/webapi/GreetingServerTest.java"]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The generated project uses the existing approok-web artifact. The generator runs from source."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "The generated README explains the Java 21 target, AppRook Maven default and Azure Maven alternative.",
+      "files": ["approok-web/starter/README.md.in"]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "The README gives terminal and Eclipse instructions, a sample request and the expected responses.",
+      "files": ["approok-web/starter/README.md.in"]
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The generator and example add no public library API."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The example configures a loopback listener in Java and introduces no runtime settings."
+    },
+    "example": {
+      "state": "ready",
+      "note": "GreetingServer serves the selected GET route on an available loopback port and stops on Enter.",
+      "files": ["approok-web/src/test/java/example/webapi/GreetingServer.java"]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The server runs without a JSON configuration file."
+    },
+    "site": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Verify the service and route selections and ZIP download for the Web API Starter.",
+      "url": "https://github.com/approok/AppRook/issues/187"
+    },
+    "demo": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Import the released project into Eclipse and verify the sample request on JDK 21 and 25 with fresh Maven caches.",
+      "url": "https://github.com/approok/AppRook/issues/187"
+    },
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Include the Web API Starter in the 1.0.0 release notes."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "The starter creates a new project and leaves existing applications unchanged."
+    }
+  }
+}

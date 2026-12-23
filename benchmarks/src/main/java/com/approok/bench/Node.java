@@ -6,6 +6,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.app.EventBusApplication;
+import com.approok.core.app.SecurityProfile;
 import com.approok.core.async.Future;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
@@ -17,8 +18,7 @@ import com.approok.web.config.HttpDiscoveryServerConfig;
 import com.approok.web.http.discoveryV2.HttpDiscoveryV2;
 
 /**
- * An AppRook EventBus runtime for a local driver or a cluster member. Cluster members
- * use HTTP discovery and carry EventBus traffic over the persistent TCP mesh.
+ * An AppRook EventBus runtime for a local driver or a cluster member.
  */
 final class Node implements AutoCloseable {
     final EventBusApplication app;
@@ -54,7 +54,16 @@ final class Node implements AutoCloseable {
     }
 
     private static Node create(Args a, String name, ClusterConfig cluster) {
-        AppRookConfig rc = AppRookConfig.defaultConfig();
+        return create(a, name, cluster, AppRookConfig.defaultConfig());
+    }
+
+    static Node createPair(Args a, String name, ClusterConfig cluster) {
+        var rc = AppRookConfig.defaultConfig();
+        rc.setSecurityProfile(SecurityProfile.PRODUCTION);
+        return create(a, name, cluster, rc);
+    }
+
+    private static Node create(Args a, String name, ClusterConfig cluster, AppRookConfig rc) {
         int cpus = Runtime.getRuntime().availableProcessors();
         rc.setContextThreadCount(a.integer("context-threads", cpus));
         rc.setWorkerThreadCount(a.integer("worker-threads", cpus));
