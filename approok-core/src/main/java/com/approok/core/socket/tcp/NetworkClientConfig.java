@@ -86,6 +86,9 @@ public class NetworkClientConfig extends SSLNetworkConfig {
 	/** Proxy configuration. */
 	private ProxyConfig proxyConfig;
 	private final transient ClusterMessageDecoder clusterMessages;
+	private final transient boolean discovery;
+
+	boolean discoveryChannel() { return discovery; }
 
 	/**
 	 * Creates a network client configuration from the supplied instance.
@@ -93,12 +96,15 @@ public class NetworkClientConfig extends SSLNetworkConfig {
 	 * @param other source instance
 	 */
 	public NetworkClientConfig(SSLNetworkConfig other) {
-		this(other, other instanceof NetworkClientConfig client ? client.clusterMessages : null);
+		this(other, other instanceof NetworkClientConfig client ? client.clusterMessages : null,
+				other instanceof com.approok.core.cluster.discovery.DiscoveryConfig
+						|| other instanceof NetworkClientConfig source && source.discovery);
 	}
 
-	private NetworkClientConfig(SSLNetworkConfig other, ClusterMessageDecoder clusterMessages) {
+	private NetworkClientConfig(SSLNetworkConfig other, ClusterMessageDecoder clusterMessages, boolean discovery) {
 		super(other);
 		this.clusterMessages = clusterMessages;
+		this.discovery = discovery;
 		if (other instanceof NetworkClientConfig client) {
 			maxInboundFrameBytes = client.maxInboundFrameBytes;
 			connectTimeout = client.connectTimeout;
@@ -117,19 +123,25 @@ public class NetworkClientConfig extends SSLNetworkConfig {
 	/** Creates a network client configuration with its default settings. */
 	public NetworkClientConfig() {
 		clusterMessages = null;
+		discovery = false;
 	}
 
 	/**
 	 * Copies the settings for a cluster communication client. The copy retains its
 	 * inbound message policy for the lifetime of any client constructed from it.
 	 *
-	 * @param requirePeerAuthentication whether to require mutual TLS and restrict serialized fields
-	 * @param allowedSerializedTypes additional trusted class names for authenticated messages
+	 * @param requirePeerAuthentication whether to require mutual TLS before reading messages
+	 * @param allowedSerializedTypes exact trusted class names in either transport mode
 	 * @return independently configured cluster client settings
 	 */
 	public NetworkClientConfig withClusterMessagePolicy(boolean requirePeerAuthentication, Set<String> allowedSerializedTypes) {
-		return new NetworkClientConfig(this, requirePeerAuthentication
-				? new ClusterMessageDecoder(Set.copyOf(allowedSerializedTypes)) : ClusterMessageDecoder.LEGACY);
+		return new NetworkClientConfig(this, new ClusterMessageDecoder(requirePeerAuthentication, allowedSerializedTypes), false);
+	}
+
+	/** {@return a discovery client copy with only built-in message types and its reserved capacity} */
+	public NetworkClientConfig withDiscoveryMessagePolicy() {
+		if (!discovery) throw new IllegalStateException("Expected discovery client settings");
+		return new NetworkClientConfig(this, new ClusterMessageDecoder(isSsl(), Set.of()), true);
 	}
 
 	ClusterMessageDecoder clusterMessages() {

@@ -62,7 +62,8 @@ public class StreamServer extends AbstractServer<ChainLinkSocket> {
 
 	/** {@return the inbound frame limit used for new connections, in bytes} */
 	public int getMaxFrameBytes() {
-		return maxFrameBytes;
+		int tcpLimit = getConfig() instanceof TCPServerConfig tcp ? tcp.getMaxInboundFrameBytes() : 0;
+		return tcpLimit > 0 ? Math.min(maxFrameBytes, tcpLimit) : maxFrameBytes;
 	}
 
 	/**

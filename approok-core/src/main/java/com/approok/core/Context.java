@@ -103,6 +103,17 @@ public abstract class Context extends ClusterNode {
 	private final AtomicLong mScheduleCounter = new AtomicLong(0);
 	/** Runtime configuration. */
 	private WiLabsConfig wiLabsConfig;
+	private transient volatile com.approok.core.socket.tcp.TcpMemoryBudget tcpMemory;
+
+	/** {@return this runtime's shared receive budget, initialized on first transport use} */
+	public final com.approok.core.socket.tcp.TcpMemoryBudget tcpMemoryBudget() {
+		var current = tcpMemory;
+		if (current != null) return current;
+		synchronized (this) {
+			if (tcpMemory == null) tcpMemory = new com.approok.core.socket.tcp.TcpMemoryBudget(getAppRookConfig().getTcpMemory());
+			return tcpMemory;
+		}
+	}
 
 	/** Locale. */
 	private Locale locale;

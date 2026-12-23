@@ -70,6 +70,7 @@ public final class WilabsClusterTestLauncher {
 
     private static StartedApp start(String name, ClusterConfig cluster) throws Exception {
         var config = AppRookConfig.defaultConfig();
+        config.setSecurityProfile(com.approok.core.app.SecurityProfile.DEVELOPMENT);
         config.setContextThreadCount(1);
         config.setWorkerThreadCount(1);
         var eventBus = new EventBusConfig();

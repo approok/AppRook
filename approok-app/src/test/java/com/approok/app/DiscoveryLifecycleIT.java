@@ -367,6 +367,7 @@ class DiscoveryLifecycleIT {
     private RunningNode configure(String cluster, String name, DiscoveryConfig discovery, int communicationPort,
             Function<AppRookConfig, EventBusApplication> factory) {
         var runtime = AppRookConfig.defaultConfig();
+        runtime.setSecurityProfile(com.approok.core.app.SecurityProfile.DEVELOPMENT);
         runtime.setCachePersistenceDirectory(storage.resolve(name).toString());
         runtime.setContextThreadCount(1);
         runtime.setWorkerThreadCount(1);

@@ -599,16 +599,10 @@ public abstract class CacheWrapper<V> implements WiCache<V> {
     }
 
     private static <T> T readResponsePayload(AbstractInteractMessage reply) {
-        Buffer envelope = reply.getPayload();
-        try {
-            if (envelope == null || envelope.length() == 0) throw new IllegalStateException("Missing cache response");
-            CacheMessage<?> response = SerializationUtils.deserialize(envelope.getBytes());
-            Buffer payload = response.getPayload();
-            try {
-                if (payload == null || payload.length() == 0) throw new IllegalStateException("Missing cache response payload");
-                return SerializationUtils.deserialize(payload.getBytes());
-            } finally { if (payload != null) payload.release(); }
-        } finally { if (envelope != null) envelope.release(); }
+        if (reply.payloadLength() == 0) throw new IllegalStateException("Missing cache response");
+        CacheMessage<?> response = reply.deserializePayload();
+        if (response.payloadLength() == 0) throw new IllegalStateException("Missing cache response payload");
+        return response.deserializePayload();
     }
 
     private List<Object> matchingRemovalKeys(CacheQuery query) {

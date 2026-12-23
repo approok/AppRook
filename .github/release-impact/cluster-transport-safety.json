@@ -1,0 +1,85 @@
+{
+  "change": "Enforce cluster transport profiles, registered message types and bounded traffic",
+  "owner": "AppRook maintainers",
+  "next": "Check the deployment examples against the final cluster configuration and include the upgrade requirements in the release guide.",
+  "impact": "feature",
+  "semver": "major",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Enforce peer authentication, message type registration and traffic limits during cluster operation.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/cluster/TcpClusterStartup.java",
+        "approok-web/src/main/java/com/approok/web/http/HttpServerHandlerAdapter.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Cover cluster profiles, admission and Discovery responses for unknown or unrelated requests.",
+      "files": [
+        "approok-web/src/test/java/com/approok/web/http/discoveryV2/HttpJoinStatusOwnershipTest.java",
+        "approok-web/src/test/java/com/approok/web/http/discoveryV2/HttpJoinStatusOverloadTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The existing artifacts carry the changes."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "Explain mutual TLS, loopback development and trusted application types.",
+      "files": [
+        "SECURITY.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "Show explicit type registration before startup.",
+      "files": [
+        "SECURITY.md"
+      ]
+    },
+    "api": {
+      "state": "pending",
+      "note": "Publish the transport and channel budget API reference.",
+      "owner": "AppRook maintainers"
+    },
+    "configs": {
+      "state": "pending",
+      "note": "Document the channel and TCP memory options in the network reference.",
+      "owner": "AppRook maintainers"
+    },
+    "example": {
+      "state": "pending",
+      "note": "Validate the deployment examples together with the updated member settings.",
+      "owner": "AppRook maintainers"
+    },
+    "json": {
+      "state": "pending",
+      "note": "Check sample JSON for production and local development.",
+      "owner": "AppRook maintainers"
+    },
+    "site": {
+      "state": "pending",
+      "note": "Publish the updated versioned security guide.",
+      "owner": "AppRook maintainers"
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The changes affect transport behavior."
+    },
+    "notes": {
+      "state": "pending",
+      "note": "List the cluster configuration and compatibility changes for 1.0.0.",
+      "owner": "AppRook maintainers"
+    },
+    "migration": {
+      "state": "ready",
+      "note": "Register the same application classes on each member and test both directions before upgrading. Configure mutual TLS in production.",
+      "files": [
+        "SECURITY.md"
+      ]
+    }
+  }
+}

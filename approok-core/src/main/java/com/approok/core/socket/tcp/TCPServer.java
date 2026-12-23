@@ -56,6 +56,8 @@ public final class TCPServer extends AbstractServer<TCPMessageSocket> {
 	}
 
 	private final Kind kind;
+
+	Kind kind() { return kind; }
 	private ClusterMessageDecoder clusterMessages;
 	private final Set<TCPListenerMetrics> runningListeners = ConcurrentHashMap.newKeySet();
 
@@ -130,7 +132,24 @@ public final class TCPServer extends AbstractServer<TCPMessageSocket> {
 			Kind kind) {
 		super(context, tcpServerConfig, eventLoopGroup);
 		this.kind = Objects.requireNonNull(kind);
-		if (kind == Kind.CLUSTER_COMMUNICATION) clusterMessages = ClusterMessageDecoder.LEGACY;
+		if (kind == Kind.CLUSTER_COMMUNICATION || kind == Kind.CLUSTER_DISCOVERY) {
+			clusterMessages = tcpServerConfig.isSsl() ? new ClusterMessageDecoder(Set.of()) : ClusterMessageDecoder.LOOPBACK;
+		}
+	}
+
+	/**
+	 * Creates a node listener with a fixed type policy before allocating its event loop.
+	 * @param context owning context
+	 * @param config validated node settings
+	 * @param types exact application class names
+	 * @return a new unbound listener
+	 */
+	public static TCPServer clusterCommunication(Context context, TCPServerConfig config, Set<String> types) {
+		if (config.isSsl()) checkClusterTls(Kind.CLUSTER_COMMUNICATION, config);
+		var decoder = new ClusterMessageDecoder(config.isSsl(), types);
+		var server = new TCPServer(context, config, new NioEventLoopGroup(), Kind.CLUSTER_COMMUNICATION);
+		server.clusterMessages = decoder;
+		return server;
 	}
 
 	/**
@@ -140,12 +159,16 @@ public final class TCPServer extends AbstractServer<TCPMessageSocket> {
 	 * @param allowedSerializedTypes additional trusted class names allowed in messages
 	 */
 	public void requireClusterPeerAuthentication(Set<String> allowedSerializedTypes) {
-		if (kind != Kind.CLUSTER_COMMUNICATION || !getConfig().isSsl()
-				|| getConfig().getClientAuth() != io.netty.handler.ssl.ClientAuth.REQUIRE
-				|| getConfig().getKeyStoreConfig() == null || getConfig().getTrustStoreConfig() == null) {
+		checkClusterTls(kind, getConfig());
+		clusterMessages = new ClusterMessageDecoder(allowedSerializedTypes);
+	}
+
+	private static void checkClusterTls(Kind kind, AbstractTCPServerConfig config) {
+		if (kind != Kind.CLUSTER_COMMUNICATION || !config.isSsl()
+				|| config.getClientAuth() != io.netty.handler.ssl.ClientAuth.REQUIRE
+				|| config.getKeyStoreConfig() == null || config.getTrustStoreConfig() == null) {
 			throw new IllegalArgumentException("Cluster peer authentication requires a cluster TLS server with key and trust stores");
 		}
-		clusterMessages = new ClusterMessageDecoder(Set.copyOf(allowedSerializedTypes));
 	}
 
 	ClusterMessageDecoder clusterMessages() {
@@ -153,9 +176,7 @@ public final class TCPServer extends AbstractServer<TCPMessageSocket> {
 	}
 	
 	boolean requiresPeerAuthentication() {
-		return clusterMessages != null && clusterMessages.requiresAuthentication()
-				|| kind == Kind.CLUSTER_DISCOVERY && getConfig().isSsl()
-						&& getConfig().getClientAuth() == io.netty.handler.ssl.ClientAuth.REQUIRE;
+		return clusterMessages != null && clusterMessages.requiresAuthentication();
 	}
 
 	/**

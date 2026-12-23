@@ -99,7 +99,7 @@ public final class HttpDiscoveryControllersV2 {
 							return;
 						}
 
-						JsonObject response = discovery.acceptJoinRequest(entry);
+						JsonObject response = discovery.acceptJoinRequest(entry, routing.response().getChannelContext().channel());
 						HttpUtil.endResponse(routing.response(), HttpResponseStatus.ACCEPTED, response);
 					} catch (IllegalArgumentException invalid) {
 						HttpUtil.endResponse(routing.response(), HttpResponseStatus.BAD_REQUEST,
@@ -125,6 +125,15 @@ public final class HttpDiscoveryControllersV2 {
 						}
 
 						HttpServerResponse response = routing.response();
+						if (!discovery.ownsJoin(token, response.getChannelContext().channel())) {
+							writeJoinStatus(response, null, false);
+							return;
+						}
+						if (context.tcpMemoryBudget().discoveryOverloaded()) {
+							HttpUtil.endResponse(response, HttpResponseStatus.SERVICE_UNAVAILABLE,
+									new JsonObject().put("status", "failed").put("cause", "OVERLOADED"));
+							return;
+						}
 						Object requestedWait = body.getValue("waitMillis");
 						long waitMillis = requestedWait instanceof Number delay ? delay.longValue() : 0;
 						if (waitMillis > 0 && discovery.awaitJoinStatus(token, waitMillis, response)) return;

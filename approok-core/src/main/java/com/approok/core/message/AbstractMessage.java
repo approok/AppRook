@@ -5,8 +5,13 @@ import com.approok.core.json.Json;
 import com.approok.core.json.JsonEncodeException;
 import com.approok.core.json.JsonObject;
 import com.approok.core.utils.WiUUID;
+import org.apache.commons.lang3.SerializationException;
 import org.apache.commons.lang3.SerializationUtils;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.ObjectInputFilter;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
 
 /**
@@ -24,6 +29,13 @@ public abstract class AbstractMessage implements Message, Serializable {
 	private long createdTime;
 	/** Payload. */
 	private byte[] payload;
+	// Local to the receiving node. Never take an input policy from the wire.
+	private transient ObjectInputFilter payloadFilter;
+
+	private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+		input.defaultReadObject();
+		payloadFilter = input.getObjectInputFilter();
+	}
 
 	/**
 	 * Creates a message and copies the supplied bytes.
@@ -44,6 +56,7 @@ public abstract class AbstractMessage implements Message, Serializable {
 		this.id = other.id;
 		this.createdTime = other.createdTime;
 		this.payload = other.payload;
+		this.payloadFilter = other.payloadFilter;
 	}
 
 	/**
@@ -111,7 +124,28 @@ public abstract class AbstractMessage implements Message, Serializable {
 	 * @return the deserialize payload
 	 */
 	public <T> T deserializePayload() {
-		return SerializationUtils.deserialize( getPayload().getBytes());
+		return deserializeBody(payload);
+	}
+
+	/**
+	 * Applies the receiving stream's policy to an independently serialized part of this message.
+	 * @param bytes content from the same message
+	 * @param <T> expected value type
+	 * @return the decoded value
+	 */
+	@SuppressWarnings("unchecked")
+	protected final <T> T deserializeBody(byte[] bytes) {
+		if (bytes == null) return null;
+		if (payloadFilter == null) return SerializationUtils.deserialize(bytes);
+		try (var input = new ObjectInputStream(new ByteArrayInputStream(bytes))) {
+			var current = input.getObjectInputFilter();
+			if (current != payloadFilter) {
+				input.setObjectInputFilter(current == null ? payloadFilter : ObjectInputFilter.merge(current, payloadFilter));
+			}
+			return (T) input.readObject();
+		} catch (IOException | ClassNotFoundException failure) {
+			throw new SerializationException(failure);
+		}
 	}
 	
 

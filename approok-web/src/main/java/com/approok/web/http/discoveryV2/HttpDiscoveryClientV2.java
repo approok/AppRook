@@ -60,9 +60,26 @@ public class HttpDiscoveryClientV2 {
 	private static final int MAX_STATUS_REDIRECTS = 5;
 
 	private final Context context;
+	private final HttpDiscoveryV2 discovery;
 	private URL discoveryURL;
 	private HttpClientConfig httpClientConfig;
 	private volatile io.netty.channel.EventLoopGroup clientGroup;
+	private int statusOverloadRetries;
+
+	void statusOverloadRetries(int retries) {
+		if (retries < 0 || retries > 3) throw new IllegalArgumentException("Invalid join status retry limit");
+		statusOverloadRetries = retries;
+	}
+
+	private static final class StatusOverloaded extends RuntimeException {
+		private static final long serialVersionUID = 1L;
+		StatusOverloaded() { super("OVERLOADED", null, false, false); }
+	}
+
+	static long overloadDelayMillis(long interval, int retry) {
+		long lower = Math.min(Integer.MAX_VALUE, Math.max(1, interval)) << retry;
+		return java.util.concurrent.ThreadLocalRandom.current().nextLong(lower, lower * 2);
+	}
 
 	/**
 	 * Creates a HTTP discovery client v2 with the supplied hosting AppRook context.
@@ -70,7 +87,12 @@ public class HttpDiscoveryClientV2 {
 	 * @param context hosting AppRook context
 	 */
 	public HttpDiscoveryClientV2(Context context) {
+		this(context, null);
+	}
+
+	HttpDiscoveryClientV2(Context context, HttpDiscoveryV2 discovery) {
 		this.context = context;
+		this.discovery = discovery;
 	}
 
 	/** {@return the hosting AppRook context} */
@@ -112,8 +134,74 @@ public class HttpDiscoveryClientV2 {
 
 	private HttpClient createClient() {
 		var group = clientGroup;
-		return group == null ? new HttpClient(context, httpClientConfig)
-				: new HttpClient(context, httpClientConfig, group);
+		return group == null ? new DiscoveryClient(httpClientConfig)
+				: new DiscoveryClient(httpClientConfig, group);
+	}
+
+	// All requests, including status polls and redirects, wait for a verified handshake.
+	private class DiscoveryClient extends HttpClient {
+		DiscoveryClient(HttpClientConfig config) {
+			super(HttpDiscoveryClientV2.this.context, config);
+		}
+
+		DiscoveryClient(HttpClientConfig config, io.netty.channel.EventLoopGroup group) {
+			super(HttpDiscoveryClientV2.this.context, config, group);
+		}
+
+		@Override
+		public ChannelHandler getChannelInitializer(Promise<HttpMessageSocket<HttpServerResponse>> connected) {
+			var http = super.getChannelInitializer(connected);
+			int limit = DiscoveryBodyLimit.effective(getConfig().getMaxInboundFrameBytes(), 0);
+			var budget = getContext().tcpMemoryBudget();
+			return new ChannelInitializer<Channel>() {
+				@Override protected void initChannel(Channel socket) {
+					var pipeline = socket.pipeline();
+					pipeline.addLast(http);
+					// Bound both the wire body and the expanded body. Only the latter is accumulated.
+					pipeline.addBefore("inflater", "discoveryWireLimit", new DiscoveryBodyLimit(limit, null));
+					pipeline.addAfter("inflater", "discoveryBodyLimit", new DiscoveryBodyLimit(limit, budget));
+				}
+			};
+		}
+
+		@Override
+		public Future<HttpMessageSocket<HttpServerResponse>> connect() {
+			if (discovery == null) return super.connect();
+			try {
+				setRemoteAddress(discovery.checkDestination(getRemoteAddress(), getConfig()));
+			} catch (RuntimeException rejected) {
+				return Future.failedFuture(rejected);
+			}
+			var ready = Promise.<HttpMessageSocket<HttpServerResponse>>promise();
+			super.connect().onComplete(result -> {
+				if (result.failed()) {
+					ready.tryFail(result.cause());
+					return;
+				}
+				var socket = result.result();
+				var tls = socket.pipeline().get(io.netty.handler.ssl.SslHandler.class);
+				if (tls == null) verify(socket, ready);
+				else tls.handshakeFuture().addListener(done -> {
+					if (done.isSuccess()) verify(socket, ready);
+					else {
+						socket.close();
+						ready.tryFail(done.cause());
+					}
+				});
+			});
+			return ready;
+		}
+
+		private void verify(HttpMessageSocket<HttpServerResponse> socket,
+				Promise<HttpMessageSocket<HttpServerResponse>> ready) {
+			try {
+				discovery.checkConnection(socket);
+				ready.tryComplete(socket);
+			} catch (Exception rejected) {
+				socket.close();
+				ready.tryFail(rejected);
+			}
+		}
 	}
 
 	private String buildPath(String route) {
@@ -349,6 +437,8 @@ public class HttpDiscoveryClientV2 {
 		private ScheduledFuture<?> expiry;
 		private ScheduledFuture<?> retry;
 		private StatusCallback current;
+		private final int maxRetries = statusOverloadRetries;
+		private int overloads;
 
 		JoinStatusPoll(String token, long intervalMs, long timeoutMs, long maxWait,
 				EventExecutor executor, Handler<AsyncResult<JsonArray>> completion) {
@@ -440,6 +530,18 @@ public class HttpDiscoveryClientV2 {
 				return;
 			}
 			if (status.failed()) {
+				// Only a read-only status lookup may be repeated. Never resubmit the join or an application message.
+				if (status.cause() instanceof StatusOverloaded && overloads < maxRetries) {
+					long delay = TimeUnit.MILLISECONDS.toNanos(overloadDelayMillis(intervalMs, overloads++));
+					if (delay < remaining) {
+						try {
+							retry = executor.schedule(this::poll, delay, TimeUnit.NANOSECONDS);
+						} catch (RejectedExecutionException rejected) {
+							stopped();
+						}
+						return;
+					}
+				}
 				finish(Future.failedFuture(status.cause()));
 				return;
 			}
@@ -541,14 +643,14 @@ public class HttpDiscoveryClientV2 {
 	/** One status exchange with ownership of its channel even before the connection completes. */
 	private record StatusExchange(URI uri, byte[] body, int redirects) {}
 
-	private final class StatusClient extends HttpClient {
+	private final class StatusClient extends DiscoveryClient {
 		private final Handler<AsyncResult<JsonObject>> completion;
 		private final AtomicBoolean closed = new AtomicBoolean();
 		private volatile Channel channel;
 		private StatusExchange exchange;
 
 		StatusClient(HttpClientConfig config, Handler<AsyncResult<JsonObject>> completion) {
-			super(HttpDiscoveryClientV2.this.context, config, HttpDiscoveryClientV2.this.clientGroup);
+			super(config, HttpDiscoveryClientV2.this.clientGroup);
 			this.completion = completion;
 		}
 
@@ -666,6 +768,10 @@ public class HttpDiscoveryClientV2 {
 				if (!(message instanceof LastHttpContent)) return;
 				try {
 					var result = body.size() == 0 ? new JsonObject() : new JsonObject(body.toString(StandardCharsets.UTF_8));
+					if (status == 503 && "OVERLOADED".equals(result.getString("cause"))) {
+						finish(Future.failedFuture(new StatusOverloaded()));
+						return;
+					}
 					finish(status == 200 || status == 202 ? Future.succeededFuture(result)
 							: Future.failedFuture(result.getString("cause", "Discovery join status returned HTTP " + status)));
 				} catch (RuntimeException failure) {

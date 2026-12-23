@@ -548,6 +548,7 @@ class OAuthCrmIntegrationTest {
             setListener(api, freePort(), credentials);
             api.getJsonObject("endPointConfig").getJsonObject("httpSecurityConfig")
                     .getJsonObject("oauthResourceServer").put("issuer", issuer);
+            api.getJsonObject("appRookConfig").put("securityProfile", "Development");
             api.put("clusterConfig", new JsonObject().put("clusterName", cluster)
                     .put("discoverySpiConfig", new JsonObject().put("discoveryType", "HTTP")
                             .put("discoveryServerAddress", discoveryUrl))
@@ -555,8 +556,10 @@ class OAuthCrmIntegrationTest {
                             new JsonObject().put("host", HOST).put("port", freePort()))));
 
             var discovery = new EventBusApplication("crm-discovery", ExampleSupport.appRookConfig());
+            discovery.getAppRookConfig().setSecurityProfile(com.approok.core.app.SecurityProfile.DEVELOPMENT);
             discovery.setClusterConfig(cluster(cluster, new DiscoveryConfig().setHttpDiscoveryServerConfig(discoveryEndpoint)));
             var gateway = new GatewayApplication("crm-gateway", ExampleSupport.appRookConfig());
+            gateway.getAppRookConfig().setSecurityProfile(com.approok.core.app.SecurityProfile.DEVELOPMENT);
             gateway.setClusterConfig(cluster(cluster, new DiscoveryConfig().setDiscoveryServerAddress(discoveryUrl)));
             int gatewayPort = freePort();
             HttpServerConfig gatewayEndpoint = HttpServerConfig.of(HOST, gatewayPort, "/api");

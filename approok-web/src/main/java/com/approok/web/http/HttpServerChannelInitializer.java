@@ -4,6 +4,7 @@ import com.approok.core.socket.AbstractNetworkSocket;
 import com.approok.core.socket.AbstractServer;
 import com.approok.core.socket.AbstractServerChannelInitializer;
 import com.approok.core.socket.http.HttpServerDiagnostics.Listener;
+import com.approok.web.config.HttpDiscoveryServerConfig;
 import com.approok.web.config.HttpServerConfig;
 import com.approok.web.socket.HttpWebSocketHandlerAdapter;
 import com.approok.web.socket.WebSocketFrameHandler;
@@ -34,7 +35,8 @@ public class HttpServerChannelInitializer extends AbstractServerChannelInitializ
 
 	HttpServerChannelInitializer(AbstractServer<HttpMessageSocket<HttpRequest>> server, HttpServerConfig serverConfig,
 			Listener observation, CorsConfig cors) {
-		super(server, serverConfig);
+		super(server, serverConfig, serverConfig instanceof HttpDiscoveryServerConfig && serverConfig.isSsl()
+				&& serverConfig.getClientAuth() == io.netty.handler.ssl.ClientAuth.REQUIRE);
 		this.observation = observation;
 		this.cors = cors;
 	}

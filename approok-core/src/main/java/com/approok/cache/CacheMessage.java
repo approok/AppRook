@@ -243,6 +243,18 @@ public class CacheMessage<V> extends AbstractInteractMessage {
 		return this;
 	}
 
+    // Check the separate operation streams before persisting a handoff in the local journal.
+    Object handoffResponse() {
+        if (value instanceof CachePrimaryHandoff.Batch batch) {
+            for (var pending : batch.pending()) {
+                if (!(deserializeBody(pending.message()) instanceof CacheMessage<?>)) {
+                    throw new IllegalArgumentException("Expected a cache operation in the handoff");
+                }
+            }
+        }
+        return value;
+    }
+
 	/** {@return the value} */
 	public V getValue() {
 		return value;

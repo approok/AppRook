@@ -59,7 +59,8 @@ public class CommunicationSpiConfig extends SSLNetworkConfig {
 	private int maxInboundFrameBytes;
 
 	private boolean requirePeerAuthentication;
-	private Set<String> allowedSerializedTypes = Set.of();
+	private volatile Set<String> allowedSerializedTypes = Set.of();
+	private transient boolean typesFrozen;
 
 	/** {@return whether cluster communication requires mutually authenticated TLS} */
 	public boolean isRequirePeerAuthentication() {
@@ -78,24 +79,33 @@ public class CommunicationSpiConfig extends SSLNetworkConfig {
 		return this;
 	}
 
-	/** {@return the additional binary class names allowed in authenticated cluster envelopes} */
+	/** {@return the exact application class names allowed in cluster messages} */
 	public Set<String> getAllowedSerializedTypes() {
 		return allowedSerializedTypes == null ? Set.of() : allowedSerializedTypes;
 	}
 
 	/**
-	 * Adds application types used in serialized cluster message envelopes, such as cache values.
-	 * Use exact binary class names from trusted application code.
+	 * Sets the application types allowed in cluster messages and their Java-serialized bodies.
+	 * Before startup, list each trusted serializable class by binary name, including nested values.
+	 * For example, use {@code Set.of(Order.class.getName(), Item.class.getName())}.
+	 * This applies equally to mutual TLS and development loopback connections.
 	 *
 	 * @param allowedSerializedTypes additional class names to allow
 	 * @return this communication configuration
 	 */
-	public CommunicationSpiConfig setAllowedSerializedTypes(Set<String> allowedSerializedTypes) {
+	public synchronized CommunicationSpiConfig setAllowedSerializedTypes(Set<String> allowedSerializedTypes) {
+		if (typesFrozen) throw new IllegalStateException("Cluster message types are fixed at startup");
 		this.allowedSerializedTypes = Set.copyOf(allowedSerializedTypes);
 		return this;
 	}
 
-	void validatePeerAuthentication() {
+	synchronized void validatePeerAuthentication() {
+		checkPeerSettings();
+		allowedSerializedTypes = Set.copyOf(getAllowedSerializedTypes());
+		typesFrozen = true;
+	}
+
+	private void checkPeerSettings() {
 		if (!requirePeerAuthentication) return;
 		var server = getServerConfig();
 		var client = getClientConfig();
@@ -138,7 +148,7 @@ public class CommunicationSpiConfig extends SSLNetworkConfig {
 	public NetworkClientConfig getClientConfig() {
 		if (mClientConfig == null) {
 			mClientConfig = new NetworkClientConfig(this);
-			mClientConfig.setMaxInboundFrameBytes(maxInboundFrameBytes);
+			mClientConfig.setMaxInboundFrameBytes(getMaxInboundFrameBytes());
 			mClientConfig.setConnectTimeout(connectTimeout);
 			mClientConfig.setTrustAll(trustAll);
 			mClientConfig.setReconnectAttempts(reconnectAttempts);
@@ -162,7 +172,7 @@ public class CommunicationSpiConfig extends SSLNetworkConfig {
 				mServerConfig.setPort(localAddress.port());
 				mServerConfig.setHost(localAddress.host() == null ? localAddress.hostName() : localAddress.host());
 			}
-			mServerConfig.setMaxInboundFrameBytes(maxInboundFrameBytes);
+			mServerConfig.setMaxInboundFrameBytes(getMaxInboundFrameBytes());
 			mServerConfig.setAcceptBacklog(acceptBacklog);
 			mServerConfig.setClientAuth(clientAuth);
 			mServerConfig.setSni(sni);
@@ -171,23 +181,28 @@ public class CommunicationSpiConfig extends SSLNetworkConfig {
 		return mServerConfig;
 	}
 
-	/** {@return the inbound serialized frame limit, or zero for legacy behavior} */
+	/** {@return the finite frame size used when the channel has no explicit limit} */
+	protected int defaultFrameBytes() {
+		return 8 * 1024 * 1024;
+	}
+
+	/** {@return the inbound serialized frame limit in bytes, excluding framing} */
 	public int getMaxInboundFrameBytes() {
-		return maxInboundFrameBytes;
+		return maxInboundFrameBytes == 0 ? defaultFrameBytes() : maxInboundFrameBytes;
 	}
 
 	/**
 	 * Sets the maximum inbound serialized message size for cluster TCP connections.
 	 * Configure before starting the listener or opening connections.
 	 *
-	 * @param maxInboundFrameBytes positive byte limit excluding the delimiter, or zero for legacy behavior
+	 * @param maxInboundFrameBytes positive byte limit excluding the delimiter, or zero for the channel default
 	 * @return this communication configuration
 	 */
 	public CommunicationSpiConfig setMaxInboundFrameBytes(int maxInboundFrameBytes) {
 		if (maxInboundFrameBytes < 0) throw new IllegalArgumentException("TCP frame limit cannot be negative");
 		this.maxInboundFrameBytes = maxInboundFrameBytes;
-		if (mServerConfig != null) mServerConfig.setMaxInboundFrameBytes(maxInboundFrameBytes);
-		if (mClientConfig != null) mClientConfig.setMaxInboundFrameBytes(maxInboundFrameBytes);
+		if (mServerConfig != null) mServerConfig.setMaxInboundFrameBytes(getMaxInboundFrameBytes());
+		if (mClientConfig != null) mClientConfig.setMaxInboundFrameBytes(getMaxInboundFrameBytes());
 		return this;
 	}
 

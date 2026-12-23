@@ -107,7 +107,10 @@ public final class TCPClient extends AbstractNetworkClient<TCPMessageSocket, Abs
 
 	@Override
 	public ChannelHandler getChannelInitializer(Promise<TCPMessageSocket> connectHandler) {
-		int maxInboundFrameBytes = getConfig().getMaxInboundFrameBytes();
+		boolean discovery = getConfig().discoveryChannel();
+		int configured = getConfig().getMaxInboundFrameBytes();
+		int maxInboundFrameBytes = configured > 0 ? configured : discovery ? 256 * 1024
+				: clusterMessages != null ? 8 * 1024 * 1024 : 0;
 		return new ChannelInitializer<TCPMessageSocket>() {
 			@Override
 			public void initChannel(TCPMessageSocket ch) throws Exception {
@@ -135,7 +138,7 @@ public final class TCPClient extends AbstractNetworkClient<TCPMessageSocket, Abs
 				}
 
 				p.addLast(new ByteArrayEncoder());
-				ch.installInboundFrameDecoder(maxInboundFrameBytes);
+				ch.installInboundFrameDecoder(maxInboundFrameBytes, discovery);
 				p.addLast(new ByteArrayDecoder(), TCPClientHandlerAdapter.create(connectHandler, ch));
 			
 			}

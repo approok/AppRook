@@ -16,6 +16,7 @@ import com.approok.core.async.Promise;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.Cluster;
 import com.approok.core.cluster.ClusterNode;
+import com.approok.core.cluster.discovery.AbstractDiscovery;
 import com.approok.core.cluster.discovery.Discovery.JoinSocketTracker;
 import com.approok.core.cluster.discovery.TCPDiscovery;
 import com.approok.core.message.AbstractInteractMessage;
@@ -27,7 +28,6 @@ import com.approok.core.socket.tcp.TCPServer;
 import com.approok.core.type.TcpMessageCode;
 
 import io.netty.channel.ChannelFuture;
-import io.netty.channel.nio.NioEventLoopGroup;
 
 /** Sends cluster messages and tracks their request and reply lifecycle. */
 public class CommunicationSpi {
@@ -163,16 +163,15 @@ public class CommunicationSpi {
 		try {
 
 			getConfig().validatePeerAuthentication();
-			mTcpServer = new TCPServer(context, getConfig().getServerConfig(), new NioEventLoopGroup(),
-					TCPServer.Kind.CLUSTER_COMMUNICATION);
-			if (getConfig().isRequirePeerAuthentication()) {
-				mTcpServer.requireClusterPeerAuthentication(getConfig().getAllowedSerializedTypes());
-			} else {
-				getContext().logger().warn("Cluster TCP allows legacy peers. Enable requirePeerAuthentication for mutual TLS.");
+			mTcpServer = TCPServer.clusterCommunication(context, getConfig().getServerConfig(),
+					getConfig().getAllowedSerializedTypes());
+			if (!getConfig().isRequirePeerAuthentication()) {
+				getContext().logger().warn("Cluster TCP without mutual TLS is restricted to development loopback.");
 			}
 
 			mTcpServer.onClientConnected(handlerClientConnected -> {
-				if (stopping) {
+				if (stopping || cluster.getDiscoverySpi() instanceof AbstractDiscovery discovery
+						&& !discovery.acceptsNodeSocket(handlerClientConnected)) {
 					handlerClientConnected.close();
 					return;
 				}

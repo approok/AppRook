@@ -6,6 +6,7 @@ import com.approok.core.socket.AbstractServer;
 import com.approok.core.socket.AbstractServerHandlerAdapter;
 import com.approok.web.HttpUtil;
 import com.approok.web.app.RestAPIApplication;
+import com.approok.web.config.HttpDiscoveryServerConfig;
 
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.http.HttpContent;
@@ -42,6 +43,13 @@ public class HttpServerHandlerAdapter extends AbstractServerHandlerAdapter<HttpM
 	 */
 	public HttpServerHandlerAdapter(AbstractServer<HttpMessageSocket<HttpRequest>> server, AbstractNetworkSocket<HttpRequest> socket) {
 		super(server, socket);
+	}
+
+	@Override
+	public void channelActive(ChannelHandlerContext ctx) throws Exception {
+		// The Discovery TLS initializer delivers the connection only after the handshake.
+		if (getServer().getConfig() instanceof HttpDiscoveryServerConfig listener && listener.isSsl()) return;
+		super.channelActive(ctx);
 	}
 
 	@Override

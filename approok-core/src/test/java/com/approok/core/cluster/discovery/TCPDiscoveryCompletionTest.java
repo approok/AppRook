@@ -1,12 +1,14 @@
 package com.approok.core.cluster.discovery;
 
-import com.approok.core.Context;
 import com.approok.core.app.AppRookConfig;
+import com.approok.core.app.EventBusApplication;
+import com.approok.core.app.SecurityProfile;
 import com.approok.core.async.*;
 import com.approok.core.async.Future;
 import com.approok.core.cluster.*;
 import com.approok.core.message.*;
 import com.approok.core.socket.SocketAddress;
+import com.approok.core.socket.spi.CommunicationSpi;
 import com.approok.core.socket.tcp.*;
 import com.approok.core.type.TcpMessageCode;
 import org.junit.jupiter.api.*;
@@ -18,25 +20,42 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TCPDiscoveryCompletionTest {
-    Context context;
+    EventBusApplication context;
     List<Handler<Void>> timers = new CopyOnWriteArrayList<>();
     Set<Long> cancelled = ConcurrentHashMap.newKeySet();
     TCPClient client;
 
-    @BeforeEach void setup() {
+    @BeforeEach void setup() throws Exception {
         AppRookConfig config = new AppRookConfig();
+        config.setSecurityProfile(SecurityProfile.DEVELOPMENT);
         config.setContextThreadCount(1); config.setWorkerThreadCount(1);
-        context = new Context(config) {
+        context = new EventBusApplication("local", config) {
             @Override public long timer(Handler<Void> action, long delay) { timers.add(action); return timers.size(); }
             @Override public void cancel(long id) { cancelled.add(id); }
         };
+        var ready = new CompletableFuture<Void>();
+        context.deploy(result -> {
+            if (result.succeeded()) ready.complete(null);
+            else ready.completeExceptionally(result.cause());
+        });
+        ready.get(5, TimeUnit.SECONDS);
+        timers.clear();
+        cancelled.clear();
         context.setId("local"); context.setClusterName("test");
         Cluster cluster = new Cluster(); cluster.setContext(context); cluster.setNodes(new ConcurrentHashMap<>());
         cluster.setClusterConfig(new ClusterConfig()); context.cluster(cluster);
+        cluster.setCommunicationSpi(new CommunicationSpi(context, cluster, cluster.getClusterConfig().getCommunicationSpiConfig()));
     }
 
-    @AfterEach void cleanup() {
+    @AfterEach void cleanup() throws Exception {
         if (client != null) client.close();
+        context.cluster(null);
+        var stopped = new CompletableFuture<Void>();
+        context.stopApplication(result -> {
+            if (result.succeeded()) stopped.complete(null);
+            else stopped.completeExceptionally(result.cause());
+        });
+        stopped.get(5, TimeUnit.SECONDS);
         context.getContextEventLoopGroup().shutdownGracefully(0, 1, TimeUnit.SECONDS).syncUninterruptibly();
         context.getWorkerEventLoopGroup().shutdownGracefully(0, 1, TimeUnit.SECONDS).syncUninterruptibly();
     }
@@ -44,7 +63,7 @@ class TCPDiscoveryCompletionTest {
     @Test void connectRemainsPendingUntilJoinAndLateTimeoutCannotReplaceSuccess() throws Exception {
         Promise<SocketAddress> join = Promise.promise();
         TCPDiscovery discovery = discovery(join);
-        try (ServerSocket server = new ServerSocket(0)) {
+        try (ServerSocket server = new ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
             server.setSoTimeout(3000);
             Future<TCPClient> result = connect(discovery, server);
             try (Socket accepted = server.accept()) {
@@ -66,7 +85,7 @@ class TCPDiscoveryCompletionTest {
     @Test void timeoutWinsAgainstLateJoinAndCleansPendingRegistration() throws Exception {
         Promise<SocketAddress> join = Promise.promise();
         TCPDiscovery discovery = discovery(join);
-        try (ServerSocket server = new ServerSocket(0)) {
+        try (ServerSocket server = new ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
             server.setSoTimeout(3000);
             Future<TCPClient> result = connect(discovery, server);
             try (Socket accepted = server.accept()) {

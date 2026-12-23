@@ -14,13 +14,17 @@ import java.io.InvalidClassException;
 import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.io.ObjectStreamClass;
+import java.io.Serializable;
+import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 
 /** Reads the existing Java-serialized cluster envelope without allowing arbitrary root objects. */
 final class ClusterMessageDecoder {
-    static final ClusterMessageDecoder LEGACY = new ClusterMessageDecoder(null);
+    static final ClusterMessageDecoder LOOPBACK = new ClusterMessageDecoder(false, Set.of());
 
     private static final Set<Class<?>> ENVELOPE_TYPES = Set.of(
             TCPMessage.class, EventBusMessage.class, CacheMessage.class);
@@ -40,6 +44,11 @@ final class ClusterMessageDecoder {
             "java.util.ImmutableCollections$Set12", "java.util.ImmutableCollections$SetN",
             "java.util.ImmutableCollections$Map1", "java.util.ImmutableCollections$MapN");
     private static final Set<String> CACHE_TYPES = Set.of(
+            "com.approok.cache.CacheSyncHolder", "com.approok.cache.SerializableArrayList",
+            "com.approok.cache.CachePrimaryHandoff$Source", "com.approok.cache.CachePrimaryHandoff$Announcement",
+            "com.approok.cache.CachePrimaryHandoff$Request", "com.approok.cache.CachePrimaryHandoff$Batch",
+            "com.approok.cache.CacheDurableStore$Pending",
+            "com.approok.core.json.JsonObject", "com.approok.core.json.JsonArray",
             "com.approok.cache.WiCache", "com.approok.cache.Cache", "com.approok.cache.CacheWrapper",
             "com.approok.cache.QueueCache", "com.approok.cache.QueueEntry",
             "com.approok.cache.CacheEntryImpl", "com.approok.cache.AbstractCacheEntry",
@@ -52,29 +61,46 @@ final class ClusterMessageDecoder {
             "com.approok.cache.query.expr.Q$PathOperand", "com.approok.cache.query.model.Aggregation",
             "com.approok.cache.query.model.AggregationOp", "com.approok.cache.query.model.OrderBy",
             "com.approok.cache.query.model.PathRef", "com.approok.cache.query.eval.ResultEntry",
+            "com.approok.cache.query.eval.EvalResult",
             "com.approok.cache.query.aggregate.AggregateException$Code",
             "com.approok.cache.NoStoreNodeException", "com.approok.cache.snapshot.SnapshotException",
             "com.approok.cache.query.aggregate.AggregateException");
 
-    // Null selects legacy field handling. Configured authenticated channels always filter the graph.
-    private final Set<String> additionalTypes;
+    private final boolean requireAuthentication;
+    private final Map<String, Class<?>> additionalTypes;
 
     ClusterMessageDecoder(Set<String> additionalTypes) {
-        this.additionalTypes = additionalTypes == null ? null : Set.copyOf(additionalTypes);
+        this(true, additionalTypes);
+    }
+
+    ClusterMessageDecoder(boolean requireAuthentication, Set<String> additionalTypes) {
+        this.requireAuthentication = requireAuthentication;
+        var registered = new HashMap<String, Class<?>>();
+        for (String name : Set.copyOf(additionalTypes)) {
+            try {
+                Class<?> type = Class.forName(name, false, ClusterMessageDecoder.class.getClassLoader());
+                if (type.isArray() || Proxy.isProxyClass(type) || !Serializable.class.isAssignableFrom(type)) {
+                    throw new IllegalArgumentException("Expected one serializable cluster class: " + name);
+                }
+                registered.put(name, type);
+            } catch (ClassNotFoundException e) {
+                throw new IllegalArgumentException("Unknown cluster class: " + name, e);
+            }
+        }
+        this.additionalTypes = Map.copyOf(registered);
     }
 
     boolean requiresAuthentication() {
-        return additionalTypes != null;
+        return requireAuthentication;
     }
 
     AbstractInteractMessage read(byte[] bytes) throws IOException, ClassNotFoundException {
         try (var input = new EnvelopeInput(bytes)) {
-            if (requiresAuthentication()) {
-                ObjectInputFilter envelopeFilter = info -> filter(info, bytes.length);
-                ObjectInputFilter existingFilter = input.getObjectInputFilter();
-                input.setObjectInputFilter(existingFilter == null
-                        ? envelopeFilter : ObjectInputFilter.merge(existingFilter, envelopeFilter));
-            }
+            int length = bytes.length;
+            ObjectInputFilter envelopeFilter = info -> filter(info, length);
+            ObjectInputFilter existingFilter = input.getObjectInputFilter();
+            input.setObjectInputFilter(existingFilter == null
+                    ? envelopeFilter : ObjectInputFilter.merge(existingFilter, envelopeFilter));
             if (input.readObject() instanceof AbstractInteractMessage message) return message;
             throw new InvalidClassException("Expected a cluster interaction message");
         }
@@ -91,7 +117,7 @@ final class ClusterMessageDecoder {
         while (type.isArray()) type = type.getComponentType();
         return type.isPrimitive() || ENVELOPE_TYPES.contains(type) || FIELD_TYPES.contains(type)
                 || COLLECTION_TYPES.contains(type.getName()) || CACHE_TYPES.contains(type.getName())
-                || additionalTypes.contains(type.getName())
+                || additionalTypes.get(type.getName()) == type
                 ? ObjectInputFilter.Status.ALLOWED : ObjectInputFilter.Status.REJECTED;
     }
 
@@ -104,12 +130,12 @@ final class ClusterMessageDecoder {
 
         @Override
         protected Class<?> resolveClass(ObjectStreamClass descriptor) throws IOException, ClassNotFoundException {
-            Class<?> type = super.resolveClass(descriptor);
+            Class<?> type = additionalTypes.get(descriptor.getName());
+            if (type == null) type = super.resolveClass(descriptor);
             if (first) {
                 first = false;
                 if (!AbstractInteractMessage.class.isAssignableFrom(type)
-                        || (requiresAuthentication() && !ENVELOPE_TYPES.contains(type)
-                                && !additionalTypes.contains(type.getName()))) {
+                        || (!ENVELOPE_TYPES.contains(type) && additionalTypes.get(type.getName()) != type)) {
                     throw new InvalidClassException("Unexpected cluster message envelope");
                 }
             }
@@ -118,8 +144,7 @@ final class ClusterMessageDecoder {
 
         @Override
         protected Class<?> resolveProxyClass(String[] interfaces) throws IOException, ClassNotFoundException {
-            if (first || requiresAuthentication()) throw new InvalidClassException("Unexpected cluster proxy");
-            return super.resolveProxyClass(interfaces);
+            throw new InvalidClassException("Unexpected cluster proxy");
         }
     }
 }

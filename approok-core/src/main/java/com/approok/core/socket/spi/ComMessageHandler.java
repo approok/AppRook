@@ -146,6 +146,11 @@ public class ComMessageHandler extends AbstractMessageHandler {
             break;
         }
 		case TcpMessageCode.TCP_COM_REQUEST: {
+			if (getContext().tcpMemoryBudget().overloaded()) {
+				message.setNodeId(getContext().id()).setCode(TcpMessageCode.TCP_COM_RESPONSE)
+						.replyFail(com.approok.core.socket.tcp.TcpMemoryBudget.rejection());
+				break;
+			}
 			if (getContext().messaging().getClusterMessageReceiver() != null) {
 				getContext().messaging().getClusterMessageReceiver().messageReceived(message);
 			} else {
@@ -206,7 +211,7 @@ public class ComMessageHandler extends AbstractMessageHandler {
 					break;
 				}
 
-				CacheSyncHolder caches = SerializationUtils.deserialize(message.getPayload().getBytes());
+				CacheSyncHolder caches = message.deserializePayload();
 				getCacheMessageHandler().syncResponse(caches, hndlr -> {
 					competeQueuedRequestEntry(message);
 					getCacheMessageHandler().opsSuccess(message);

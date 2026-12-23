@@ -41,6 +41,18 @@ public class WiLabsConfig implements Serializable {
 	private int contextThreadCount;
 	/** Worker thread count. */
 	private int workerThreadCount;
+	/** Process-local startup policy, excluded from the legacy Java serialized form. */
+	private transient volatile com.approok.core.socket.tcp.TcpMemoryBudget.Settings tcpMemory;
+
+	/** {@return the inbound transport budget for this runtime} */
+	public com.approok.core.socket.tcp.TcpMemoryBudget.Settings getTcpMemory() {
+		return tcpMemory == null ? com.approok.core.socket.tcp.TcpMemoryBudget.Settings.defaults() : tcpMemory;
+	}
+
+	/** @param settings finite TCP budget to apply before starting this context */
+	public void setTcpMemory(com.approok.core.socket.tcp.TcpMemoryBudget.Settings settings) {
+		tcpMemory = java.util.Objects.requireNonNull(settings);
+	}
 	/** Explicit startup selections, kept outside the legacy Java serialized form. */
 	private transient volatile SecurityProfile javaSecurityProfile;
 	private transient SecurityProfile jsonSecurityProfile;
