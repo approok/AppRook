@@ -50,6 +50,10 @@ final class B1EventBus {
     }
 
     static Map<String, Object> drive(Node node, Args a) throws Exception {
+        return drive(node, a, null);
+    }
+
+    static Map<String, Object> drive(Node node, Args a, ClusterNode requiredWorker) throws Exception {
         int payload = a.integer("payload-bytes", 256);
         int inflight = a.integer("inflight", 64);
         long rate = a.lng("rate", 0); // requests/s, 0 = closed loop
@@ -74,6 +78,9 @@ final class B1EventBus {
         requestEcho(bus, body, probe::complete);
         EventBusMessage first = probe.get(30, TimeUnit.SECONDS);
         if (!first.succeeded()) throw new IllegalStateException("Probe request failed", first.cause());
+        if (requiredWorker != null && !fromWorker(requiredWorker, first)) {
+            throw new IllegalStateException("Unexpected B1 pair probe responder");
+        }
         if (verifyEcho && !matchesEcho(first, body)) {
             throw new IllegalStateException("Probe reply body differs from the request");
         }
@@ -100,7 +107,9 @@ final class B1EventBus {
                     long now = System.nanoTime();
                     boolean mismatch = verifyEcho && reply.succeeded() && !matchesEcho(reply, body);
                     if (mismatch) echoMismatches.increment();
-                    boolean responseFailed = !reply.succeeded() || mismatch;
+                    boolean unexpected = requiredWorker != null && !fromWorker(requiredWorker, reply);
+                    boolean responseFailed = !reply.succeeded() || mismatch || unexpected;
+                    if (requiredWorker != null && responseFailed) running.set(false);
                     if (responseFailed) responseFailures.increment();
                     if (inSample(now, sampleStart, sampleDuration)) {
                         if (!responseFailed) {
@@ -109,7 +118,7 @@ final class B1EventBus {
                             if (n != null) perNode.computeIfAbsent(n, k -> new LongAdder()).increment();
                         } else {
                             failed.increment();
-                            String cause = mismatch ? "echo payload mismatch"
+                            String cause = unexpected ? "unexpected B1 pair responder" : mismatch ? "echo payload mismatch"
                                     : reply.cause() == null ? "unknown" : String.valueOf(reply.cause().getMessage());
                             errors.computeIfAbsent(cause.length() > 120 ? cause.substring(0, 120) : cause,
                                     k -> new LongAdder()).increment();
@@ -224,6 +233,11 @@ final class B1EventBus {
         errors.forEach((k, v) -> errs.put(k, v.sum()));
         m.put("errors", errs);
         return m;
+    }
+
+    private static boolean fromWorker(ClusterNode worker, EventBusMessage reply) {
+        return worker.id().equals(reply.getNodeId()) && reply.getSocket() != null
+                && reply.getSocket() == worker.getComSocket() && reply.getSocket().isActive();
     }
 
     private static boolean inSample(long time, long start, long duration) {

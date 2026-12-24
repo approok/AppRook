@@ -158,7 +158,7 @@ public class Cluster {
 		getCommunicationSpi().getConfig().setReconnectAttempts(0);
 
 		getDiscoverySpi().resetCommPort(hndlrRc -> {
-			if (getDiscoverySpi() instanceof TCPDiscovery && hndlrRc.failed()) {
+			if (hndlrRc.failed()) {
 				handler.handle(Future.failedFuture(hndlrRc.cause()));
 				return;
 			}

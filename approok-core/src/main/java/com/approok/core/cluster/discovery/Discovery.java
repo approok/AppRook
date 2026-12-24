@@ -20,6 +20,17 @@ import java.lang.reflect.InvocationTargetException;
  */
 public interface Discovery {
 
+	/** One authenticated admission on one live Node TCP connection. */
+	record MemberConnection(String localUri, String peerUri, String peerId, long generation, TCPMessageSocket socket) {}
+
+	/**
+	 * Returns the current authenticated member binding for the exact socket, or null
+	 * when discovery cannot attest it. The caller must recheck it before each use.
+	 */
+	default MemberConnection currentMemberConnection(String peerId, TCPMessageSocket socket) {
+		return null;
+	}
+
 	/**
 	 * Constructs a discovery implementation with the supplied context and settings.
 	 * The legacy class names for built-in TCP and HTTP discovery remain
@@ -102,6 +113,11 @@ public interface Discovery {
 		 * @return whether this channel can proceed to the mesh status exchange
 		 */
 		boolean trackPendingJoinSocket(String nodeId, TCPMessageSocket socket);
+
+		/** Reserves a non-coordinator socket for a member announced by authenticated Discovery. */
+		default boolean trackDirectJoinSocket(String nodeId, TCPMessageSocket socket) {
+			return false;
+		}
 	}
 
 	/** {@return the configuration} */

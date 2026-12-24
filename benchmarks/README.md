@@ -24,10 +24,13 @@ The classpath for every command below is `benchmarks/target/approok-benchmarks.j
 
 ## Roles
 
-Remote drivers and workers use HTTP discovery and exchange EventBus requests over persistent TCP connections. A local B1 driver hosts the echo consumer in the same application.
+The `driver` and `worker` commands use HTTP discovery for remote runs. The `b1-pair` command uses TCP Discovery on two loopback participants. Both paths exchange EventBus requests over persistent TCP connections. A local B1 driver hosts the echo consumer in the same application.
 
 | Command | What it does |
 | --- | --- |
+| `check-b1-pair <file>` | Checks the public inputs for the offline, exactly two-member B1 latency case. Opens no sockets. |
+| `b1-pair worker <file>` | Starts the Production loopback worker with TCP Discovery and one exclusive echo consumer. |
+| `b1-pair driver <file> [results-directory]` | Verifies the worker on both TLS channels and runs B1 with lookup routing. Defaults to `results/local`. |
 | `discovery --host=<ip> --http-port=18080` | Runs the discovery server. One per cluster. Prints the URL to pass as `--discovery`. |
 | `worker --discovery=<url> --host=<ip>` | Serves the B1 echo method. With `--data=<dir> --parallel=N` it also serves the B3 mizan method on N threads. |
 | `driver b1 --discovery=<url> --host=<ip> --expect-workers=N ...` | Generates B1 load and writes `results/b1-*.json`. |
@@ -41,6 +44,41 @@ Remote drivers and workers use HTTP discovery and exchange EventBus requests ove
 `--host` is the address other members use to reach this process. Thread counts default to the number of CPUs and can be set with `--context-threads` and `--worker-threads`.
 
 ## B1: EventBus request/reply
+
+### Check a two-member configuration offline
+
+From the repository root, use Java 21 to check the [synthetic loopback example](b1-pair.example.properties) without compiling the reactor. The same check is available as `com.approok.bench.Bench check-b1-pair benchmarks/b1-pair.example.properties` on the benchmark classpath.
+
+```sh
+java --source 21 benchmarks/src/main/java/com/approok/bench/B1Pair.java benchmarks/b1-pair.example.properties
+```
+
+The file contains one literal `key=value` per line. Blank lines and full-line `#` comments are allowed. Both roles share a cluster UUID and use distinct member UUIDs and four distinct loopback ports. The check fixes Production, TCP Discovery, mutual TLS on both transports, lookup routing, verified echo and a single outstanding request. Use only public synthetic values. The check does not open listeners, load certificates, verify port availability or start either member.
+
+The existing HTTP worker mode still requires a separate discovery member. See [EventBus measurements](acceptance.md) for the two-member launch requirements and evidence.
+
+### Run the two-member loopback check
+
+For a short functional check, use a JDK 21 installation with `keytool` and the local build dependencies described above.
+
+```sh
+mvn -o -f benchmarks/pom.xml -Dtest=B1PairLoopbackIT test
+```
+
+This opt-in test starts two JVMs with distinct temporary test identities, four available IPv4 loopback ports and peer-specific trust stores. It runs a 1 s warmup and a 2 s sample. Set `APPROOK_BENCH_COMMIT` to the full base revision or pass it to the test as `-Dapprook.bench.commit=<full-revision>`. The test removes the temporary TLS files and saves the verified JSON result and a separate build checksum file under `benchmarks/target/b1-pair-loopback/`. Use it to check routing and authentication. A distributed performance comparison requires separate machines.
+
+For a manual rehearsal, use the same public pair file in two terminals. Set `APPROOK_B1_TLS_DIR` separately for each process to a private directory containing `identity.jks`, `trust.jks`, `identity.password` and `trust.password`. Each password file holds one line. The identity store needs a single private key with the store password and a certificate for both client and server authentication. Include the role's [member URI and loopback IP SANs](acceptance.md#two-member-loopback-inputs). The trust store must contain trusted certificate entries only. Keep the directories outside the source and results trees. Missing or invalid inputs stop the command before deployment.
+
+Use the benchmark classpath from [Build](#build). Start the worker first and wait for `B1 PAIR LISTENING worker Production` before starting the driver.
+
+```sh
+java -cp "$CP" com.approok.bench.Bench b1-pair worker benchmarks/b1-pair.example.properties
+java -cp "$CP" com.approok.bench.Bench b1-pair driver benchmarks/b1-pair.example.properties results/local
+```
+
+The worker exits after the driver leaves. Retain both process logs with the driver's JSON, including any topology events. The driver rejects membership changes, unexpected responders and echo failures.
+
+### Driver options
 
 Each worker registers an echo consumer. The closed-loop driver keeps up to `--inflight` requests outstanding; inline local replies complete before the local sender issues its next request. With `--rate=<req/s>` the driver sends on a fixed schedule and measures latency from the intended send time, so queueing delay is counted.
 The success count and latency histogram include the successful replies completed in the same measurement window.

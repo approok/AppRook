@@ -5,9 +5,15 @@ import com.approok.core.json.JsonObject;
 import com.approok.core.security.AccessEntries;
 import com.approok.core.security.AccessEntryValue;
 import com.approok.core.type.QueueCapacityMode;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 
 import java.io.Serializable;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 
 
@@ -52,6 +58,69 @@ public class EventBusConfig implements Serializable {
 	 * AccessEntries for the local consumer permissions
 	 */
 	private AccessEntries accessEntry;
+
+	/** Exact session request address and certificate identities, independent of ordinary access entries. */
+	public record SessionValidation(String topic, String authMemberUri, List<String> restMemberUris)
+			implements Serializable {
+		public SessionValidation {
+			if (topic == null || topic.isBlank() || !topic.equals(topic.strip()) || topic.contains("*")
+					|| authMemberUri == null || restMemberUris == null || restMemberUris.size() != 2) {
+				throw new IllegalArgumentException("Invalid session validation settings");
+			}
+			restMemberUris = List.copyOf(restMemberUris);
+			var identities = Set.of(authMemberUri, restMemberUris.get(0), restMemberUris.get(1));
+			String prefix = "urn:approok:cluster:";
+			int marker = authMemberUri.lastIndexOf(":member:");
+			if (!authMemberUri.startsWith(prefix) || marker <= prefix.length()) {
+				throw new IllegalArgumentException("Missing session validation cluster");
+			}
+			String memberPrefix = authMemberUri.substring(0, marker + ":member:".length());
+			for (String uri : identities) {
+				if (!uri.startsWith(memberPrefix) || uri.contains("*") || !java.net.URI.create(uri).isAbsolute()) {
+					throw new IllegalArgumentException("Invalid session validation member URI");
+				}
+				String suffix = uri.substring(memberPrefix.length());
+				if (!UUID.fromString(suffix).toString().equals(suffix)) {
+					throw new IllegalArgumentException("Non-canonical session validation member URI");
+				}
+			}
+		}
+	}
+
+	private volatile SessionValidation sessionValidation;
+	private transient boolean sessionPolicyBound;
+
+	/** Only the validation policy is fixed when this configuration is installed. */
+	synchronized SessionValidation bindSessionPolicy(SessionValidation expected) {
+		if (!java.util.Objects.equals(sessionValidation, expected)) {
+			throw new IllegalArgumentException("Session validation settings cannot change on a running EventBus");
+		}
+		sessionPolicyBound = true;
+		return sessionValidation;
+	}
+
+	/** An absent block keeps the existing EventBus policy. An explicit null is invalid. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	public SessionValidation getSessionValidation() {
+		return sessionValidation;
+	}
+
+	/** Read strict input types without coercing JSON scalars to topic or identity strings. */
+	@JsonSetter(value = "sessionValidation", nulls = Nulls.FAIL)
+	public synchronized void setSessionValidation(Map<String, Object> settings) {
+		if (settings == null || settings.size() != 3 || !(settings.get("topic") instanceof String topic)
+				|| !(settings.get("authMemberUri") instanceof String auth)
+				|| !(settings.get("restMemberUris") instanceof List<?> rest) || rest.size() != 2
+				|| !(rest.get(0) instanceof String first) || !(rest.get(1) instanceof String second)) {
+			throw new IllegalArgumentException("Expected a session validation topic, Auth URI and two REST URIs");
+		}
+		var requested = new SessionValidation(topic, auth, List.of(first, second));
+		if (sessionPolicyBound) {
+			bindSessionPolicy(requested);
+			return;
+		}
+		sessionValidation = requested;
+	}
 
 	/** Quiet unhandled denied topics. */
 	private Set<String> quietUnhandledDeniedTopics = Set.of();

@@ -451,8 +451,9 @@ public class ComMessageHandler extends AbstractMessageHandler {
 			// Atomic claim: exactly one of {response delivery, expiry sweep} may
 			// win the wrapper, otherwise the request handler can be invoked twice
 			// around the timeout boundary.
-			ComRequestWrapper wrapper = getCommunicationSpi().mRequestQueue.remove(message.getId());
-			if (wrapper != null) {
+			var queue = getCommunicationSpi().mRequestQueue;
+			ComRequestWrapper wrapper = queue.get(message.getId());
+			if (wrapper != null && wrapper.accepts(message) && queue.remove(message.getId(), wrapper)) {
 				wrapper.handle(message);
 			}
 		} catch (Exception e) {
