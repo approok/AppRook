@@ -49,6 +49,11 @@ public class EventBusMessage extends AbstractInteractMessage {
 	/** Ignored in copying */
 	public Handler<EventBusMessage> localHandler;
 	private transient volatile ConsumerTraffic.Delivery consumerDelivery;
+	private transient SessionRoute sessionRoute;
+
+	void bindSessionReply(SessionRoute route) {
+		sessionRoute = route;
+	}
 
 	void observeDelivery(ConsumerTraffic.Delivery delivery) {
 		consumerDelivery = delivery;
@@ -175,6 +180,9 @@ public class EventBusMessage extends AbstractInteractMessage {
 		if (delivery != null) delivery.observeReply(failed(), terminate);
 		setCode(failed() ? TcpMessageCode.TCP_COM_EVENT_BUS_REQUEST_FAIL
 				: TcpMessageCode.TCP_COM_EVENT_BUS_RESPONSE);
+		if (sessionRoute != null) {
+			return sessionRoute.reply(this, () -> super.reply(getStatus(), message, cause(), terminate));
+		}
 		if (!isLocal()) return super.reply(getStatus(), message, cause(), terminate);
 		setPayload(message);
 		setTerminated(terminate);

@@ -50,3 +50,40 @@ The following root-level block is the fixed health listener contract.
 Where an application actually registers a local EventBus topic required for serving traffic, add its exact name under healthConfig.requiredEventBusTopics. Health configuration does not enable metrics. Management is configured separately using its authenticated HTTPS endpoint and cluster telemetry settings.
 
 Create all required role configurations, data storage and certificate identities before applying the template. Confirm the launchers, HTTPS peer verification, Auth and routing, and membership requirements against the exact AppRook version. No real credential values are included in this reference.
+
+## Launch the five members
+
+Use these fully qualified class names as the `mainClass` entries in the role ConfigMaps.
+
+| Deployment | Main class |
+| --- | --- |
+| Discovery | `examples.EventBusByConfigApp` |
+| Auth | `com.approok.examples.auth.AuthServiceLauncher` |
+| REST A and REST B | `examples.RestApiBasicAuthByConfigApp` |
+| Gateway | `examples.GatewayByConfigApp` |
+
+Start Discovery first, then Auth, then the two REST members and finally Gateway. The Auth example reads `APPROOK_AUTH_EXAMPLE_USERNAME`, `APPROOK_AUTH_EXAMPLE_PASSWORD` and `APPROOK_AUTH_EXAMPLE_ROLE` from its environment. Inject these temporary example values from a Secret. Configure HTTPS, JWT signing, an explicit OTP mode and the loopback health listener. Auth installs the example user repository before reporting readiness.
+
+### Wait for authenticated membership
+
+Discovery finishes admission after every existing member confirms the update. A failed or expired attempt removes provisional connections. The server includes its configured `joinTimeoutMillis` in the authenticated coordinator entry. Clients use this window for the final response and keep their local TCP response timeout as a minimum. Older offers without the field retain the 60-second default.
+
+A coordinator can request up to 120 seconds by default. A longer window requires a local TCP response timeout at least as long on each joining member. Clients reject invalid or excessive values before opening member connections. Upgrade clients before relying on a window longer than 60 seconds. Earlier clients can ignore the new field.
+
+### Bind the validation request to the authenticated members
+
+Use the same cluster UUID for Discovery and node transport. Give each member a distinct certificate URI SAN in the form `urn:approok:cluster:<cluster-uuid>:member:<member-uuid>`. The HTTPS certificate also needs the DNS names and IP addresses used to reach that member. For a replacement Pod, keep the member URI and issue a certificate for its current addresses. Wait until the old Pod has left before admitting its replacement.
+
+Set the same `eventBusConfig.sessionValidation` object on all five members. Supply three fields.
+
+| Field | Value |
+| --- | --- |
+| `topic` | The exact validation topic, for example `example.auth.validate`. Use the same topic in Auth and both REST configurations. |
+| `authMemberUri` | The Auth member's certificate URI. |
+| `restMemberUris` | An array containing the two distinct REST certificate URIs. |
+
+Keep the general EventBus access list empty for this example. Only the two authenticated REST members can use this route to request session validation from Auth. A reply belongs to the original request and member connection. The policy is fixed for the lifetime of the EventBus. To change the identities or topic, restart with the updated configuration. Existing deployments that omit the block retain their previous routing behavior.
+
+### Configure Gateway upstream trust
+
+In `gatewayConfig.proxyClientConfig.trustStoreConfig`, set `type` to `PKCS12` or `JKS`, `keyStoreFile` to the mounted trust store path, and `password` to a complete environment placeholder such as `$ENV(APPROOK_UPSTREAM_STORE_PASSWORD)`. Mount the trusted certificates and inject that store's password from a Secret. Keep hostname verification on and `trustAll` off. The client uses the same store bytes that it validated at startup. Restart Gateway after replacing the mounted trust store.

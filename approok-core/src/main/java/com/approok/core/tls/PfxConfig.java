@@ -28,7 +28,7 @@ public class PfxConfig extends KeyStoreConfig {
 
 	@Override
 	public KeyStoreConfig copy() {
-		return new JksConfig(this);
+		return new PfxConfig(this);
 	}
 	
 	@Override
