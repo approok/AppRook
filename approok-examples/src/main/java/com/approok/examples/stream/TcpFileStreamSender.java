@@ -48,7 +48,7 @@ public final class TcpFileStreamSender {
         if (args.length != 2) {
             throw new IllegalArgumentException("Use TcpFileStreamSender <receiver-port> <source-file>");
         }
-        int port = Integer.parseInt(args[0]);
+        int port = parsePort(args[0]);
         if (port < 1 || port > 65_535) {
             throw new IllegalArgumentException("Supply a receiver port between 1 and 65535");
         }
@@ -65,6 +65,14 @@ public final class TcpFileStreamSender {
         }
         if (exitCode != 0) {
             System.exit(exitCode);
+        }
+    }
+
+    static int parsePort(String value) {
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException invalid) {
+            throw new NumberFormatException("Supply a numeric TCP port");
         }
     }
 
