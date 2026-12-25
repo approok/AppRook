@@ -33,7 +33,6 @@ public final class TcpFileStreamExample {
         byte[] delimiter = Message.TCP_MESSAGE_INDICATOR.getBytes(StandardCharsets.US_ASCII);
         System.arraycopy(delimiter, 0, sample, TcpFileStreamSender.CHUNK_BYTES + 23, delimiter.length);
         Path source = Files.write(directory.resolve("source.bin"), sample);
-        System.out.println("TCP stream run directory: " + directory);
 
         String current = System.getProperty("java.class.path");
         transfer(directory, "complete", source, current, current);
@@ -79,30 +78,30 @@ public final class TcpFileStreamExample {
                     List.of(Integer.toString(port), source.toString()))) {
                 if (interrupt) {
                     String senderLog = sender.awaitExit(TcpFileStreamSender.INTERRUPTED);
-                    requireLine(senderLog, TcpFileStreamSender.DISCONNECTED + "1 link ACKs", sender.log());
+                    requireLine(senderLog, TcpFileStreamSender.DISCONNECTED + "1 link ACKs", sender.role());
                     if (senderLog.contains(TcpFileStreamSender.FINAL_ACK)) {
                         throw new IOException("Sender reported a final ACK for the interrupted transfer");
                     }
                     requireLine(receiver.awaitExit(0), TcpFileStreamReceiver.INTERRUPTED
-                            + 2L * TcpFileStreamSender.CHUNK_BYTES + " bytes; staging file removed", receiver.log());
+                            + 2L * TcpFileStreamSender.CHUNK_BYTES + " bytes; staging file removed", receiver.role());
                 } else {
                     long bytes = Files.size(source);
-                    requireLine(sender.awaitExit(0), TcpFileStreamSender.FINAL_ACK + bytes + " bytes", sender.log());
+                    requireLine(sender.awaitExit(0), TcpFileStreamSender.FINAL_ACK + bytes + " bytes", sender.role());
                     requireLine(receiver.awaitExit(0), TcpFileStreamReceiver.DELIVERED
-                            + bytes + " bytes; final ACK sent", receiver.log());
+                            + bytes + " bytes; final ACK sent", receiver.role());
                 }
             }
         }
     }
 
-    private static void requireLine(String output, String line, Path log) throws IOException {
+    private static void requireLine(String output, String line, String role) throws IOException {
         if (output.lines().noneMatch(line::equals)) {
-            throw new IOException("Expected '" + line + "'. See " + log);
+            throw new IOException(role + " did not report the expected status '" + line + "'");
         }
         System.out.println(line);
     }
 
-    private record Child(Process process, Path log) implements AutoCloseable {
+    private record Child(Process process, Path log, String role) implements AutoCloseable {
         private static Child start(Class<?> entryPoint, String classpath, Path log, List<String> args) throws IOException {
             Path bin = Path.of(System.getProperty("java.home"), "bin");
             Path java = bin.resolve(System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java");
@@ -110,7 +109,7 @@ public final class TcpFileStreamExample {
                     "-Dstderr.encoding=UTF-8", "-cp", classpath, entryPoint.getName()));
             command.addAll(args);
             Process process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
-            return new Child(process, log);
+            return new Child(process, log, entryPoint.getSimpleName());
         }
 
         private int awaitPort() throws Exception {
@@ -125,15 +124,15 @@ public final class TcpFileStreamExample {
                 }
                 Thread.sleep(50);
             }
-            throw new IOException("Receiver did not report a listening port. See " + log);
+            throw new IOException(role + " did not report a listening port");
         }
 
         private String awaitExit(int expected) throws IOException, InterruptedException {
             if (!process.waitFor(25, TimeUnit.SECONDS)) {
-                throw new IOException("Child did not exit within 25 seconds. See " + log);
+                throw new IOException(role + " did not exit within 25 seconds");
             }
             if (process.exitValue() != expected) {
-                throw new IOException("Child exit status " + process.exitValue() + ", expected " + expected + ". See " + log);
+                throw new IOException(role + " exit status " + process.exitValue() + ", expected " + expected);
             }
             return Files.readString(log);
         }
