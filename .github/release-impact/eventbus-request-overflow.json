@@ -1,0 +1,84 @@
+{
+  "change": "Report missing EventBus consumers, failed remote requests and queue overflow promptly",
+  "owner": "AppRook maintainers",
+  "next": "Verify request outcomes with both supported Java versions before releasing 1.0.0.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Complete failed requests once and skip expired requests before dispatch.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/eventbus/EventBus.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Cover requests without a cluster, remote exceptions, expiry during lookup, all three overflow modes and reentrant callbacks.",
+      "files": [
+        "approok-core/src/test/java/com/approok/core/eventbus/EventBusLocalRequestTest.java",
+        "approok-core/src/test/java/com/approok/core/socket/spi/EventBusRequestRoutingTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The change ships in the existing Core artifact."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "Describe when the caller receives a failure and which requests can still run.",
+      "files": [
+        "docs/developer/api/eventbus-request-reply.md"
+      ]
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The quote example uses the existing registration and reply methods."
+    },
+    "api": {
+      "state": "ready",
+      "note": "The request method documents failure delivery and expiry.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/eventbus/EventBus.java"
+      ]
+    },
+    "configs": {
+      "state": "ready",
+      "note": "Document the existing queueSizeMode options and default for each topic.",
+      "files": [
+        "docs/developer/api/eventbus-request-reply.md"
+      ]
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "The request and reply signatures are unchanged."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The configuration fields and their defaults are unchanged."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The versioned request and reply reference covers the change."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The regression tests exercise remote delivery and queue saturation."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "The versioned reference describes the changes to failed and expired requests in 1.0.0.",
+      "files": [
+        "docs/developer/api/eventbus-request-reply.md"
+      ]
+    },
+    "migration": {
+      "state": "ready",
+      "note": "Applications that select a queue mode should check which requests now fail immediately.",
+      "files": [
+        "docs/developer/api/eventbus-request-reply.md"
+      ]
+    }
+  }
+}
