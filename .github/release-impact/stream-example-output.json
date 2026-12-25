@@ -1,0 +1,39 @@
+{
+  "change": "Keep file paths and rejected input out of Stream example diagnostics",
+  "owner": "AppRook maintainers",
+  "next": "Include the updated file transfer examples and their instructions in the 1.0.0 source distribution.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "The launchers report transfer results and specific errors without repeating local paths, malformed settings or invalid port values in the covered cases.",
+      "files": [
+        "approok-examples/src/main/java/com/approok/examples/stream/FileStreamExample.java",
+        "approok-examples/src/main/java/com/approok/examples/stream/TcpFileStreamExample.java",
+        "approok-examples/src/main/java/com/approok/examples/stream/TcpFileStreamReceiver.java",
+        "approok-examples/src/main/java/com/approok/examples/stream/TcpFileStreamSender.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Run the launchers in separate processes and check successful, interrupted and failed transfers, exit status and retained output.",
+      "files": [
+        "approok-examples/src/test/java/com/approok/examples/stream/StreamExampleOutputTest.java",
+        "approok-examples/src/test/java/com/approok/examples/stream/StreamExampleDiagnosticsTest.java"
+      ]
+    },
+    "catalog": {"state": "not-needed", "note": "The examples use existing dependencies."},
+    "guide": {"state": "ready", "note": "The file and TCP sections describe the new output.", "files": ["approok-examples/README.md"]},
+    "how-to": {"state": "ready", "note": "The instructions explain where the launchers leave files and logs.", "files": ["approok-examples/README.md"]},
+    "api": {"state": "not-needed", "note": "The launcher signatures and Stream API stay the same."},
+    "configs": {"state": "not-needed", "note": "The examples accept the existing configuration."},
+    "example": {"state": "ready", "note": "Both launchers retain byte verification and the TCP example checks interrupted transfers.", "files": ["approok-examples/src/main/java/com/approok/examples/stream/FileStreamExample.java", "approok-examples/src/main/java/com/approok/examples/stream/TcpFileStreamExample.java"]},
+    "json": {"state": "not-needed", "note": "The bundled file settings remain valid."},
+    "site": {"state": "not-needed", "note": "The launch instructions accompany the source examples."},
+    "demo": {"state": "not-needed", "note": "The two examples run locally."},
+    "notes": {"state": "ready", "note": "File transfer summaries omit local paths. The receiver still reports its listening port.", "files": ["approok-examples/README.md"]},
+    "migration": {"state": "not-needed", "note": "Application APIs and the transfer protocol are unchanged."}
+  }
+}

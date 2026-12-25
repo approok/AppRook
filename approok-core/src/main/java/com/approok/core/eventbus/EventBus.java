@@ -36,6 +36,7 @@ import com.approok.core.json.JsonObject;
 import com.approok.core.message.AbstractInteractMessage;
 import com.approok.core.message.TCPMessage;
 import com.approok.core.socket.http.HttpServerDiagnostics;
+import com.approok.core.socket.spi.ComRequestWrapper;
 import com.approok.core.socket.spi.CommunicationSpi;
 import com.approok.core.socket.spi.CommTimeoutException;
 import com.approok.core.socket.tcp.TCPServerDiagnostics;
@@ -51,6 +52,7 @@ import com.approok.core.traffic.TrafficTrendCounters;
 import com.approok.core.traffic.PerformanceTrendCounters;
 import com.approok.core.traffic.ResourcePerformanceCounters;
 import com.approok.core.traffic.TrafficDiagnostics.Protocol;
+import com.approok.core.type.AsyncMessageStatus;
 import com.approok.core.type.DiscoveryType;
 import com.approok.core.type.NodeType;
 import com.approok.core.type.QueueCapacityMode;
@@ -89,7 +91,8 @@ public class EventBus extends ClusterMessaging {
 	/** Random source used when choosing among available consumer nodes. */
 	protected Random random = new Random();
 
-	private EventBusConfig config;
+	private volatile EventBusConfig config;
+	private final EventBusConfig.SessionValidation sessionValidation;
 
 	private EventBusSecurity eventBusSecurity;
 
@@ -102,7 +105,7 @@ public class EventBus extends ClusterMessaging {
 	/** Context that owns this bus. */
 	protected Context context;
 
-	private final Map<String, QueueList<EventBusMessage>> queue;
+	private final Map<String, TopicQueue> queue;
 	private final Object localReplyLock = new Object();
 	private Map<LocalReply, ScheduledFuture<?>> pendingLocalReplies = new HashMap<>();
 
@@ -117,6 +120,7 @@ public class EventBus extends ClusterMessaging {
 		this.context = cluster.getContext();
 		this.clustered = true;
 		this.config = config;
+		this.sessionValidation = config == null ? null : config.bindSessionPolicy(config.getSessionValidation());
 		this.queue = new ConcurrentHashMap<>();
 		this.localConsumers = new Consumers();
 		this.eventBusSecurity = new EventBusSecurity(this);
@@ -132,6 +136,7 @@ public class EventBus extends ClusterMessaging {
 		super(null);
 		this.context = context;
 		this.config = config;
+		this.sessionValidation = config == null ? null : config.bindSessionPolicy(config.getSessionValidation());
 		this.queue = new ConcurrentHashMap<>();
 		this.localConsumers = new Consumers();
 		this.eventBusSecurity = new EventBusSecurity(this);
@@ -204,10 +209,21 @@ public class EventBus extends ClusterMessaging {
 
 			String requestNodeId = message.getNodeId();
 
-			if (getEventBusSecurity().checkAccessPremission(requestNodeId)) {
+			boolean validation = isSessionTopic(eventBusMessage.getTopic());
+			if (validation) {
+				if (!clustered || !initialized || resourcesClosed || !(message.getSocket() instanceof TCPMessageSocket socket)
+						|| !getCommunicationSpi().isCurrentClusterSender(message)) return;
+				var route = SessionRoute.bind(getCluster(), sessionValidation, eventBusMessage,
+						getCluster().getNodeById(requestNodeId), socket, false);
+				if (route == null) return;
+				eventBusMessage.bindSessionReply(route);
+				eventBusMessage.setNodeId(getContext().id());
+			}
+			if (validation || getEventBusSecurity().checkAccessPremission(requestNodeId)) {
 				var registration = localConsumers.findByTopic(eventBusMessage.getTopic());
 
 				if (registration != null) {
+					if (validation && registration.getKey().isSystem()) return;
 					boolean sourceHistory = GatewaySourceHistory.topic(getContext().id()).equals(eventBusMessage.getTopic());
 					boolean telemetryHealth = TelemetryNodeHealth.topic(getContext().id()).equals(eventBusMessage.getTopic());
 					boolean resourceHistory = NodeResourceBuffer.topic(getContext().id()).equals(eventBusMessage.getTopic());
@@ -236,7 +252,16 @@ public class EventBus extends ClusterMessaging {
 						eventBusMessage.replyFail(TcpMemoryBudget.rejection());
 						return;
 					}
-					dispatch(registration, eventBusMessage);
+					try {
+						dispatch(registration, eventBusMessage);
+					} catch (RuntimeException failure) {
+						// Preserve one-way delivery and streams that have already sent a first reply.
+						if (eventBusMessage.isOneWay() || eventBusMessage.isTerminated()
+								|| eventBusMessage.getStatus() != AsyncMessageStatus.CREATED) throw failure;
+						var rejection = new IllegalStateException("Remote event bus consumer failed");
+						rejection.setStackTrace(new StackTraceElement[0]);
+						eventBusMessage.replyFail(rejection);
+					}
 				} else {
 					// No consumer registered on this node for the requested topic.
 					// Keep failure semantics but don't spam stdout with stacktraces.
@@ -680,6 +705,10 @@ public class EventBus extends ClusterMessaging {
 
 	private Consumer registerConsumer(String topic, Handler<EventBusMessage> handler, boolean trackPerformance,
 			boolean exclusive, ChannelDocument document) {
+		if (isSessionTopic(topic) && getContext().nodeType() == NodeType.AuthApp) {
+			if (!trackPerformance) throw new IllegalArgumentException("Reserved system topic");
+			exclusive = true;
+		}
 		String id = UUID.randomUUID().toString();
 		Consumer consumer = Consumer.create(id, topic, getContext().id());
 		consumer.setDocument(document);
@@ -823,7 +852,7 @@ public class EventBus extends ClusterMessaging {
 	 * @param eventBusMessage message with its destination topic set
 	 */
 	public void publish(EventBusMessage eventBusMessage) {
-		if (!initialized) {
+		if (!initialized || isSessionTopic(eventBusMessage.getTopic())) {
 			return;
 		}
 		inheritTraceparent(eventBusMessage);
@@ -874,7 +903,12 @@ public class EventBus extends ClusterMessaging {
 	 * Sends to one consumer. A local dispatch and reply may run inline. While the bus is
 	 * running, the first local reply is subject to the configured timeout. Expiry reports
 	 * a failed message on the owning context's event loop. The requester ignores replies
-	 * attempted after expiry. If remote transport fails, the callback receives a failed message.
+	 * attempted after expiry. Without a cluster, a missing consumer fails the request immediately.
+	 * A remote consumer that throws a runtime exception before replying returns a generic failure.
+	 * A full topic queue applies {@link EventBusConfig#getQueueSizeMode()}. Each rejected or
+	 * evicted request immediately receives a failed reply with cause message {@code QUEUE_FULL}.
+	 * Queued requests that expire while waiting for a target are skipped. Expiry does not cancel
+	 * work already dispatched. If remote transport fails, the callback receives a failed message.
 	 * Invoke the request after initialization.
 	 * Supply a response handler for lookup failures and queued results.
 	 *
@@ -902,10 +936,19 @@ public class EventBus extends ClusterMessaging {
 					new EventBusMessage(TcpMemoryBudget.rejection()).setTopic(eventBusMessage.getTopic()));
 			return;
 		}
+		if (isSessionTopic(eventBusMessage.getTopic())) {
+			requestSession(eventBusMessage.copy(), responseHandler);
+			return;
+		}
 		var localConsumer = localConsumers.findByTopic(eventBusMessage.getTopic());
 
-		if (preferLocalConsumer && localConsumer != null) {
+		if (localConsumer != null && (preferLocalConsumer || !clustered)) {
 			dispatchLocalRequest(localConsumer, eventBusMessage, responseHandler);
+		} else if (!clustered) {
+			if (responseHandler != null) {
+				responseHandler.handle(new EventBusMessage(new IllegalStateException("No local consumer"))
+						.setTopic(eventBusMessage.getTopic()));
+			}
 		} else {
 			findTargetNode(eventBusMessage.getTopic(), hndlrFind -> {
 				ClusterNode targetNode = hndlrFind;
@@ -941,35 +984,14 @@ public class EventBus extends ClusterMessaging {
 											new EventBusMessage(cause).setTopic(eventBusMessage.getTopic()));
 								}
 							});
-				} else {
-
-					if (enableQueue) {
-						getCommunicationSpi().addHandlerToRequestQueue(eventBusMessage.getId(),
-								eventBusMessage.getTopic(), getConfig().getTimeout(), hndlr -> {
-									if (hndlr instanceof EventBusMessage) {
-										responseHandler.handle((EventBusMessage) hndlr);
-									} else if (hndlr instanceof TCPMessage) {
-										responseHandler.handle(new EventBusMessage((TCPMessage) hndlr));
-									}
-								});
-
-						QueueList<EventBusMessage> topicQueue = null;
-
-						if (!queue.containsKey(eventBusMessage.getTopic())) {
-							topicQueue = new QueueList<EventBusMessage>(getConfig().getRequestQueueSize(),
-									QueueCapacityMode.ACCEPT_NEW);
-							queue.put(eventBusMessage.getTopic(), topicQueue);
-						} else {
-							topicQueue = queue.get(eventBusMessage.getTopic());
-						}
-
-						topicQueue.add(eventBusMessage);
-
-						getContext().logger().warn("Request added queue for Topic -> " + eventBusMessage.getTopic());
-					} else {
-						responseHandler.handle(new EventBusMessage(new Throwable(
-								"No consumer in the cluster for the topic ->" + eventBusMessage.getTopic())));
-					}
+				} else if (enableQueue) {
+					String topic = eventBusMessage.getTopic();
+					queue.computeIfAbsent(topic, ignored -> new TopicQueue(
+							getConfig().getRequestQueueSize(), getConfig().getQueueSizeMode()))
+							.enqueue(eventBusMessage, responseHandler, getCommunicationSpi(), getConfig().getTimeout());
+				} else if (responseHandler != null) {
+					responseHandler.handle(new EventBusMessage(new Throwable(
+							"No consumer in the cluster for the topic ->" + eventBusMessage.getTopic())));
 				}
 			});
 		}
@@ -1061,36 +1083,183 @@ public class EventBus extends ClusterMessaging {
 		return caller;
 	}
 
+	// The same transport deadline covers both time in the queue and asynchronous target lookup.
+	private record QueuedSend(EventBusMessage message, ComRequestWrapper pending) {}
+
+	private static final class TopicQueue extends QueueList<EventBusMessage> {
+		private final Map<String, ComRequestWrapper> waiting = new HashMap<>();
+
+		TopicQueue(int capacity, QueueCapacityMode mode) {
+			super(capacity, mode);
+		}
+
+		void enqueue(EventBusMessage message, Handler<EventBusMessage> callback,
+				CommunicationSpi transport, int timeout) {
+			String id = message.getId();
+			String topic = message.getTopic();
+			var pending = new ComRequestWrapper(id, topic, new Handler<>() {
+				@Override
+				public void handle(AbstractInteractMessage response) {
+					complete(id, this);
+					if (callback == null) return;
+					if (response instanceof EventBusMessage reply) callback.handle(reply);
+					else if (response instanceof TCPMessage failure) callback.handle(new EventBusMessage(failure).setTopic(topic));
+				}
+			}, timeout);
+
+			// Detach the entire batch before calling user code. A callback can enqueue again.
+			for (var dropped : admit(message, pending, transport)) {
+				var failure = new EventBusMessage(new IllegalStateException("QUEUE_FULL"))
+						.setTopic(dropped.getTopic()).setCode(TcpMessageCode.TCP_COM_EVENT_BUS_REQUEST_FAIL);
+				failure.setId(dropped.getId());
+				dropped.handle(failure);
+			}
+		}
+
+		private synchronized List<ComRequestWrapper> admit(EventBusMessage message, ComRequestWrapper pending,
+				CommunicationSpi transport) {
+			List<ComRequestWrapper> dropped = List.of();
+			if (size() >= capacity() && !isEmpty()) {
+				// QueueList.offer reports acceptance, but does not return the entries it evicts.
+				switch (getCapacityMode()) {
+					case HOLD_EXISTING -> { return List.of(pending); }
+					case ACCEPT_NEW -> {
+						dropped = new ArrayList<>(1);
+						detach(first(), transport, dropped);
+					}
+					case CLEAR_ALL -> {
+						dropped = new ArrayList<>(size());
+						for (var entry : this) detach(entry, transport, dropped);
+					}
+				}
+			}
+			if (!offer(message)) return List.of(pending);
+			transport.addHandlerToRequestQueue(pending.getId(), pending);
+			waiting.put(pending.getId(), pending);
+			return dropped;
+		}
+
+		private void detach(EventBusMessage entry, CommunicationSpi transport, List<ComRequestWrapper> dropped) {
+			var pending = waiting.remove(entry.getId());
+			if (pending != null) {
+				transport.cancelRequest(pending.getId());
+				dropped.add(pending);
+			}
+		}
+
+		private synchronized void complete(String id, Handler<AbstractInteractMessage> handler) {
+			// A delayed completion must not remove another request that reused the same ID.
+			var pending = waiting.get(id);
+			if (pending != null && pending.getHandler() == handler) {
+				waiting.remove(id);
+				removeIf(message -> id.equals(message.getId()));
+			}
+		}
+
+		synchronized QueuedSend nextLive() {
+			EventBusMessage entry;
+			while ((entry = poll()) != null) {
+				var pending = waiting.get(entry.getId());
+				if (pending != null && !pending.hasExpired()) return new QueuedSend(entry, pending);
+				waiting.remove(entry.getId());
+			}
+			return null;
+		}
+
+		// Claim immediately before dispatch. Expiry after this point does not cancel in-flight work.
+		synchronized boolean claim(QueuedSend send) {
+			var pending = send.pending();
+			return waiting.remove(pending.getId(), pending) && !pending.hasExpired();
+		}
+	}
+
+	private boolean isSessionTopic(String topic) {
+		return sessionValidation != null && sessionValidation.topic().equals(topic);
+	}
+
+	/** Check a resolved application validation address before registering or sending on it. */
+	public boolean matchesSessionAddress(String topic) {
+		return sessionValidation == null || isSessionTopic(topic);
+	}
+
+	private record SessionTarget(ClusterNode node, SessionRoute route) {}
+
+	private SessionTarget sessionTarget(EventBusMessage request) {
+		var cluster = getCluster();
+		var discovery = cluster.getDiscoverySpi();
+		if (discovery == null) return null;
+		// Inspect one membership snapshot. A topic announcement is never a candidate identity.
+		synchronized (discovery) {
+			SessionTarget selected = null;
+			for (var peer : cluster.getRemoteNodes()) {
+				if (peer.nodeType() != NodeType.AuthApp) continue;
+				var route = SessionRoute.bind(cluster, sessionValidation, request, peer, peer.getComSocket(), true);
+				if (route == null) continue;
+				if (selected != null) return null;
+				selected = new SessionTarget(peer, route);
+			}
+			return selected;
+		}
+	}
+
+	private void requestSession(EventBusMessage request, Handler<EventBusMessage> callback) {
+		if (!clustered || resourcesClosed || context.nodeType() != NodeType.RestAPIApp || callback == null) {
+			rejectSession(callback);
+			return;
+		}
+		request.setCode(TcpMessageCode.TCP_COM_EVENT_BUS_REQUEST);
+		var target = sessionTarget(request);
+		if (target == null || resourcesClosed) {
+			rejectSession(callback);
+			return;
+		}
+		getCommunicationSpi().send(target.node(), request, getConfig().getTimeout(), reply -> {
+			if (reply instanceof EventBusMessage result) callback.handle(result);
+			else callback.handle(new EventBusMessage(reply.cause() == null
+					? new IllegalStateException("Session validation unavailable") : reply.cause())
+					.setTopic(sessionValidation.topic()));
+		}, target.route());
+	}
+
+	private void rejectSession(Handler<EventBusMessage> callback) {
+		if (callback != null) callback.handle(new EventBusMessage(new SecurityException("Session validation denied"))
+				.setTopic(sessionValidation.topic()));
+	}
+
 	private void processMessageQueue(String topic, boolean start) {
+		if (isSessionTopic(topic)) return;
 
-		QueueList<EventBusMessage> topicQueue = queue.get(topic);
-
-		if (topicQueue != null && !topicQueue.isEmpty()) {
+		TopicQueue topicQueue = queue.get(topic);
+		QueuedSend send = topicQueue == null ? null : topicQueue.nextLive();
+		if (send != null) {
 
 			if (start) {
 				getContext().logger()
 						.warn("Queued request detected -> [Topic=" + topic + ", QueueSize=" + queue.size() + "]");
 			}
 
-			EventBusMessage entry = topicQueue.poll();
-
-			findTargetNode(topic, hndlrFind -> {
-				ClusterNode targetNode = hndlrFind;
-
+			findTargetNode(topic, targetNode -> {
+				if (!topicQueue.claim(send)) {
+					processMessageQueue(topic, false);
+					return;
+				}
 				if (targetNode != null) {
-					entry.setSocket(targetNode.getComSocket());
-					getContext().logger().info("The queued message processing ->" + entry.getId());
-					getCommunicationSpi().send(targetNode, entry.setCode(TcpMessageCode.TCP_COM_EVENT_BUS_REQUEST),
-							getConfig().getTimeout(), null).addListener(hndlrSend -> {
-								if (hndlrSend.isSuccess()) {
-									getContext().logger().info("The queued message processed -> " + entry.getId());
-								} else {
-									getContext().logger().error(
-											"An error occurred when the queued message processing -> " + entry.getId());
-									hndlrSend.cause().printStackTrace();
-								}
-								processMessageQueue(topic, false);
-							});
+					EventBusMessage entry = send.message();
+					var write = getCommunicationSpi().send(targetNode,
+							entry.setCode(TcpMessageCode.TCP_COM_EVENT_BUS_REQUEST), send.pending().getTimeout(), null);
+					if (write == null) {
+						processMessageQueue(topic, false);
+						return;
+					}
+					write.addListener(hndlrSend -> {
+						if (hndlrSend.isSuccess()) {
+							getContext().logger().info("The queued message processed -> " + entry.getId());
+						} else {
+							getContext().logger().error(
+									"An error occurred when the queued message processing -> " + entry.getId());
+						}
+						processMessageQueue(topic, false);
+					});
 				}
 
 			});
@@ -1388,11 +1557,15 @@ public class EventBus extends ClusterMessaging {
 	}
 
 	/**
-	 * Replaces the settings reference used for subsequent operations.
+	 * Replaces the settings reference used for subsequent operations. The session
+	 * validation policy must match the policy selected at construction.
 	 *
 	 * @param config non-null bus settings
+	 * @throws IllegalArgumentException if the replacement changes the session validation policy
 	 */
 	public void setConfig(EventBusConfig config) {
+		if (config != null) config.bindSessionPolicy(sessionValidation);
+		else if (sessionValidation != null) throw new IllegalArgumentException("Session validation settings required");
 		this.config = config;
 	}
 

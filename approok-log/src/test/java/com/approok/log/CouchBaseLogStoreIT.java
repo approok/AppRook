@@ -62,8 +62,10 @@ import com.couchbase.client.core.cnc.events.core.ShutdownCompletedEvent;
 import com.couchbase.client.core.cnc.events.core.ShutdownInitiatedEvent;
 import com.couchbase.client.core.env.NetworkResolution;
 import com.couchbase.client.core.error.CouchbaseException;
+import com.couchbase.client.core.service.ServiceType;
 import com.couchbase.client.java.Cluster;
 import com.couchbase.client.java.Collection;
+import com.couchbase.client.java.diagnostics.WaitUntilReadyOptions;
 import com.couchbase.client.java.env.ClusterEnvironment;
 import com.couchbase.client.java.query.QueryOptions;
 import com.couchbase.client.java.query.QueryScanConsistency;
@@ -112,6 +114,8 @@ class CouchBaseLogStoreIT {
             assertSame(pool, provider.getConnectionPool());
             assertSame(cluster, CouchBaseLogStoreIT.<Cluster>success(provider::getConnection));
             Collection collection = success(handler -> provider.getDefaultCollection(BUCKET, handler));
+            cluster.bucket(BUCKET).waitUntilReady(Duration.ofSeconds(10),
+                    WaitUntilReadyOptions.waitUntilReadyOptions().serviceTypes(ServiceType.KV));
             String key = UUID.randomUUID().toString();
             var record = com.couchbase.client.java.json.JsonObject.create().put("message", "builder round trip");
             collection.insert(key, record);

@@ -4,6 +4,7 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Base64;
@@ -51,13 +52,13 @@ public final class TcpFileStreamReceiver {
         var options = Arrays.asList(args).subList(2, args.length);
         if (options.stream().anyMatch(option -> !option.equals("--interrupt") && !option.equals("--paced"))
                 || options.stream().distinct().count() != options.size()) throw new IllegalArgumentException("Invalid receiver options");
-        int port = Integer.parseInt(args[0]);
+        int port = TcpFileStreamSender.parsePort(args[0]);
         if (port < 0 || port > 65_535) {
             throw new IllegalArgumentException("Supply a port between 0 and 65535");
         }
         Path destination = Path.of(args[1]).toAbsolutePath();
         if (Files.exists(destination)) {
-            throw new IOException("Destination already exists: " + destination);
+            throw new IOException("Destination already exists. Choose a new destination");
         }
         boolean interrupt = options.contains("--interrupt");
         var app = new EventBusApplication("tcp-file-stream-receiver", ExampleSupport.runtimeConfig());
@@ -98,7 +99,11 @@ public final class TcpFileStreamReceiver {
             this.destination = destination;
             this.interrupt = interrupt;
             this.paced = paced;
-            staging = Files.createTempFile(destination.getParent(), "approok-stream-", ".part");
+            try {
+                staging = Files.createTempFile(destination.getParent(), "approok-stream-", ".part");
+            } catch (NoSuchFileException missing) {
+                throw new NoSuchFileException(null, null, "Destination directory not found");
+            }
         }
 
         private void prepare(NewChainTransferRequest request) {
@@ -214,6 +219,12 @@ public final class TcpFileStreamReceiver {
         @Override
         protected Future<Channel> doBind(ServerBootstrap bootstrap) {
             return super.doBind(bootstrap).onSuccess(channel -> listener = channel);
+        }
+
+        // The server's lifecycle messages include this object's string representation.
+        @Override
+        public String toString() {
+            return "[ loopback, SSL/TLS=" + getConfig().isSsl() + "]";
         }
 
         private int port() {

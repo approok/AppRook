@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -21,6 +22,7 @@ import com.approok.auth.AuthApplication;
 import com.approok.auth.OAuthAuthorizationServerApplication;
 import com.approok.auth.OAuthConnectionsApplication;
 import com.approok.core.Arguments;
+import com.approok.core.SslConfig;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.app.EventBusApplication;
 import com.approok.core.app.SecurityProfile;
@@ -35,6 +37,8 @@ import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonDecodeException;
 import com.approok.core.json.JsonEncodeException;
 import com.approok.core.json.JsonObject;
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonToken;
 import com.approok.core.lang.FileLangProvider;
 import com.approok.core.lang.FileLangProviderConfig;
 import com.approok.core.lang.LangProvider;
@@ -48,7 +52,11 @@ import com.approok.core.log.Logger;
 import com.approok.core.telemetry.TelemetryConfig;
 import com.approok.core.telemetry.TraceContext;
 import com.approok.core.telemetry.WiTelemetryConfig;
+import com.approok.core.tls.JksConfig;
+import com.approok.core.tls.KeyStoreConfig;
+import com.approok.core.tls.PfxConfig;
 import com.approok.core.type.AuthType;
+import com.approok.core.type.DiscoveryType;
 import com.approok.core.type.NodeType;
 import com.approok.core.utils.FileUtil;
 import com.approok.log.LoggerApplication;
@@ -179,15 +187,14 @@ public class ApplicationInitializer {
 			if (getConfig().containsKey("clusterConfig")) {
 				JsonObject jsonClusterConfig = getConfig().getJsonObject("clusterConfig");
 				clusterConfig = ClusterConfig.of(jsonClusterConfig);
-				if (jsonClusterConfig.getJsonObject("discoverySpiConfig") != null && jsonClusterConfig
-						.getJsonObject("discoverySpiConfig").getJsonObject("httpDiscoveryServerConfig") != null) {
-
-					HttpDiscoveryServerConfig httpDiscoveryServerConfig = Json.decodeValue(
-							jsonClusterConfig.getJsonObject("discoverySpiConfig")
-									.getJsonObject("httpDiscoveryServerConfig").encode(),
-							HttpDiscoveryServerConfig.class);
-					clusterConfig.getDiscoverySpiConfig().setHttpDiscoveryServerConfig(httpDiscoveryServerConfig);
-
+				var discovery = jsonClusterConfig.getJsonObject("discoverySpiConfig");
+				if (discovery != null) {
+					var server = discovery.getJsonObject("httpDiscoveryServerConfig");
+					if (server != null) {
+						clusterConfig.getDiscoverySpiConfig().setHttpDiscoveryServerConfig(
+								Json.decodeValue(server.encode(), HttpDiscoveryServerConfig.class));
+					}
+					configureDiscoveryTrust(clusterConfig);
 				}
 			}
 
@@ -473,6 +480,39 @@ public class ApplicationInitializer {
 			e.printStackTrace();
 		}
 
+	}
+
+	private static void configureDiscoveryTrust(ClusterConfig cluster) {
+		var discovery = cluster.getDiscoverySpiConfig();
+		if (discovery.getDiscoveryType() != DiscoveryType.HTTP) return;
+		var tls = cluster.getSslConfiguration();
+		// Cluster TLS also selects peer authentication, later in TcpClusterStartup.
+		if (!tls.isSsl() && !cluster.getCommunicationSpiConfig().isRequirePeerAuthentication()) return;
+
+		// WiApplication populates this same SPI client before HTTP Discovery copies its settings.
+		if (discovery.getHttpDiscoveryClientConfig() == null && tls.isSsl() && hasTrustInput(tls)) {
+			discovery.setHttpDiscoveryClientConfig(discovery.getClientConfig());
+		}
+		if (!(discovery.getHttpDiscoveryServerConfig() instanceof HttpDiscoveryServerConfig listener)
+				|| !listener.isSsl() || listener.getTrustStoreConfig() != null) return;
+
+		// The listener has its own trust domain. Never substitute the cluster's trust store.
+		var local = listener.getSslConfiguration();
+		if (local == null || !hasTrustInput(local)) return;
+		KeyStoreConfig trust;
+		if ("JKS".equalsIgnoreCase(local.getTrustStoreType())) {
+			trust = new JksConfig();
+		} else if ("PKCS12".equalsIgnoreCase(local.getTrustStoreType())) {
+			trust = new PfxConfig();
+		} else {
+			return;
+		}
+		trust.setKeySotoreFile(local.getTrustStoreFilePath()).setPassword(local.getTrustStorePassword());
+		if (trust.getBuffer() != null) listener.setTrustStoreConfig(trust);
+	}
+
+	private static boolean hasTrustInput(SslConfig tls) {
+		return tls.getTrustStoreFilePath() != null && tls.getTrustStorePassword() != null;
 	}
 
 	private AppRookConfig readRuntimeConfig() {
@@ -903,7 +943,11 @@ public class ApplicationInitializer {
 					}
 					String configs = FileUtil.readFileAsString(Paths.get(fileName).toFile());
 					if (configs.substring(0, 1).equals("{")) {
-						setConfig(new JsonObject(configs));
+						var parsed = new JsonObject(configs);
+						if (parsed.getValue("type") instanceof String type && "GatewayApp".equalsIgnoreCase(type)) {
+							checkGatewayTrustFields(configs);
+						}
+						setConfig(parsed);
 					} else if (configs.substring(0, 1).equals("[")) {
 						setConfig(new JsonObject(configs));
 					} else {
@@ -919,6 +963,28 @@ public class ApplicationInitializer {
 			}
 		}
 
+	}
+
+	// JsonObject keeps the last occurrence. Check the original Gateway file before
+	// expanding environment variables so a second store or parent cannot hide the first.
+	private static void checkGatewayTrustFields(String json) throws IOException {
+		String proxy = "/gatewayConfig/proxyClientConfig";
+		String store = proxy + "/trustStoreConfig";
+		var seen = new HashSet<String>();
+		boolean duplicate = false;
+		try (var parser = new JsonFactory().createParser(json)) {
+			while (parser.nextToken() != null) {
+				if (parser.currentToken() != JsonToken.FIELD_NAME) continue;
+				String path = parser.getParsingContext().pathAsPointer().toString();
+				if (path.equals("/gatewayConfig") || path.equals(proxy) || path.equals(store)
+						|| path.startsWith(store + "/")) {
+					if (!seen.add(path)) duplicate = true;
+				}
+			}
+		}
+		if (duplicate && seen.contains(store)) {
+			throw new JsonDecodeException("Ambiguous gatewayConfig.proxyClientConfig.trustStoreConfig");
+		}
 	}
 
 	@SuppressWarnings("unchecked")

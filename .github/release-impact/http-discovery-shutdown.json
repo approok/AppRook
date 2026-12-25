@@ -1,0 +1,68 @@
+{
+  "change": "Cancel active and queued HTTP Discovery join timeouts before shutting down the client event loop",
+  "owner": "AppRook maintainers",
+  "next": "Verify the shutdown order in the standalone HTTP Discovery change for 1.0.0.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Clear active and queued joins and cancel their timeouts while the client event loop can still accept cancellation tasks.",
+      "files": [
+        "approok-web/src/main/java/com/approok/web/http/discoveryV2/HttpDiscoveryV2.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Check that both join records are gone and both timers are cancelled when client shutdown begins. Calling stop twice must close the client group once.",
+      "files": [
+        "approok-web/src/test/java/com/approok/web/http/discoveryV2/HttpDiscoveryJoinStatusTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The fix ships in the existing Web module."
+    },
+    "guide": {
+      "state": "not-needed",
+      "note": "The application shutdown procedure stays the same."
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "Applications continue to stop Discovery through the existing lifecycle."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The public stop method and its completion contract are unchanged."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "Join timeout settings and defaults are unchanged."
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "Existing Discovery examples use the same shutdown sequence."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "Existing JSON configurations remain valid."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The fix changes the internal order of shutdown operations."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The loopback regression test exercises both active and queued joins."
+    },
+    "notes": {
+      "state": "not-needed",
+      "note": "This internal cleanup preserves the HTTP join protocol and application shutdown contract."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Existing deployments require no configuration or code changes."
+    }
+  }
+}

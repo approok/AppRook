@@ -30,8 +30,23 @@ This overload exposes selection and queue policy. With `enableQueue=false`, an u
 | `timeout` | 60,000 ms | Response timeout, also used when registering a queued request. AppRook 0.1.0 applies the response timeout only to remote requests. |
 | `exploreTimeout` | 10,000 ms | Consumer discovery. |
 | `requestQueueSize` | 100 | Configured capacity of a waiting-request queue for a topic. |
+| `queueSizeMode` | `ACCEPT_NEW` | Starting with 1.0.0, each topic queue uses this setting when created. |
 
 These defaults belong to `EventBusConfig`. The local example's bounded wait is a separate launcher decision. [Configuration declarations](../../../approok-core/src/main/java/com/approok/core/eventbus/EventBusConfig.java)
+
+## Request failures in 1.0.0
+
+Without a cluster, a request with no local consumer fails immediately. If a remote consumer throws a runtime exception before its first reply, the caller receives a generic failure. The exception details stay on the remote node.
+
+In a cluster, a request can wait for a consumer. When the topic queue fills, every rejected or evicted request receives a failed reply with `QUEUE_FULL` as the cause message. For example, if A and B fill a queue of two and C arrives next, the configured mode determines which requests remain.
+
+| Mode | Remain in order | Fail immediately |
+| --- | --- | --- |
+| `ACCEPT_NEW` (default) | B, C | A |
+| `HOLD_EXISTING` | A, B | C |
+| `CLEAR_ALL` | C | A, B |
+
+When upgrading, check handlers that previously waited for a timeout on overflow. The response deadline covers time spent waiting in the queue and looking up a target for a queued request. An expired request is skipped before dispatch. A timeout after dispatch does not cancel work already in progress.
 
 ## Terminal replies
 

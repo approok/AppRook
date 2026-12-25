@@ -36,7 +36,8 @@ public class HttpServerChannelInitializer extends AbstractServerChannelInitializ
 	HttpServerChannelInitializer(AbstractServer<HttpMessageSocket<HttpRequest>> server, HttpServerConfig serverConfig,
 			Listener observation, CorsConfig cors) {
 		super(server, serverConfig, serverConfig instanceof HttpDiscoveryServerConfig && serverConfig.isSsl()
-				&& serverConfig.getClientAuth() == io.netty.handler.ssl.ClientAuth.REQUIRE);
+				&& serverConfig.getClientAuth() == io.netty.handler.ssl.ClientAuth.REQUIRE
+				&& serverConfig.getTrustStoreConfig() != null);
 		this.observation = observation;
 		this.cors = cors;
 	}

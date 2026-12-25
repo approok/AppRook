@@ -13,13 +13,17 @@ import com.approok.core.socket.SocketAddress;
 import com.approok.core.socket.tcp.NetworkClientConfig;
 import com.approok.core.socket.tcp.TCPClient;
 import com.approok.core.socket.tcp.TCPMessageSocket;
+import com.approok.core.tls.KeyStoreConfig;
 import com.approok.core.tls.SSLNetworkConfig;
 import io.netty.channel.Channel;
 import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.handler.ssl.SslHandler;
 import io.netty.util.NetUtil;
 
+import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.security.GeneralSecurityException;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import javax.net.ssl.SSLPeerUnverifiedException;
@@ -35,6 +39,37 @@ public abstract class AbstractDiscovery implements Discovery {
 	private final DiscoveryConfig config;
 	private NioEventLoopGroup clientGroup;
 	private Future<Void> clientShutdown;
+
+	/** Selects the same canonical cluster member URI used by TCP Discovery before binding. */
+	protected static String configuredMemberUri(KeyStoreConfig keys, String clusterId)
+			throws GeneralSecurityException, IOException {
+		if (clusterId == null || !UUID.fromString(clusterId).toString().equals(clusterId)) {
+			throw new SSLPeerUnverifiedException("Discovery requires a canonical cluster UUID");
+		}
+		return TcpClusterCertificates.member(keys, clusterId);
+	}
+
+	/** Reads both member identities only from an established, mutually authenticated TLS session. */
+	protected static String authenticatedMemberUri(Channel channel, String clusterId, String localUri)
+			throws SSLPeerUnverifiedException {
+		var tls = channel == null ? null : channel.pipeline().get(SslHandler.class);
+		if (tls == null || !channel.isActive() || !tls.handshakeFuture().isSuccess()) {
+			throw new SSLPeerUnverifiedException("Discovery requires an active TLS session");
+		}
+		var engine = tls.engine();
+		if (engine.getUseClientMode()
+				? !"HTTPS".equals(engine.getSSLParameters().getEndpointIdentificationAlgorithm())
+				: !engine.getNeedClientAuth()) {
+			throw new SSLPeerUnverifiedException("Discovery requires peer and endpoint verification");
+		}
+		var session = engine.getSession();
+		String local = TcpClusterCertificates.member(session.getLocalCertificates(), clusterId);
+		String peer = TcpClusterCertificates.member(session.getPeerCertificates(), clusterId);
+		if (!local.equals(localUri) || peer.equals(local)) {
+			throw new SSLPeerUnverifiedException("Discovery member identities do not match the deployment");
+		}
+		return peer;
+	}
 
 	/**
 	 * Creates a discovery with the supplied context and configuration.
@@ -95,7 +130,7 @@ public abstract class AbstractDiscovery implements Discovery {
 	private volatile LocalIdentity localIdentity;
 
 	/** Verifies that all cluster transports use the same member URI before binding. */
-	protected final void selectIdentity(SSLNetworkConfig... discoveryEndpoints) throws Exception {
+	protected final String selectIdentity(SSLNetworkConfig... discoveryEndpoints) throws Exception {
 		var node = cluster().getCommunicationSpi().getConfig();
 		String clusterId = cluster().getClusterConfig().getClusterId();
 		String member = endpointIdentity(node.getServerConfig(), clusterId);
@@ -108,6 +143,7 @@ public abstract class AbstractDiscovery implements Discovery {
 			}
 		}
 		localIdentity = new LocalIdentity(clusterId, member);
+		return member;
 	}
 
 	private static String endpointIdentity(SSLNetworkConfig endpoint, String clusterId) throws Exception {

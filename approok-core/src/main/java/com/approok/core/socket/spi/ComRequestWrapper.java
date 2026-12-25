@@ -1,6 +1,7 @@
 package com.approok.core.socket.spi;
 
 import com.approok.core.async.Handler;
+import com.approok.core.eventbus.SessionRoute;
 import com.approok.core.message.AbstractInteractMessage;
 
 /** Tracks a pending cluster request and its completion callback. */
@@ -11,6 +12,7 @@ public class ComRequestWrapper {
 	private final String topic;
 	private final Handler<AbstractInteractMessage> handler;
 	private final int timeout;
+	private final SessionRoute sessionRoute;
 	/** Time. */
 	protected long time;
 
@@ -23,12 +25,22 @@ public class ComRequestWrapper {
 	 * @param timeout timeout in milliseconds
 	 */
 	public ComRequestWrapper(String id, String topic, Handler<AbstractInteractMessage> handler, int timeout) {
+		this(id, topic, handler, timeout, null);
+	}
+
+	ComRequestWrapper(String id, String topic, Handler<AbstractInteractMessage> handler, int timeout,
+			SessionRoute sessionRoute) {
+		this.sessionRoute = sessionRoute;
 		this.id = id;
 		this.topic = topic;
 		this.handler = handler;
 		this.timeout = timeout;
 		this.time = System.currentTimeMillis();
 
+	}
+
+	boolean accepts(AbstractInteractMessage response) {
+		return sessionRoute == null || !hasExpired() && sessionRoute.accepts(response);
 	}
 
 	/**
