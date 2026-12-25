@@ -227,9 +227,14 @@ public class WebSecurity {
 				if (token != null) {
 					token = token.replace(HttpRequest.HTTP_BEARER_TOKEN_AUTH_PREFIX, "");
 					final String finalToken = token;
-					// Validate token via EventBus
-					getContext().eventBus().request(
-							security.getAuthTokenValidationAnnounceAddress(),
+					String address = security.getAuthTokenValidationAnnounceAddress();
+					var bus = getContext().eventBus();
+					if (!bus.matchesSessionAddress(address)) {
+						handler.handle(Future.failedFuture("Session validation address mismatch"));
+						return;
+					}
+					bus.request(
+							address,
 							new JsonObject().put("token", token)
 								.put("clientHost", clientHosts.get())
 									.put("User-Agent", request.headers().get("User-Agent"))

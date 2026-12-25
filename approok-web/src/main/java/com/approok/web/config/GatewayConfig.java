@@ -4,6 +4,7 @@ import java.io.Serializable;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 
 /**
  * Configuration for {@link com.approok.web.app.GatewayApplication}.
@@ -210,6 +211,7 @@ public class GatewayConfig implements Serializable {
 	 *
 	 * @param proxyClientConfig new proxy client configuration
 	 */
+	@JsonDeserialize(using = GatewayProxyClientDeserializer.class)
 	public void setProxyClientConfig(HttpClientConfig proxyClientConfig) {
 		this.proxyClientConfig = proxyClientConfig;
 	}

@@ -44,6 +44,9 @@ trap 'rm -rf -- "$staging"' EXIT
 mkdir -p "$staging/context/lib"
 cp -- "$script_dir/Dockerfile" "$script_dir/entrypoint.sh" "$script_dir/probe.sh" "$staging/context/"
 cp -L -- "${jars[@]}" "$staging/context/lib/"
+# Keep the staging root private and the copied libraries readable by UID 10001.
+chmod 0755 "$staging/context/lib"
+chmod 0644 "$staging/context/lib/"*.jar
 buildah bud --pull=never --network=none --format docker \
   --build-arg "BASE_IMAGE=$base" -t "$image" "$staging/context"
 buildah push "$image" "docker-archive:$staging/image.tar:$image"

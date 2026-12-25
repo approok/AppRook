@@ -1,5 +1,7 @@
 package com.approok.web.http.discoveryV2;
 
+import javax.net.ssl.SSLPeerUnverifiedException;
+
 import com.approok.core.Context;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.json.JsonArray;
@@ -47,15 +49,16 @@ public final class HttpDiscoveryControllersV2 {
 	 * @param discovery discovery for this operation
 	 */
 	public static void register(Context context, HttpRouter router, HttpDiscoveryV2 discovery) {
-		registerDiscoveryRequest(context, router);
+		registerDiscoveryRequest(context, router, discovery);
 		registerJoinRequest(context, router, discovery);
 		registerJoinStatus(context, router, discovery);
 	}
 
-	private static void registerDiscoveryRequest(Context context, HttpRouter router) {
+	private static void registerDiscoveryRequest(Context context, HttpRouter router, HttpDiscoveryV2 discovery) {
 		router.route(ROUTE_DISCOVERY_REQUEST, ROUTE_DISCOVERY_REQUEST, "*", HttpMethod.POST)
 				.handler((HttpRoutingContext routing) -> {
 					try {
+						discovery.peerUri(routing.response().getChannelContext().channel());
 						Buffer bodyBuff = routing.getBody();
 						JsonObject body = bodyBuff != null ? bodyBuff.toJsonObject() : new JsonObject();
 						String clusterName = body.getString("clusterName");
@@ -70,6 +73,8 @@ public final class HttpDiscoveryControllersV2 {
 
 						HttpUtil.endResponse(routing.response(), HttpResponseStatus.OK,
 								new JsonObject().put("status", "ok").put("reconnect", reconnect));
+					} catch (SSLPeerUnverifiedException rejected) {
+						routing.response().getChannelContext().close();
 					} catch (Exception e) {
 						HttpUtil.endResponse(routing.response(), HttpResponseStatus.INTERNAL_SERVER_ERROR,
 								new JsonObject().put("status", "failed").put("cause", e.getMessage()));
@@ -99,8 +104,10 @@ public final class HttpDiscoveryControllersV2 {
 							return;
 						}
 
-						JsonObject response = discovery.acceptJoinRequest(entry);
+						JsonObject response = discovery.acceptJoinRequest(entry, routing.response().getChannelContext().channel());
 						HttpUtil.endResponse(routing.response(), HttpResponseStatus.ACCEPTED, response);
+					} catch (SSLPeerUnverifiedException rejected) {
+						routing.response().getChannelContext().close();
 					} catch (IllegalArgumentException invalid) {
 						HttpUtil.endResponse(routing.response(), HttpResponseStatus.BAD_REQUEST,
 								new JsonObject().put("status", "failed").put("cause", invalid.getMessage()));
@@ -125,10 +132,13 @@ public final class HttpDiscoveryControllersV2 {
 						}
 
 						HttpServerResponse response = routing.response();
+						discovery.verifyStatusPeer(token, response.getChannelContext().channel());
 						Object requestedWait = body.getValue("waitMillis");
 						long waitMillis = requestedWait instanceof Number delay ? delay.longValue() : 0;
 						if (waitMillis > 0 && discovery.awaitJoinStatus(token, waitMillis, response)) return;
 						writeJoinStatus(response, discovery.getJoinStatus(token), false);
+					} catch (SSLPeerUnverifiedException rejected) {
+						routing.response().getChannelContext().close();
 					} catch (Exception e) {
 						HttpUtil.endResponse(routing.response(), HttpResponseStatus.INTERNAL_SERVER_ERROR,
 								new JsonObject().put("status", "failed").put("cause", e.getMessage()));

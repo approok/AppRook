@@ -1,0 +1,27 @@
+{
+  "change": "Wait for Couchbase key-value readiness before the log store test writes",
+  "owner": "AppRook maintainers",
+  "next": "Include the Java 21 and 25 Couchbase integration results in the database coverage report for #189.",
+  "impact": "process",
+  "semver": "none",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "The change is confined to the log store integration test."},
+    "tests": {
+      "state": "ready",
+      "note": "The test waits up to ten seconds for the bucket's key-value service. It then runs the existing insert, read, replace and removal checks with the original operation timeout.",
+      "files": ["approok-log/src/test/java/com/approok/log/CouchBaseLogStoreIT.java"]
+    },
+    "catalog": {"state": "not-needed", "note": "The test uses the existing Couchbase SDK."},
+    "guide": {"state": "not-needed", "note": "Application behavior is unchanged."},
+    "how-to": {"state": "not-needed", "note": "The integration test uses the same fixture and invocation."},
+    "api": {"state": "not-needed", "note": "No API changes."},
+    "configs": {"state": "not-needed", "note": "Server settings and client timeouts are unchanged."},
+    "example": {"state": "not-needed", "note": "Only the integration test uses the readiness wait."},
+    "json": {"state": "not-needed", "note": "The test configures the provider in Java."},
+    "site": {"state": "not-needed", "note": "This change affects test execution only."},
+    "demo": {"state": "not-needed", "note": "The live test exercises the bucket directly."},
+    "notes": {"state": "not-needed", "note": "The shipped log store is unchanged."},
+    "migration": {"state": "not-needed", "note": "Existing applications need no migration."}
+  }
+}

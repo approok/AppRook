@@ -90,7 +90,8 @@ public class EventBus extends ClusterMessaging {
 	/** Random source used when choosing among available consumer nodes. */
 	protected Random random = new Random();
 
-	private EventBusConfig config;
+	private volatile EventBusConfig config;
+	private final EventBusConfig.SessionValidation sessionValidation;
 
 	private EventBusSecurity eventBusSecurity;
 
@@ -118,6 +119,7 @@ public class EventBus extends ClusterMessaging {
 		this.context = cluster.getContext();
 		this.clustered = true;
 		this.config = config;
+		this.sessionValidation = config == null ? null : config.bindSessionPolicy(config.getSessionValidation());
 		this.queue = new ConcurrentHashMap<>();
 		this.localConsumers = new Consumers();
 		this.eventBusSecurity = new EventBusSecurity(this);
@@ -133,6 +135,7 @@ public class EventBus extends ClusterMessaging {
 		super(null);
 		this.context = context;
 		this.config = config;
+		this.sessionValidation = config == null ? null : config.bindSessionPolicy(config.getSessionValidation());
 		this.queue = new ConcurrentHashMap<>();
 		this.localConsumers = new Consumers();
 		this.eventBusSecurity = new EventBusSecurity(this);
@@ -205,10 +208,21 @@ public class EventBus extends ClusterMessaging {
 
 			String requestNodeId = message.getNodeId();
 
-			if (getEventBusSecurity().checkAccessPremission(requestNodeId)) {
+			boolean validation = isSessionTopic(eventBusMessage.getTopic());
+			if (validation) {
+				if (!clustered || !initialized || resourcesClosed || !(message.getSocket() instanceof TCPMessageSocket socket)
+						|| !getCommunicationSpi().isCurrentClusterSender(message)) return;
+				var route = SessionRoute.bind(getCluster(), sessionValidation, eventBusMessage,
+						getCluster().getNodeById(requestNodeId), socket, false);
+				if (route == null) return;
+				eventBusMessage.bindSessionReply(route);
+				eventBusMessage.setNodeId(getContext().id());
+			}
+			if (validation || getEventBusSecurity().checkAccessPremission(requestNodeId)) {
 				var registration = localConsumers.findByTopic(eventBusMessage.getTopic());
 
 				if (registration != null) {
+					if (validation && registration.getKey().isSystem()) return;
 					boolean sourceHistory = GatewaySourceHistory.topic(getContext().id()).equals(eventBusMessage.getTopic());
 					boolean telemetryHealth = TelemetryNodeHealth.topic(getContext().id()).equals(eventBusMessage.getTopic());
 					boolean resourceHistory = NodeResourceBuffer.topic(getContext().id()).equals(eventBusMessage.getTopic());
@@ -685,6 +699,10 @@ public class EventBus extends ClusterMessaging {
 
 	private Consumer registerConsumer(String topic, Handler<EventBusMessage> handler, boolean trackPerformance,
 			boolean exclusive, ChannelDocument document) {
+		if (isSessionTopic(topic) && getContext().nodeType() == NodeType.AuthApp) {
+			if (!trackPerformance) throw new IllegalArgumentException("Reserved system topic");
+			exclusive = true;
+		}
 		String id = UUID.randomUUID().toString();
 		Consumer consumer = Consumer.create(id, topic, getContext().id());
 		consumer.setDocument(document);
@@ -828,7 +846,7 @@ public class EventBus extends ClusterMessaging {
 	 * @param eventBusMessage message with its destination topic set
 	 */
 	public void publish(EventBusMessage eventBusMessage) {
-		if (!initialized) {
+		if (!initialized || isSessionTopic(eventBusMessage.getTopic())) {
 			return;
 		}
 		inheritTraceparent(eventBusMessage);
@@ -907,6 +925,10 @@ public class EventBus extends ClusterMessaging {
 						replyHandler.handle(reply);
 					}
 				};
+		if (isSessionTopic(eventBusMessage.getTopic())) {
+			requestSession(eventBusMessage.copy(), responseHandler);
+			return;
+		}
 		var localConsumer = localConsumers.findByTopic(eventBusMessage.getTopic());
 
 		if (localConsumer != null && (preferLocalConsumer || !clustered)) {
@@ -1140,7 +1162,61 @@ public class EventBus extends ClusterMessaging {
 		}
 	}
 
+	private boolean isSessionTopic(String topic) {
+		return sessionValidation != null && sessionValidation.topic().equals(topic);
+	}
+
+	/** Check a resolved application validation address before registering or sending on it. */
+	public boolean matchesSessionAddress(String topic) {
+		return sessionValidation == null || isSessionTopic(topic);
+	}
+
+	private record SessionTarget(ClusterNode node, SessionRoute route) {}
+
+	private SessionTarget sessionTarget(EventBusMessage request) {
+		var cluster = getCluster();
+		var discovery = cluster.getDiscoverySpi();
+		if (discovery == null) return null;
+		// Inspect one membership snapshot. A topic announcement is never a candidate identity.
+		synchronized (discovery) {
+			SessionTarget selected = null;
+			for (var peer : cluster.getRemoteNodes()) {
+				if (peer.nodeType() != NodeType.AuthApp) continue;
+				var route = SessionRoute.bind(cluster, sessionValidation, request, peer, peer.getComSocket(), true);
+				if (route == null) continue;
+				if (selected != null) return null;
+				selected = new SessionTarget(peer, route);
+			}
+			return selected;
+		}
+	}
+
+	private void requestSession(EventBusMessage request, Handler<EventBusMessage> callback) {
+		if (!clustered || resourcesClosed || context.nodeType() != NodeType.RestAPIApp || callback == null) {
+			rejectSession(callback);
+			return;
+		}
+		request.setCode(TcpMessageCode.TCP_COM_EVENT_BUS_REQUEST);
+		var target = sessionTarget(request);
+		if (target == null || resourcesClosed) {
+			rejectSession(callback);
+			return;
+		}
+		getCommunicationSpi().send(target.node(), request, getConfig().getTimeout(), reply -> {
+			if (reply instanceof EventBusMessage result) callback.handle(result);
+			else callback.handle(new EventBusMessage(reply.cause() == null
+					? new IllegalStateException("Session validation unavailable") : reply.cause())
+					.setTopic(sessionValidation.topic()));
+		}, target.route());
+	}
+
+	private void rejectSession(Handler<EventBusMessage> callback) {
+		if (callback != null) callback.handle(new EventBusMessage(new SecurityException("Session validation denied"))
+				.setTopic(sessionValidation.topic()));
+	}
+
 	private void processMessageQueue(String topic, boolean start) {
+		if (isSessionTopic(topic)) return;
 
 		TopicQueue topicQueue = queue.get(topic);
 		QueuedSend send = topicQueue == null ? null : topicQueue.nextLive();
@@ -1470,11 +1546,15 @@ public class EventBus extends ClusterMessaging {
 	}
 
 	/**
-	 * Replaces the settings reference used for subsequent operations.
+	 * Replaces the settings reference used for subsequent operations. The session
+	 * validation policy must match the policy selected at construction.
 	 *
 	 * @param config non-null bus settings
+	 * @throws IllegalArgumentException if the replacement changes the session validation policy
 	 */
 	public void setConfig(EventBusConfig config) {
+		if (config != null) config.bindSessionPolicy(sessionValidation);
+		else if (sessionValidation != null) throw new IllegalArgumentException("Session validation settings required");
 		this.config = config;
 	}
 
