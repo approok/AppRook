@@ -534,7 +534,7 @@ java -cp $exampleCp com.approok.examples.stream.FileStreamExample
 
 `FileInputSource` reads a binary file one chunk at a time. The launcher wraps each chunk in a `ChainLink` and uses `Futures.join` to start the `FileOutputTarget` operation. It waits for each write before reading the next chunk. After both file providers close, `Files.mismatch` compares the source and destination byte for byte. The bundled settings transfer 24,593 bytes in four chunks and report `Stream transfer verified byte for byte`.
 
-The launcher prints both paths. It leaves the destination and any generated source in a separate temporary directory for each run.
+The launcher reports the byte and chunk counts and the verification result. Look for `destination.bin` and any generated `source.bin` in the newest `approok-file-stream-*` directory under the JVM temporary directory. The summary omits file paths.
 
 Copy the [bundled settings](src/main/resources/examples/stream/file-stream.json) and pass `-c --f <path-to-config.json>` to change `chunkBytes` or add `sourceFile`. Use a positive chunk size in bytes. Relative source paths start at the working directory. Omitting `sourceFile` generates the sample, and the destination is a new file for every run.
 
@@ -549,7 +549,7 @@ The launcher starts a fresh sender and receiver JVM for each scenario. The recei
 1. **Complete transfer.** The receiver acknowledges each non-final link after writing it. It closes and moves the staging file into place before sending the final chain acknowledgement. The sender reports `Sender received final ACK for 12305 bytes`. The launcher compares `source.bin` and `received.bin` with `Files.mismatch`.
 2. **Interrupted transfer.** The receiver closes the TCP connection after writing 8,192 bytes, before acknowledging the second link. The sender has received exactly one intermediate acknowledgement and exits with status `2`. The receiver removes its staging file. The launcher checks the sender's failure, the absence of a final acknowledgement, and the absence of both the destination and any staged file.
 
-The printed run directory retains the sample, the complete destination and per-process logs. The destination path is chosen locally by the receiver. The example uses plain TCP on loopback.
+The launcher keeps the sample, completed transfers and per-process logs in an `approok-tcp-file-stream-*` directory under the JVM temporary directory. It reports transfer results without printing the directory path. The receiver chooses the destination locally and reports its listening port. The example uses plain TCP on loopback.
 
 Each Stream connection accepts inbound serialized frames of up to 4 MiB (4,194,304 bytes) by default. The limit includes the payload, metadata, and message envelope. It excludes the TCP delimiter and TLS records. Set `setMaxFrameBytes(int)` on the `StreamServer` before listening, or on a `SocketOutputTarget` before initialization. Applications that use `StreamClient` directly can set it before connecting. A receiver closes the connection when a frame exceeds its limit. Choose a chunk size that leaves room for metadata and any Base64 expansion.
 

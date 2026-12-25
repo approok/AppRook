@@ -1,10 +1,13 @@
 package com.approok.examples.stream;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 
 import com.approok.core.async.Futures;
+import com.approok.core.json.JsonDecodeException;
 import com.approok.core.json.JsonObject;
 import com.approok.examples.support.ExampleSupport;
 import com.approok.stream.chain.ChainLink;
@@ -22,13 +25,24 @@ public final class FileStreamExample {
 
     /**
      * Streams a binary sample or a configured source file to a new destination. Checks
-     * byte-for-byte equality after closing both file providers and prints the two paths.
+     * byte-for-byte equality after closing both file providers and reports the transfer size.
      *
      * @param args empty to use the bundled settings, or {@code -c --f <path>} for a JSON file
      * @throws Exception if configuration, transfer, or byte verification fails
      */
     public static void main(String[] args) throws Exception {
-        var settings = ExampleSupport.readConfig(CONFIG, args);
+        JsonObject settings;
+        try {
+            settings = ExampleSupport.readConfig(CONFIG, args);
+        } catch (NoSuchFileException missing) {
+            throw new NoSuchFileException(null, null, "Stream configuration file not found");
+        } catch (AccessDeniedException denied) {
+            throw new AccessDeniedException(null, null,
+                    "Access denied reading stream configuration. Supply a readable file");
+        } catch (JsonDecodeException malformed) {
+            // The parser's diagnostic may quote the input in an uncaught exception.
+            throw new JsonDecodeException("Invalid JSON in the stream configuration");
+        }
         int chunkBytes = settings.getInteger("chunkBytes", DEFAULT_CHUNK_BYTES);
         if (chunkBytes <= 0) {
             throw new IllegalArgumentException("Set chunkBytes to a positive integer");
@@ -37,7 +51,7 @@ public final class FileStreamExample {
         String configuredSource = settings.getString("sourceFile");
         Path source = configuredSource == null ? null : Path.of(configuredSource).toAbsolutePath().normalize();
         if (source != null && !Files.isRegularFile(source)) {
-            throw new IOException("The stream source must be a regular file: " + source);
+            throw new IOException("The stream source must be a regular file");
         }
 
         Path directory = Files.createTempDirectory("approok-file-stream-");
@@ -52,8 +66,6 @@ public final class FileStreamExample {
             throw new IOException("Source and destination differ at byte offset " + mismatch);
         }
 
-        System.out.println("Source file = " + source);
-        System.out.println("Destination file = " + destination);
         System.out.printf("Transferred %d bytes in %d chunks%n", Files.size(destination), chunks);
         System.out.println("Stream transfer verified byte for byte");
     }
