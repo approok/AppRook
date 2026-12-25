@@ -18,6 +18,7 @@ import com.approok.core.cluster.Cluster;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.cluster.discovery.Discovery.JoinSocketTracker;
 import com.approok.core.cluster.discovery.TCPDiscovery;
+import com.approok.core.eventbus.SessionRoute;
 import com.approok.core.message.AbstractInteractMessage;
 import com.approok.core.message.TCPMessage;
 import com.approok.core.socket.AbstractNetworkSocket;
@@ -203,6 +204,18 @@ public class CommunicationSpi {
 							}
 							var tracker = cluster.getDiscoverySpi() instanceof JoinSocketTracker candidate
 									&& candidate.isActiveServer() ? candidate : null;
+							if (tracker == null && getConfig().isRequirePeerAuthentication()
+									&& cluster.getDiscoverySpi() instanceof JoinSocketTracker participant) {
+								if (discMessage.getCode() != TcpMessageCode.TCP_CLUSTER_NODE_COM_SOCKET_CREATED
+										|| !participant.trackDirectJoinSocket(senderId, handlerClientConnected)) {
+									handlerClientConnected.close();
+									return;
+								}
+								acknowledgeNodeSocket(discMessage).addListener(written -> {
+									if (!written.isSuccess()) handlerClientConnected.close();
+								});
+								return;
+							}
 							if (discMessage.getCode() == TcpMessageCode.TCP_CLUSTER_NODE_COM_SOCKET_CREATED) {
 								if (tracker != null) {
 									if (!tracker.trackPendingJoinSocket(senderId, handlerClientConnected)) {
@@ -368,9 +381,15 @@ public class CommunicationSpi {
 	 */
 	public ChannelFuture send(ClusterNode targetNode, AbstractInteractMessage message, int timeout,
 			Handler<AbstractInteractMessage> handler) {
+		return send(targetNode, message, timeout, handler, null);
+	}
+
+	/** A bound session request cannot reconnect or fall back to an alternate transport. */
+	public ChannelFuture send(ClusterNode targetNode, AbstractInteractMessage message, int timeout,
+			Handler<AbstractInteractMessage> handler, SessionRoute route) {
         ComRequestWrapper request = handler == null ? null : new ComRequestWrapper(
                 message == null ? null : message.getId(),
-                message == null ? "" : String.valueOf(message.getCode()), handler, timeout);
+                message == null ? "" : String.valueOf(message.getCode()), handler, timeout, route);
         boolean registered = false;
         try {
             if (stopping) throw new IllegalStateException("Cluster communication stopped");
@@ -378,7 +397,7 @@ public class CommunicationSpi {
             if (message == null) throw new NullPointerException("message is null");
             message.setNodeId(context.id());
             var socket = targetNode.getComSocket();
-            if (socket == null) {
+            if (socket == null && route == null) {
                 AbstractNetworkSocket<AbstractInteractMessage> fallback = getCommClients().get(targetNode.id());
                 if (fallback instanceof TCPMessageSocket available && !available.isShutdown()) {
                     socket = available;
@@ -396,7 +415,8 @@ public class CommunicationSpi {
                 registered = true;
                 if (stopping) throw new IllegalStateException("Cluster communication stopped");
             }
-            ChannelFuture write = socket.writeAndFlush(message.serialize().toComBuff());
+            ChannelFuture write = route == null ? socket.writeAndFlush(message.serialize().toComBuff())
+                    : route.write(targetNode, message);
             write.addListener(result -> {
                 if (!result.isSuccess() && request != null && mRequestQueue.remove(request.getId(), request))
                     request.handle(new TCPMessage(result.cause()));

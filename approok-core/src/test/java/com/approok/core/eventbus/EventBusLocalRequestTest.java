@@ -33,6 +33,43 @@ class EventBusLocalRequestTest {
     private EventBusApplication app;
 
     @Test
+    void missingLocalConsumerFailsBothRequestModesWithoutDiscovery() throws Exception {
+        start(false);
+        var bus = app.eventBus();
+        var results = new CopyOnWriteArrayList<EventBusMessage>();
+        assertAll(
+                () -> bus.request(TOPIC, "queued", results::add),
+                () -> bus.requestNoneQueue(TOPIC, "immediate", results::add),
+                () -> bus.request(new EventBusMessage("select").setTopic(TOPIC), true, false, results::add),
+                () -> bus.request(TOPIC, "unobserved", null));
+        assertEquals(3, results.size());
+        for (var result : results) {
+            assertTrue(result.failed());
+            assertInstanceOf(IllegalStateException.class, result.cause());
+            assertEquals(TOPIC, result.getTopic());
+        }
+        assertNull(bus.getQueue(TOPIC));
+    }
+
+    @Test
+    void nonPreferredLocalConsumerIsStillTheOnlyTargetWithoutACluster() throws Exception {
+        start(false);
+        var bus = app.eventBus();
+        var results = new CopyOnWriteArrayList<EventBusMessage>();
+        bus.consumer(TOPIC, message -> message.replySuccess("local"));
+        bus.request(new EventBusMessage("select").setTopic(TOPIC), false, false, results::add);
+        assertEquals(1, results.size());
+        Buffer payload = results.getFirst().getPayload();
+        try { assertEquals("local", payload.toString()); }
+        finally { payload.release(); }
+        var failure = new IllegalStateException("local error");
+        bus.consumer("broken", message -> { throw failure; });
+        assertSame(failure, assertThrows(IllegalStateException.class,
+                () -> bus.request("broken", "query", results::add)));
+        assertEquals(1, results.size());
+    }
+
+    @Test
     void timesOutOnceWhenPreferringTheLocalConsumer() throws Exception {
         verifyLocalTimeout(true);
     }

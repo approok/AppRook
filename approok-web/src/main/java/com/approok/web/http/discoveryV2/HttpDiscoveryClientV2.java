@@ -43,6 +43,7 @@ import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.HttpUtil;
 import io.netty.handler.codec.http.HttpVersion;
 import io.netty.handler.codec.http.LastHttpContent;
+import io.netty.handler.ssl.SslHandler;
 import io.netty.util.concurrent.EventExecutor;
 import io.netty.util.concurrent.GenericFutureListener;
 import io.netty.util.concurrent.GlobalEventExecutor;
@@ -63,6 +64,7 @@ public class HttpDiscoveryClientV2 {
 	private URL discoveryURL;
 	private HttpClientConfig httpClientConfig;
 	private volatile io.netty.channel.EventLoopGroup clientGroup;
+	private volatile HttpDiscoveryV2 authenticatedDiscovery;
 
 	/**
 	 * Creates a HTTP discovery client v2 with the supplied hosting AppRook context.
@@ -110,7 +112,12 @@ public class HttpDiscoveryClientV2 {
 		clientGroup = group;
 	}
 
+	void verifyCoordinatorWith(HttpDiscoveryV2 discovery) {
+		authenticatedDiscovery = discovery;
+	}
+
 	private HttpClient createClient() {
+		if (authenticatedDiscovery != null) return new DiscoveryClient(httpClientConfig);
 		var group = clientGroup;
 		return group == null ? new HttpClient(context, httpClientConfig)
 				: new HttpClient(context, httpClientConfig, group);
@@ -541,14 +548,52 @@ public class HttpDiscoveryClientV2 {
 	/** One status exchange with ownership of its channel even before the connection completes. */
 	private record StatusExchange(URI uri, byte[] body, int redirects) {}
 
-	private final class StatusClient extends HttpClient {
+	// Neither a probe nor a join/status request may carry data until the TLS
+	// session has authenticated the same coordinator as the preceding requests.
+	private class DiscoveryClient extends HttpClient {
+		DiscoveryClient(HttpClientConfig config) {
+			super(HttpDiscoveryClientV2.this.context, config, HttpDiscoveryClientV2.this.clientGroup);
+		}
+
+		@Override
+		public Future<HttpMessageSocket<HttpServerResponse>> connect() {
+			var owner = authenticatedDiscovery;
+			if (owner == null) return super.connect();
+			var verified = Promise.<HttpMessageSocket<HttpServerResponse>>promise();
+			super.connect().onComplete(connection -> {
+				if (connection.failed()) {
+					verified.tryFail(connection.cause());
+					return;
+				}
+				var socket = connection.result();
+				var tls = socket.pipeline().get(SslHandler.class);
+				if (tls == null) {
+					socket.close();
+					verified.tryFail(new IllegalStateException("HTTPS Discovery requires TLS"));
+					return;
+				}
+				tls.handshakeFuture().addListener(done -> {
+					try {
+						owner.verifyCoordinator(socket);
+						verified.tryComplete(socket);
+					} catch (Exception failure) {
+						socket.close();
+						verified.tryFail(failure);
+					}
+				});
+			});
+			return verified.future();
+		}
+	}
+
+	private final class StatusClient extends DiscoveryClient {
 		private final Handler<AsyncResult<JsonObject>> completion;
 		private final AtomicBoolean closed = new AtomicBoolean();
 		private volatile Channel channel;
 		private StatusExchange exchange;
 
 		StatusClient(HttpClientConfig config, Handler<AsyncResult<JsonObject>> completion) {
-			super(HttpDiscoveryClientV2.this.context, config, HttpDiscoveryClientV2.this.clientGroup);
+			super(config);
 			this.completion = completion;
 		}
 
