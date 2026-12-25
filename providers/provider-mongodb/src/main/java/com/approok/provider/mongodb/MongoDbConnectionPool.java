@@ -67,8 +67,11 @@ public class MongoDbConnectionPool extends NoSQLConnectionPool<MongoClient> impl
 		// Not supported
 	}
 
+	/** @throws IllegalArgumentException if explicit ssl and tls settings disagree */
 	@Override
 	public void initConnections() {
+		// Report a configuration conflict to the caller before entering the startup error handler.
+		getConnectionOptions().validateTls();
 		try {
 			sharedClient();
 		} catch (Exception e) {
@@ -82,6 +85,8 @@ public class MongoDbConnectionPool extends NoSQLConnectionPool<MongoClient> impl
 		}
 		if (mMongoClient == null) {
 			mMongoClient = createConnection();
+		} else {
+			getConnectionOptions().validateTls();
 		}
 		return mMongoClient;
 	}
@@ -107,7 +112,7 @@ public class MongoDbConnectionPool extends NoSQLConnectionPool<MongoClient> impl
 	 */
 	@Override
 	public MongoClient createConnection() throws Exception {
-
+		final boolean tlsEnabled = getConnectionOptions().isTls();
 		try {
 
 			List<MongoCompressor> mongoCompressors = Collections.emptyList();
@@ -206,7 +211,7 @@ public class MongoDbConnectionPool extends NoSQLConnectionPool<MongoClient> impl
 
 				@Override
 				public void apply(com.mongodb.connection.SslSettings.Builder t) {
-					t.enabled(getConnectionOptions().isSsl());
+					t.enabled(tlsEnabled);
 					t.invalidHostNameAllowed(getConnectionOptions().isSslInvalidHostNameAllowed());
 					t.context(getConnectionOptions().getSslContext());
 

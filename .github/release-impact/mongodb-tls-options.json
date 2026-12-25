@@ -1,0 +1,74 @@
+{
+  "change": "Resolve MongoDB ssl and tls options consistently before opening a connection",
+  "owner": "AppRook maintainers",
+  "next": "Verify both option names with the release artifacts and document conflicting values in the upgrade notes.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Use the explicit TLS setting from either option and reject contradictory settings before creating a client.",
+      "files": [
+        "providers/provider-mongodb/src/main/java/com/approok/provider/mongodb/MongoDbConnectionOptions.java",
+        "providers/provider-mongodb/src/main/java/com/approok/provider/mongodb/MongoDbConnectionPool.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Check Java and JSON settings, both property orders, explicit false values and connection creation.",
+      "files": [
+        "providers/provider-mongodb/src/test/java/com/approok/provider/mongodb/MongoDbConnectionOptionsTest.java",
+        "providers/provider-mongodb/src/test/java/com/approok/provider/mongodb/MongoDbTlsOptionsTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The provider coordinates and dependencies are unchanged."
+    },
+    "guide": {
+      "state": "pending",
+      "note": "Explain that ssl and tls must agree when configured together.",
+      "owner": "AppRook maintainers"
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The existing connection procedure still applies."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "Both existing option names and method signatures remain available."
+    },
+    "configs": {
+      "state": "pending",
+      "note": "Document the default and the behavior of conflicting explicit settings.",
+      "owner": "AppRook maintainers"
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "Examples with a single TLS option keep working."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "Both existing keys remain supported."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The versioned provider guide covers configuration."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The change affects connection setup only."
+    },
+    "notes": {
+      "state": "pending",
+      "note": "Mention validation of conflicting MongoDB TLS options.",
+      "owner": "AppRook maintainers"
+    },
+    "migration": {
+      "state": "pending",
+      "note": "Check for contradictory ssl and tls values before upgrading.",
+      "owner": "AppRook maintainers"
+    }
+  }
+}
