@@ -71,50 +71,11 @@ public class UtilAuth {
 				context.getAuthProvider().authenticate(loginRequest.getString("userName"),
 						loginRequest.getString("password"), handlerAuthenticate -> {
 							User user = handlerAuthenticate.result();
-							if (handlerAuthenticate.succeeded()) {
+							if (handlerAuthenticate.succeeded() && user != null) {
 								doAuthenticate(context, loginRequest, captchaRequired, routingContext, user, false);
 							} else {
-								context.getAuthProvider().getUserRepository()
-										.getUserByUserName(loginRequest.getString("userName"), hndlrGetUsrByName -> {
-											if (hndlrGetUsrByName.succeeded()) {
-												User matchedUser = hndlrGetUsrByName.result();
-												if (matchedUser != null) {
-													boolean otpEnabled = matchedUser.getOtpKey() != null
-															&& otpMode != AdditionalSecureLoginMode.DISABLED;
-
-													boolean captchaRequiredNow = captchaConfig != null
-															&& captchaConfig.getMode() == AdditionalSecureLoginMode.OPTIONAL
-															&& captchaConfig.getForceCaptchaWrongEntries() <= matchedUser
-																	.getWrongLoginAttempts().get();
-
-													context.getUserRepository().updateUserWrongEntriesAttempts(
-															matchedUser.getId(),
-															matchedUser.getWrongLoginAttempts().get() + 1, hndlrUpdt -> {
-																if (hndlrUpdt.succeeded()) {
-																	endLoginResponse(context, matchedUser.getId(),
-																			loginRequest, response, "failed", null,
-																			captchaRequired || captchaRequiredNow,
-																			handlerAuthenticate.cause().getMessage(), false,
-																			otpEnabled);
-																} else {
-																	endLoginResponse(context, matchedUser.getId(),
-																			loginRequest, response, null, null,
-																			captchaRequired || captchaRequiredNow,
-																			hndlrUpdt.cause().getMessage(), false,
-																			otpEnabled);
-																}
-															});
-												} else {
-													endLoginResponse(context, null, loginRequest, response, "failed", null,
-															captchaRequired, handlerAuthenticate.cause().getMessage(),
-															false, false);
-												}
-											} else {
-												endLoginResponse(context, null, loginRequest, response, "failed", null,
-														captchaRequired, hndlrGetUsrByName.cause().getMessage(), false,
-														false);
-											}
-										});
+								endCredentialFailure(context, response, captchaRequired);
+								recordWrongPassword(context, loginRequest.getString("userName"));
 							}
 						});
 			} else {
@@ -313,6 +274,30 @@ public class UtilAuth {
 				});
 	}
 
+	private static void endCredentialFailure(AuthContext context, HttpServerResponse response, boolean captchaRequired) {
+		endLoginResponse(context, null, new JsonObject(), response, "failed", null, captchaRequired,
+				"authentication failed", false, false);
+	}
+
+	// Preserve the account's CAPTCHA counter without waiting for a lookup or exposing it in the response.
+	private static void recordWrongPassword(AuthApplication context, String userName) {
+		var repository = context.getAuthProvider().getUserRepository();
+		if (repository == null || userName == null) {
+			return;
+		}
+		try {
+			repository.getUserByUserName(userName, lookup -> {
+				if (lookup.succeeded() && lookup.result() != null) {
+					User user = lookup.result();
+					repository.updateUserWrongEntriesAttempts(
+							user.getId(), user.getWrongLoginAttempts().get() + 1, result -> {});
+				}
+			});
+		} catch (RuntimeException e) {
+			context.logger().warn("Could not update failed sign-in count");
+		}
+	}
+
 	private static String issuanceIssuer(AuthContext context) {
 		return Objects.requireNonNullElse(context.getAuthProvider().getAuthOptions().getExpectedIssuer(), "wilabsAuth");
 	}
@@ -469,8 +454,7 @@ public class UtilAuth {
 							// replicate doAuthenticate in a minimal way
 							boolean otpEnabled = user != null && user.getOtpKey() != null && otpMode != AdditionalSecureLoginMode.DISABLED;
 							if (user == null) {
-								endLoginResponse(context, null, loginRequest, response, "failed", null, captchaRequired,
-										handlerAuthenticate.cause() != null ? handlerAuthenticate.cause().getMessage() : "Invalid user", false, otpEnabled);
+								endCredentialFailure(context, response, captchaRequired);
 								return;
 							}
 
@@ -500,8 +484,7 @@ public class UtilAuth {
 								});
 
 						} else {
-							endLoginResponse(context, null, loginRequest, response, "failed", null, captchaRequired,
-								handlerAuthenticate.cause().getMessage(), false, false);
+							endCredentialFailure(context, response, captchaRequired);
 						}
 					});
 			} else {

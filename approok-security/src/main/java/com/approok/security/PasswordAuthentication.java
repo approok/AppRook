@@ -1,9 +1,10 @@
 package com.approok.security;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -44,10 +45,7 @@ final class PasswordAuthentication {
 			result = CompletableFuture.failedFuture(e);
 		}
 		result.whenCompleteAsync((user, error) -> {
-			if (error instanceof CompletionException wrapped) {
-				error = wrapped.getCause();
-			}
-			handler.handle(error == null ? Future.succeededFuture(user) : Future.failedFuture(error));
+			handler.handle(error == null ? Future.succeededFuture(user) : Future.failedFuture(failed()));
 		}, caller == null ? INLINE : caller);
 	}
 
@@ -63,11 +61,16 @@ final class PasswordAuthentication {
 		List<User> local = repository.getUsers();
 		if (local != null) {
 			return CompletableFuture.completedFuture(local.stream()
-					.filter(user -> user.getUserName().equals(userName)).toList());
+					.filter(user -> userName != null && Objects.equals(user.getUserName(), userName)).toList());
 		}
 		var found = new CompletableFuture<User>();
-		repository.getUserByUserName(userName, outcome -> complete(found, outcome));
-		return found.thenApply(user -> user == null ? List.of() : List.of(user));
+		try {
+			repository.getUserByUserName(userName, outcome -> found.complete(outcome.succeeded() ? outcome.result() : null));
+		} catch (RuntimeException e) {
+			found.complete(null);
+		}
+		return found.thenApply(user -> user == null || userName == null || !userName.equals(user.getUserName())
+				? List.of() : List.of(user));
 	}
 
 	/**
@@ -76,28 +79,44 @@ final class PasswordAuthentication {
 	private record Match(User user, SecureObject expected, SecureObject replacement) {}
 
 	private Match match(List<User> users, boolean upgrade) {
-		for (User user : users) {
-			SecureObject expected = user.getPassword();
-			if (expected != null && expected.equals(password)) {
-				SecureObject replacement = null;
-				if (upgrade && expected.getType() == SecureObjectType.MD5 && repository.supportsPasswordUpgrade(user)) {
-					replacement = SecureObject.pbkdf2(password);
-				}
-				return new Match(user, expected, replacement);
+		User user = users.size() == 1 ? users.getFirst() : null;
+		SecureObject expected = user == null ? null : user.getPassword();
+		if (password != null && expected != null && expected.getType() == SecureObjectType.PBKDF2
+				&& expected.value instanceof String encoded && Pbkdf2Password.valid(encoded)) {
+			if (expected.equals(password)) {
+				return new Match(user, expected, null);
 			}
+			throw failed();
 		}
-		throw new IllegalArgumentException("User Authentication Failed! UserName: " + userName);
+
+		Pbkdf2Password.consumeVerificationWork(password);
+		Instant deadline = repository.getLegacyPasswordUpgradeUntil();
+		if (upgrade && password != null && deadline != null && Instant.now().isBefore(deadline)
+				&& expected != null && expected.getType() == SecureObjectType.MD5
+				&& expected.value instanceof String && repository.supportsPasswordUpgrade(user)
+				&& expected.equals(password)) {
+			return new Match(user, expected, SecureObject.pbkdf2(password));
+		}
+		throw failed();
 	}
 
 	private CompletableFuture<User> finish(Match match) {
 		if (match.replacement() == null) {
 			return CompletableFuture.completedFuture(match.user());
 		}
+		Instant deadline = repository.getLegacyPasswordUpgradeUntil();
+		if (deadline == null || !Instant.now().isBefore(deadline)) {
+			return CompletableFuture.failedFuture(failed());
+		}
 		var committed = new CompletableFuture<User>();
 		repository.compareAndSetPassword(match.user(), match.expected(), match.replacement(),
 				outcome -> complete(committed, outcome));
 		// A simultaneous login or reset won the write. Verify the current record once.
 		return committed.thenCompose(user -> user == null ? attempt(false) : CompletableFuture.completedFuture(user));
+	}
+
+	private static IllegalArgumentException failed() {
+		return new IllegalArgumentException("authentication failed");
 	}
 
 	private static void complete(CompletableFuture<User> target, AsyncResult<User> outcome) {

@@ -4,6 +4,7 @@ import java.util.Base64;
 import java.util.stream.Collectors;
 
 import com.auth0.jwt.exceptions.InvalidClaimException;
+import com.auth0.jwt.exceptions.JWTVerificationException;
 import com.auth0.jwt.exceptions.TokenExpiredException;
 import com.approok.auth.lib.UtilAuth;
 import com.approok.core.buffer.Buffer;
@@ -265,30 +266,32 @@ public class ControllerAuth extends AbstractController {
 	public void logout(HttpRoutingContext routingContext) {
 		HttpServerResponse response = routingContext.response();
 		try {
-			JsonObject verifyRequest = routingContext.getBodyAsJsonObject();
-
-			if (verifyRequest != null) {
-				boolean validateJson = verifyRequest.containsKey("token");
-				if (!validateJson) {
-					HttpUtil.endResponse(response, HttpResponseStatus.BAD_REQUEST);
-				} else {
-					com.approok.security.AuthContext ctx = authContext();
-					if (ctx == null || ctx.getAuthProvider() == null || ctx.getAuthOptions() == null) {
-						HttpUtil.endResponse(response, HttpResponseStatus.INTERNAL_SERVER_ERROR, "AuthContext not available");
-						return;
-					}
-					if (ctx.getAuthOptions().isManageTokens()) {
-						ctx.getAuthProvider().verifyToken(verifyRequest.getString("token"), handlerVerifyToken -> {
-							if (handlerVerifyToken.succeeded()) {
-								Token token = handlerVerifyToken.result();
-								ctx.getAuthProvider().deleteToken(token.getId(), false);
-							} else {
-								HttpUtil.endResponse(response, HttpResponseStatus.INTERNAL_SERVER_ERROR);
-							}
-						});
-					}
-				}
+			JsonObject request = routingContext.getBodyAsJsonObject();
+			Object value = request == null ? null : request.getValue("token");
+			if (!(value instanceof String token) || token.isBlank()) {
+				HttpUtil.endResponse(response, HttpResponseStatus.BAD_REQUEST);
+				return;
 			}
+
+			com.approok.security.AuthContext ctx = authContext();
+			if (ctx == null || ctx.getAuthProvider() == null || ctx.getAuthOptions() == null) {
+				HttpUtil.endResponse(response, HttpResponseStatus.INTERNAL_SERVER_ERROR, "AuthContext not available");
+				return;
+			}
+			if (!ctx.getAuthOptions().isManageTokens()) {
+				HttpUtil.endResponse(response, HttpResponseStatus.NOT_IMPLEMENTED, "Token revocation requires manageTokens=true");
+				return;
+			}
+
+			ctx.getAuthProvider().revokeToken(token, result -> {
+				if (result.succeeded()) {
+					HttpUtil.endResponse(response, HttpResponseStatus.NO_CONTENT);
+				} else if (result.cause() instanceof JWTVerificationException) {
+					HttpUtil.endResponse(response, HttpResponseStatus.UNAUTHORIZED, "Invalid token");
+				} else {
+					HttpUtil.endResponse(response, HttpResponseStatus.SERVICE_UNAVAILABLE, "Token revocation unavailable");
+				}
+			});
 		} catch (JsonDecodeException e) {
 			HttpUtil.endResponse(response, HttpResponseStatus.BAD_REQUEST);
 		} catch (Exception e) {

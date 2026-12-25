@@ -10,13 +10,13 @@ import com.approok.security.utils.Util;
 
 /**
  * Wraps an existing credential representation with the comparison rules for its format.
- * The legacy hash and Base64 formats serve compatibility with existing data.
+ * Base64 is reversible and is reserved for OTP material. Legacy Java hashes cannot verify passwords.
  * Use {@link #pbkdf2(String)} to derive a verifier for a new password.
  */
 public class SecureObject {
 
 	/** Type. */
-	protected SecureObjectType type = SecureObjectType.HASHED;
+	protected SecureObjectType type;
 
 	/** Value. */
 	protected Object value;
@@ -32,7 +32,7 @@ public class SecureObject {
 	 * @param objectType representation used when obtaining or comparing the value
 	 */
 	public SecureObject(Object value, SecureObjectType objectType) {
-		this.type = objectType;
+		this.type = objectType == null ? SecureObjectType.PBKDF2 : objectType;
 		this.value = value;
 	}
 
@@ -49,7 +49,9 @@ public class SecureObject {
 	 * Wraps the legacy Java string hash representation.
 	 * @param secret input text
 	 * @return wrapper for the stored integer hash
+	 * @deprecated Stored Java hashes are readable for migration and cannot authenticate.
 	 */
+	@Deprecated
 	public static SecureObject hashed(String secret) {
 		return new SecureObject(secret.hashCode(), SecureObjectType.HASHED);
 	}
@@ -58,7 +60,9 @@ public class SecureObject {
 	 * Wraps the legacy MD5 digest representation.
 	 * @param secret input text
 	 * @return wrapper for the stored digest
+	 * @deprecated Use PBKDF2 for new passwords. MD5 is retained for legacy migration only.
 	 */
+	@Deprecated
 	public static SecureObject md5(String secret) {
 		return new SecureObject(Util.generateMD5(secret), SecureObjectType.MD5);
 	}
@@ -126,8 +130,8 @@ public class SecureObject {
 	}
 
 	/**
-	 * Compares candidate text using the configured credential format. A Base64 wrapper
-	 * always yields false for this comparison.
+	 * Compares candidate text using the configured representation. Java hashes and Base64
+	 * always yield false. Password authentication also restricts which formats it accepts.
 	 * @param secret candidate text
 	 * @return whether the configured comparison matched
 	 */
@@ -140,8 +144,8 @@ public class SecureObject {
 			return this.handlerDecode.handle(value.toString()).equals(secret);
 		case CUSTOM_FROM_SECRET:
 			return this.handlerDecode.handle(value.toString()).equals(secret);
-		case HASHED:
-			return secret.hashCode() == (int) this.value;
+		case HASHED, BASE64:
+			return false;
 		case MD5: {
 			String candidate = Util.generateMD5(secret);
 			String stored = (String) this.value;
