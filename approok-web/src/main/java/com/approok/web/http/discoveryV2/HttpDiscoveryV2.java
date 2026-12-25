@@ -508,8 +508,9 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 			getContext().getAttributes().put("isHttpDiscoveryServer", false);
 			channelCatalog.close();
 			evetBusRegistryService.getConsumers().clear();
-			var clients = stopDiscoveryClients();
+			// Cancelling join timeouts can enqueue work on the discovery client loop.
 			clearJoinState();
+			var clients = stopDiscoveryClients();
 			var listener = Promise.<Void>promise();
 			HttpServer owned = httpServer;
 			if (owned == null) listener.tryComplete();

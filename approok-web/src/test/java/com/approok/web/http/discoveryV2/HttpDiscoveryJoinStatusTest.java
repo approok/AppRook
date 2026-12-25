@@ -57,12 +57,15 @@ import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.TrustManagerFactory;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
@@ -530,6 +533,44 @@ class HttpDiscoveryJoinStatusTest {
             }
 
             assertPending(coordinator.waitForSlot(queued.token()), true);
+        }
+    }
+
+    @Test void stopCancelsActiveAndQueuedTimeoutsBeforeClosingTheClientLoop() throws Exception {
+        record JoinAtShutdown(boolean tracked, boolean cancelled) {}
+        var timers = new LinkedHashMap<String, ScheduledFuture<?>>();
+        var observed = new ArrayList<JoinAtShutdown>();
+        // Observe each timeout before Netty's own shutdown can cancel it.
+        Consumer<HttpDiscoveryV2> capture = discovery -> timers.forEach((token, timer) ->
+                observed.add(new JoinAtShutdown(discovery.getJoinStatus(token) != null, timer.isCancelled())));
+        try (var coordinator = new Coordinator(storage, 30_000, 0, 0, "stop-" + UUID.randomUUID(), null, false, capture)) {
+            var discovery = coordinator.discovery;
+            var active = coordinator.offer().token();
+            var queued = coordinator.offer().token();
+            assertTrue(discovery.isJoinActive(active));
+            assertEquals("pending", discovery.getJoinStatus(queued).getString("status"));
+            for (var token : List.of(active, queued)) {
+                var timer = joinTimeout(discovery, token);
+                assertFalse(timer.isDone());
+                timers.put(token, timer);
+            }
+
+            HttpDiscoveryJoinStatusTest.<Void>await(discovery::stop);
+            HttpDiscoveryJoinStatusTest.<Void>await(discovery::stop);
+            var cleared = new JoinAtShutdown(false, true);
+            assertEquals(List.of(cleared, cleared), observed);
+        }
+    }
+
+    private static ScheduledFuture<?> joinTimeout(HttpDiscoveryV2 discovery, String token)
+            throws ReflectiveOperationException {
+        synchronized (discovery) {
+            var joins = HttpDiscoveryV2.class.getDeclaredField("joinsByToken");
+            joins.setAccessible(true);
+            var attempt = ((Map<?, ?>) joins.get(discovery)).get(token);
+            var expiry = attempt.getClass().getDeclaredField("expiry");
+            expiry.setAccessible(true);
+            return (ScheduledFuture<?>) expiry.get(attempt);
         }
     }
 
@@ -1007,6 +1048,11 @@ class HttpDiscoveryJoinStatusTest {
 
         Coordinator(Path storage, long activeTimeout, int httpPort, int tcpPort,
                 String cluster, TestTls tls, boolean docs) throws Exception {
+            this(storage, activeTimeout, httpPort, tcpPort, cluster, tls, docs, null);
+        }
+
+        Coordinator(Path storage, long activeTimeout, int httpPort, int tcpPort,
+                String cluster, TestTls tls, boolean docs, Consumer<HttpDiscoveryV2> beforeClientStop) throws Exception {
             this.cluster = cluster;
             this.tls = tls;
             var runtime = runtime();
@@ -1026,7 +1072,18 @@ class HttpDiscoveryJoinStatusTest {
             }
             var communication = new CommunicationSpiConfig(SocketAddress.inetSocketAddress(tcpPort, HOST));
             communication.getServerConfig().setWorkerThreads(1);
-            app = new EventBusApplication("coordinator", runtime);
+            app = beforeClientStop == null ? new EventBusApplication("coordinator", runtime)
+                    : new EventBusApplication("coordinator", runtime) {
+                @Override public void initAttributes(Map<String, Object> attributes) {
+                    super.initAttributes(attributes);
+                    cluster().setDiscoverySpi(new HttpDiscoveryV2(this, settings) {
+                        @Override protected synchronized Future<Void> stopDiscoveryClients() {
+                            beforeClientStop.accept(this);
+                            return super.stopDiscoveryClients();
+                        }
+                    });
+                }
+            };
             app.setClusterConfig(new ClusterConfig(cluster).setCommunicationSpiConfig(communication)
                     .setDiscoverySpiConfig(settings));
             app.setEventBusConfig(new EventBusConfig().withAccessEntry(AccessEntry.any()));
