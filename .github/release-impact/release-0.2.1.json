@@ -4,7 +4,7 @@
   "next": "Verify Java 21, Java 25 and live SQL on the exact source, then prepare and verify the signed local package.",
   "impact": "provider",
   "semver": "minor",
-  "target": "0.2.1",
+  "target": "1.0.0",
   "outputs": {
     "code": {
       "state": "ready",
@@ -95,9 +95,9 @@
     },
     "notes": {
       "state": "ready",
-      "note": "Prepare the Snowflake entry for release 0.2.1.",
+      "note": "Snowflake users must add the optional provider explicitly.",
       "files": [
-        "docs/developer/release-notes-0.2.1.md"
+        "docs/developer/release-notes-1.0.0.md"
       ]
     },
     "migration": {
