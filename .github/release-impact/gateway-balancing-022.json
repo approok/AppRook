@@ -4,7 +4,7 @@
   "next": "Verify Java checks and delivery status on the pull request.",
   "impact": "feature",
   "semver": "minor",
-  "target": "0.2.2",
+  "target": "1.0.0",
   "outputs": {
     "code": {
       "state": "ready",
@@ -80,9 +80,9 @@
     },
     "notes": {
       "state": "ready",
-      "note": "Lists the proposed Gateway features for 0.2.2.",
+      "note": "Gateway can compare two upstreams and reroute unsent requests when the selected queue fills.",
       "files": [
-        "docs/developer/release-notes-0.2.2.md"
+        "docs/developer/release-notes-1.0.0.md"
       ]
     },
     "migration": {
