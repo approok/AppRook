@@ -31,6 +31,7 @@ final class PartitionData {
     private final Set<PartitionPrimaryJournal.Scope> active = ConcurrentHashMap.newKeySet();
 
     private enum Operation { GET, PUT, REPLICA_PUT, FLUSH }
+    private enum ReplyPath { LOCAL, REMOTE }
 
     private record Key(String type, String text) {
         static Key from(Object key) {
@@ -154,22 +155,22 @@ final class PartitionData {
                 throw new IllegalStateException("Obsolete partition data connection");
             String sender = caching.getCluster().getNodeById(message.getNodeId()).getCacheReplicationIdentity();
             Buffer payload = message.getPayload();
-            try { return execute(Json.decodeValue(payload, Request.class), sender); }
+            try { return execute(Json.decodeValue(payload, Request.class), sender, ReplyPath.REMOTE); }
             finally { payload.release(); }
         }), Function.identity());
         return then(received, reply -> placements.onWorker(() -> Json.encodeToBuffer(reply)));
     }
 
     private Future<Reply> dispatch(Request request, String sender) {
-        return then(placements.onWorker(() -> execute(request, sender)), Function.identity());
+        return then(placements.onWorker(() -> execute(request, sender, ReplyPath.LOCAL)), Function.identity());
     }
 
-    private Future<Reply> execute(Request request, String sender) {
+    private Future<Reply> execute(Request request, String sender, ReplyPath path) {
         if (request.term() < 1 || request.scope() == null) throw new IllegalArgumentException("Invalid partition data request");
         PartitionPrimaryJournal shard = placements.recoverLocal(request.scope());
         if (request.op() == Operation.FLUSH) {
             shard.requirePrimary(request.term(), true);
-            return writeOrFlush(request, shard, null);
+            return writeOrFlush(request, shard, null, path);
         }
         Object key = request.key().value();
         shard.validateKey(key);
@@ -178,7 +179,7 @@ final class PartitionData {
             case PUT -> {
                 shard.requirePrimary(request.term(), false);
                 if (decodeValue(request.value(), Object.class) == null) throw new IllegalArgumentException("Null partition value");
-                yield writeOrFlush(request, shard, key);
+                yield writeOrFlush(request, shard, key, path);
             }
             case REPLICA_PUT -> {
                 if (sender == null) throw new IllegalStateException("Partition replica sender is missing a durable identity");
@@ -190,7 +191,7 @@ final class PartitionData {
         };
     }
 
-    private Future<Reply> writeOrFlush(Request request, PartitionPrimaryJournal shard, Object key) {
+    private Future<Reply> writeOrFlush(Request request, PartitionPrimaryJournal shard, Object key, ReplyPath path) {
         if (active.size() >= MAX_ACTIVE_WRITES || !active.add(request.scope()))
             throw new IllegalStateException("This partition has a write or replay in progress");
         Promise<Reply> result = Promise.promise();
@@ -198,7 +199,7 @@ final class PartitionData {
         then(drain(shard, request.term()), ignored -> {
             if (request.op() == Operation.FLUSH) return Future.succeededFuture(new Reply(null, 0));
             return then(placements.onWorker(() -> commit(request, shard, key)), sequence ->
-                    replicateCommitted(shard, request.term(), sequence));
+                    replicateCommitted(shard, request.term(), sequence, path));
         }).onComplete(done -> {
             if (done.failed()) result.tryFail(done.cause());
             else result.tryComplete(done.result());
@@ -219,11 +220,13 @@ final class PartitionData {
         return shard.commitPrimary(request.term(), mutation(key, request.value()), deliveries);
     }
 
-    private Future<Reply> replicateCommitted(PartitionPrimaryJournal shard, long term, long sequence) {
+    private Future<Reply> replicateCommitted(PartitionPrimaryJournal shard, long term, long sequence, ReplyPath path) {
         Promise<Reply> result = Promise.promise();
         drain(shard, term).onComplete(done -> {
+            // Keep transport causes local. A remote caller only needs the durable write outcome.
             if (done.failed()) result.tryFail(new IllegalStateException(
-                    "Partition write is durable on the primary; replica delivery is still pending", done.cause()));
+                    "Partition write is durable on the primary; replica delivery is still pending",
+                    path == ReplyPath.LOCAL ? done.cause() : null));
             else result.tryComplete(new Reply(null, sequence));
         });
         return result.future();
