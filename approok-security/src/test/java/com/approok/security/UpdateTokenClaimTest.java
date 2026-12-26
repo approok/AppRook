@@ -16,6 +16,7 @@ import com.auth0.jwt.algorithms.Algorithm;
 import org.junit.jupiter.api.Test;
 
 import javax.naming.OperationNotSupportedException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -81,6 +83,7 @@ class UpdateTokenClaimTest {
         assertTrue(verify(provider, signedToken()).isValid());
         var token = JWT.decode(issue(provider, null).result().getToken());
         assertNull(token.getIssuer());
+        assertNotNull(token.getExpiresAt());
         assertFalse(token.getClaims().containsKey("aud"));
         assertEquals("wilabsAuth", JWT.decode(issue(provider, "wilabsAuth").result().getToken()).getIssuer());
     }
@@ -132,6 +135,45 @@ class UpdateTokenClaimTest {
         assertThrows(IllegalArgumentException.class, () -> options.setExpectedAudience(""));
     }
 
+    @Test
+    void issuanceRequiresExpiryBeforeSigningOrWritingManagedState() throws Exception {
+        var provider = provider(true);
+        var results = new ArrayList<AsyncResult<Token>>();
+        provider.generateToken(new JsonObject().put("otpToken", false), ISSUER, null, null, results::add);
+        assertEquals(1, results.size());
+        assertTrue(results.getFirst().failed());
+        assertTrue(cache.store().isEmpty());
+    }
+
+    @Test
+    void explicitRevocationIsObservedByAnotherProviderAndSurvivesMetadataWrites() throws Exception {
+        var provider = provider(true);
+        var other = provider(true);
+        var issued = issue(provider, ISSUER).result();
+        assertTrue(verify(other, issued.getToken()).isValid());
+        var results = new ArrayList<AsyncResult<Void>>();
+        provider.revokeToken(issued.getToken(), results::add);
+        assertEquals(1, results.size());
+        assertTrue(results.getFirst().succeeded());
+        cache.put(issued.getId(), QueueEntry.create(2, issued.getMeta()));
+        assertFalse(verify(other, issued.getToken()).isValid());
+        assertFalse(updateLanguage(other, issued.getToken()).isValid());
+        provider.revokeToken(issued.getToken(), results::add);
+        assertTrue(results.get(1).succeeded());
+    }
+
+    @Test
+    void statelessRevocationIsExplicitAndLeavesSignedTokenUsableUntilExpiry() throws Exception {
+        var provider = provider(false);
+        String issued = issue(provider, ISSUER).result().getToken();
+        var results = new ArrayList<AsyncResult<Void>>();
+        provider.revokeToken(issued, results::add);
+        assertEquals(1, results.size());
+        assertTrue(results.getFirst().cause() instanceof OperationNotSupportedException);
+        assertTrue(verify(provider, issued).isValid());
+        assertTrue(cache.store().isEmpty());
+    }
+
     private JWTAuthProviderImpl provider(boolean manageTokens) throws Exception {
         var options = AuthOptions.secretAuothOptions(TEST_SECRET, Algorithms.HS256, manageTokens, 0);
         var provider = AbstractJWTAuthProvider.create(null, options);
@@ -153,7 +195,7 @@ class UpdateTokenClaimTest {
 
     private static AsyncResult<Token> issue(JWTAuthProviderImpl provider, String issuer) {
         var completions = new ArrayList<AsyncResult<Token>>();
-        provider.generateToken(new JsonObject().put("otpToken", false), issuer, null, null, completions::add);
+        provider.generateToken(new JsonObject().put("otpToken", false), issuer, Instant.now().plusSeconds(60), null, completions::add);
         assertEquals(1, completions.size());
         return completions.getFirst();
     }

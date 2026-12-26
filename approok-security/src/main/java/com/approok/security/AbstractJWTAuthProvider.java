@@ -30,6 +30,7 @@ import com.auth0.jwt.interfaces.DecodedJWT;
 import com.approok.cache.QueueCache;
 import static com.approok.cache.query.expr.Q.*;
 import com.approok.cache.QueueEntry;
+import com.approok.cache.query.eval.EvalResult;
 
 import com.approok.core.Context;
 import com.approok.core.async.AsyncResult;
@@ -105,13 +106,17 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 	 * while managed cache writes have their own completion.
 	 * @param claim non-null application claim object
 	 * @param issuer issuer to include, or null to use the configured issuer if present
-	 * @param expiresAt expiration instant, or null to omit
+	 * @param expiresAt required expiration instant
 	 * @param issuedAt issue instant, or null to omit
 	 * @param handler receives the signed token or a failure
 	 */
 	public void generateToken(JsonObject claim, String issuer, Instant expiresAt, Instant issuedAt,
 			Handler<AsyncResult<Token>> handler) {
 
+		if (expiresAt == null) {
+			handler.handle(Future.failedFuture("Token expiration is required"));
+			return;
+		}
 		String expectedIssuer = getAuthOptions().getExpectedIssuer();
 		if (expectedIssuer != null && issuer != null && !expectedIssuer.equals(issuer)) {
 			handler.handle(Future.failedFuture("JWT issuer does not match expectedIssuer"));
@@ -133,9 +138,7 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 
 			tokenBuilder.withHeader(headerMap);
 
-			if (expiresAt != null) {
-				tokenBuilder.withExpiresAt(Date.from(expiresAt));
-			}
+			tokenBuilder.withExpiresAt(Date.from(expiresAt));
 			if (issuedAt != null) {
 				tokenBuilder.withIssuedAt(Date.from(issuedAt));
 			}
@@ -161,9 +164,7 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 			if (claim.getBoolean("otpToken")) {
 				resultToken.setOtpToken(true);
 			}
-			if (expiresAt != null) {
-				resultToken.setExpiresAt(Date.from(expiresAt));
-			}
+			resultToken.setExpiresAt(Date.from(expiresAt));
 			if (issuedAt != null) {
 				resultToken.setIssuedAt(Date.from(issuedAt));
 			}
@@ -208,16 +209,20 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 			Token tokenObj = tokenFromJwt(decodedJWT);
 
 			tokenObj.addClaimProperty("userLang", newClaim.getString("userLang"));
-			getActiveTokens().query(key().eq(decodedJWT.getHeaderClaim("id").asString()).end(), hndlrQ -> {
+			getActiveTokens().query(key().in(tokenObj.getId(), revocationKey(tokenObj.getId())).end(), hndlrQ -> {
 
 				if (hndlrQ.succeeded()) {
-					Token.Meta existsToken = hndlrQ.result().getEntries().size() > 0 ? hndlrQ.result().getEntries().get(0).getValue().getValue() : null;
-					if (existsToken == null) {
-						addToken(tokenObj.getMeta());
-					} else {
-						existsToken.setUserLang(newClaim.getString("userLang"));
+					try {
+						Token.Meta existsToken = managedMetadata(hndlrQ.result(), tokenObj);
+						if (existsToken == null) {
+							addToken(tokenObj.getMeta());
+						} else {
+							existsToken.setUserLang(newClaim.getString("userLang"));
+						}
+					} catch (JWTVerificationException e) {
+						handler.handle(Future.succeededFuture(Token.inValidToken(e)));
+						return;
 					}
-
 					handler.handle(Future.succeededFuture(tokenObj));
 				} else {
 					handler.handle(Future.succeededFuture(Token.inValidToken(hndlrQ.cause())));
@@ -265,14 +270,12 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 			if (getAuthOptions().isManageTokens()) {
 
 				try {
-					getActiveTokens().query(key().eq(decodedJWT.getHeaderClaim("id").asString()).end(), hndlrQ -> {
+					getActiveTokens().query(key().in(tokenObj.getId(), revocationKey(tokenObj.getId())).end(), hndlrQ -> {
 
 						if (hndlrQ.succeeded()) {
 							Token validated;
 							try {
-								Token.Meta existsToken = null;
-
-								existsToken = hndlrQ.result().getEntries().size() == 0 ? null : hndlrQ.result().getEntries().get(0).getValue().getValue();
+								Token.Meta existsToken = managedMetadata(hndlrQ.result(), tokenObj);
 
 								if (existsToken != null) {
 
@@ -351,6 +354,54 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 			handler.handle(Future.succeededFuture(Token.inValidToken(e)));
 		}
 
+	}
+
+	// Kept separate from mutable usage metadata so an in-flight verification cannot restore a token.
+	private static String revocationKey(String id) {
+		return "revoked:" + id;
+	}
+
+	private static Token.Meta managedMetadata(EvalResult<QueueEntry<Token.Meta>> result, Token token) {
+		// The cache lookup can finish after verification and removal of the expired marker.
+		if (Token.pastExpiry(token.getExpiresAt())) {
+			throw new TokenExpiredException("Token has expired");
+		}
+		String id = token.getId();
+		Token.Meta metadata = null;
+		for (var entry : result.getEntries()) {
+			Token.Meta value = entry.getValue().getValue();
+			if (revocationKey(id).equals(entry.getKey()) || value.getStatus() == TokenStatus.DELETED) {
+				throw new JWTVerificationException("Token has been revoked");
+			}
+			if (id.equals(entry.getKey())) {
+				metadata = value;
+			}
+		}
+		return metadata;
+	}
+
+	/**
+	 * Records a revocation for a signed token and completes after the managed cache write.
+	 * @param token token to revoke
+	 * @param handler receives completion, an invalid-token error, or a cache failure
+	 */
+	public void revokeToken(String token, Handler<AsyncResult<Void>> handler) {
+		if (!getAuthOptions().isManageTokens()) {
+			handler.handle(Future.failedFuture(new OperationNotSupportedException("Token revocation requires manageTokens=true")));
+			return;
+		}
+		try {
+			Token.Meta revoked = tokenFromJwt(verifier().verify(token)).getMeta();
+			if (revoked.getId() == null || revoked.getId().isBlank()) {
+				throw new JWTVerificationException("Invalid token");
+			}
+			revoked.setStatus(TokenStatus.DELETED);
+			getActiveTokens().put(revocationKey(revoked.getId()), QueueEntry.create(System.nanoTime(), revoked))
+					.onComplete(result -> handler.handle(result.succeeded()
+							? Future.succeededFuture() : Future.failedFuture(result.cause())));
+		} catch (Exception e) {
+			handler.handle(Future.failedFuture(e));
+		}
 	}
 
 	private JWTVerifier verifier() {
@@ -473,7 +524,8 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 			if (getAuthOptions().isForceSingleToken()) {
 				List<Entry<Object, QueueEntry<Token.Meta>>> oldTokens = getActiveTokens()
 						.localQuery((k, v) -> v.getValue().getUserId().equals(token.getUserId())
-								&& !v.getValue().isOtpToken() && v.getValue().getStatus() != TokenStatus.RENEWED);
+								&& !v.getValue().isOtpToken() && v.getValue().getStatus() != TokenStatus.RENEWED
+								&& v.getValue().getStatus() != TokenStatus.DELETED);
 
 				for (Entry<Object, QueueEntry<Token.Meta>> entry : oldTokens) {
 					if (!token.getId().equals(entry.getValue().getValue().getId())) {

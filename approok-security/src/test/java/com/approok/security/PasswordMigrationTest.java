@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.nio.charset.Charset;
 import java.security.MessageDigest;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
@@ -50,6 +51,7 @@ class PasswordMigrationTest {
 	private static UserRepository memory(User... records) {
 		UserRepository repo = new UserRepository() { public void initUsers() {} };
 		repo.setUsers(List.of(records));
+		repo.setLegacyPasswordUpgradeUntil(Instant.now().plusSeconds(60));
 		return repo;
 	}
 
@@ -132,6 +134,7 @@ class PasswordMigrationTest {
 	@Test void memoryUpgradesOnlyTheMatchingLegacyRecordOnce() throws Exception {
 		User other = fromJson("passwordVerifier", "md5$" + legacyDigest(UUID.randomUUID().toString()));
 		User user = fromJson("passwordVerifier", "md5$" + legacyDigest(input));
+		other.setUserName("other-fixture");
 		UserRepository repo = memory(other, user);
 		SecureObject before = user.getPassword();
 		assertTrue(login(repo, UUID.randomUUID().toString()).failed());
@@ -169,6 +172,7 @@ class PasswordMigrationTest {
 			}
 		};
 		repo.setUsers(List.of(user));
+		repo.setLegacyPasswordUpgradeUntil(Instant.now().plusSeconds(60));
 		try (var threads = Executors.newFixedThreadPool(2)) {
 			var first = threads.submit(() -> login(repo, input));
 			var second = threads.submit(() -> login(repo, input));
@@ -187,7 +191,10 @@ class PasswordMigrationTest {
 		Runnable beforeWrite = () -> {};
 		boolean writable = true;
 
-		ExternalStore(String digest) { row = digest; }
+		ExternalStore(String digest) {
+			row = digest;
+			setLegacyPasswordUpgradeUntil(Instant.now().plusSeconds(60));
+		}
 		@Override public void initUsers() {}
 		@Override public void getUserByUserName(String name, Handler<AsyncResult<User>> handler) {
 			User user = new AbstractUser() {};
@@ -230,10 +237,10 @@ class PasswordMigrationTest {
 		assertEquals(1, repo.writes);
 	}
 
-	@Test void readOnlyExternalStoreStillAuthenticatesLegacyRows() throws Exception {
+	@Test void readOnlyExternalStoreRejectsLegacyRows() throws Exception {
 		ExternalStore repo = new ExternalStore(legacyDigest(input));
 		repo.writable = false;
-		assertTrue(login(repo, input).succeeded());
+		assertTrue(login(repo, input).failed());
 		assertTrue(login(repo, UUID.randomUUID().toString()).failed());
 		assertEquals(0, repo.writes);
 	}
@@ -264,6 +271,43 @@ class PasswordMigrationTest {
 		repo.beforeWrite = () -> {};
 		assertTrue(login(repo, input).succeeded());
 		assertEquals(1, repo.writes);
+	}
+
+	@Test void rejectedCredentialFormatsAndUnknownUsersReturnTheSameFailure() throws Exception {
+		User user = fromJson("password", input);
+		UserRepository repo = memory(user);
+		assertSame(user, login(repo, input).result());
+		var wrong = login(repo, UUID.randomUUID().toString());
+		var absent = login(memory(), input);
+		assertTrue(wrong.failed());
+		assertTrue(absent.failed());
+		assertEquals("authentication failed", wrong.cause().getMessage());
+		assertEquals(wrong.cause().getMessage(), absent.cause().getMessage());
+		for (SecureObject unsupported : List.of(new SecureObject(input.hashCode(), SecureObjectType.HASHED),
+				SecureObject.base64(input), SecureObject.customFromEncoded(input, value -> value, value -> value))) {
+			user.setPassword(unsupported);
+			assertEquals("authentication failed", login(repo, input).cause().getMessage());
+		}
+		var hashed = new SecureObject(input.hashCode(), SecureObjectType.HASHED);
+		assertFalse(hashed.equals(input));
+		assertFalse(SecureObject.base64(input).equals(input));
+	}
+
+	@Test void disabledOrExpiredMigrationRejectsAnOtherwiseMatchingRecord() throws Exception {
+		User user = fromJson("passwordVerifier", "md5$" + legacyDigest(input));
+		SecureObject original = user.getPassword();
+		UserRepository repo = memory(user);
+		repo.setLegacyPasswordUpgradeUntil(null);
+		assertEquals("authentication failed", login(repo, input).cause().getMessage());
+		repo.setLegacyPasswordUpgradeUntil(Instant.EPOCH);
+		assertEquals("authentication failed", login(repo, input).cause().getMessage());
+		assertSame(original, user.getPassword());
+	}
+
+	@Test void duplicateAccountRecordsAreRejected() throws Exception {
+		var user = fromJson("password", input);
+		var duplicate = fromJson("password", input);
+		assertEquals("authentication failed", login(memory(user, duplicate), input).cause().getMessage());
 	}
 
 	@Test void nettyVerificationRunsOffLoopAndReturnsToTheCallerLoop() throws Exception {

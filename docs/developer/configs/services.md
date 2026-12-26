@@ -4,6 +4,10 @@ To configure a service hosted by the initializer, find its `type` and section in
 
 ## Identity and OAuth
 
+When calling `generateToken` directly, supply an explicit expiration. With the default `manageTokens=false`, the Auth logout endpoint returns HTTP 501. Clients can discard their local token, but a signed token remains valid until expiry. Enable `manageTokens` for server-side revocation. Logout then returns HTTP 204 after recording revocation in the managed token cache.
+
+Use PBKDF2 for password sign-in. To migrate legacy MD5 accounts, set a deadline with `UserRepository.setLegacyPasswordUpgradeUntil(Instant)` and support a conditional password update. Sign-in requires the upgrade to succeed before the deadline. Legacy upgrades are disabled by default. Reset passwords for accounts with unsupported verifiers or accounts that cannot be upgraded. Base64 remains available for OTP material.
+
 | Role and section | Decisions made here | Example or contract |
 | --- | --- | --- |
 | `AuthApp` → `authOptions` | Select signing material and a compatible algorithm. `tokenLifeTime` defaults to `1` and `tokenLifeTimeUnit` to `DAYS`. `manageTokens` and `forceSingleToken` default to `false`. `otpConfig` and `captchaConfig` configure additional login checks. The Java factories accept either a signing keystore or an HMAC secret. | [AuthOptions](../../../approok-security/src/main/java/com/approok/security/AuthOptions.java) · [Sign-in lesson](../../../approok-examples/README.md#sign-in-and-call-a-protected-rest-endpoint) |

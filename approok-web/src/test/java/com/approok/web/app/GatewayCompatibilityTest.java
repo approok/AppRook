@@ -42,7 +42,7 @@ class GatewayCompatibilityTest {
                 TestUser user = new TestUser();
                 user.setId(BASIC_USER);
                 user.setUserName(BASIC_USER);
-                user.setPassword(SecureObject.md5(BASIC_PASSWORD));
+                user.setPassword(SecureObject.pbkdf2(BASIC_PASSWORD));
                 JsonArray permissions = new JsonArray();
                 permissions.add(new JsonObject().put("type", "role").put("value", "USER"));
                 permissions.add(new JsonObject().put("type", "PATH").put("value", "test1/test/call/t1/t2/g1"));
