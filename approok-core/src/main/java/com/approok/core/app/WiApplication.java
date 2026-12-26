@@ -330,6 +330,10 @@ public abstract class WiApplication extends Context {
 
 		clusterConfig.getCommunicationSpiConfig().setSsl(true);
 		clusterConfig.getCommunicationSpiConfig().setClientAuth(ClientAuth.REQUIRE).setSsl(true);
+		// A listener or client may already have been materialized before deployment.
+		clusterConfig.getCommunicationSpiConfig().getServerConfig().setSsl(true);
+		clusterConfig.getCommunicationSpiConfig().getServerConfig().setClientAuth(ClientAuth.REQUIRE);
+		clusterConfig.getCommunicationSpiConfig().getClientConfig().setSsl(true);
 
 		clusterConfig.getCommunicationSpiConfig().setKeyStoreConfig(keyStoreOptions);
 		clusterConfig.getCommunicationSpiConfig().getClientConfig().setTrustStoreConfig(trustKeyStoreOptions);

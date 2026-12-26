@@ -1,13 +1,18 @@
 package com.approok.core.socket.tcp;
 
+import com.approok.core.app.SecurityProfile;
+import com.approok.core.app.WiApplication;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.message.AbstractInteractMessage;
 import com.approok.core.message.TCPMessage;
 import com.approok.core.socket.AbstractNetworkSocket;
 import com.approok.core.type.TcpMessageCode;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
+import io.netty.handler.ssl.SslHandler;
 import org.apache.commons.lang3.SerializationUtils;
 
+import javax.net.ssl.SSLPeerUnverifiedException;
+import java.net.InetSocketAddress;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -145,6 +150,28 @@ public abstract class AbstractMessageSocket extends AbstractNetworkSocket<Abstra
 		return -1;
 	}
 
+	// Check the actual channel before opening a Java object stream, including for bounded frames.
+	private void verifyClusterPeer() throws SSLPeerUnverifiedException {
+		var tls = pipeline().get(SslHandler.class);
+		if (tls != null) {
+			if (tls.handshakeFuture().isSuccess()) {
+				var session = tls.engine().getSession();
+				if (session.getLocalPrincipal() != null && session.getPeerPrincipal() != null) return;
+			}
+		} else if (!requiresClusterPeerAuthentication() && getContext() != null
+				&& loopback(localAddress()) && loopback(remoteAddress())) {
+			var context = getContext();
+			var profile = context instanceof WiApplication app
+					? SecurityProfile.forDeployment(app) : context.getAppRookConfig().getSecurityProfile();
+			if (profile == SecurityProfile.DEVELOPMENT) return;
+		}
+		throw new SSLPeerUnverifiedException("Cluster peer has not been authenticated");
+	}
+
+	private static boolean loopback(InetSocketAddress endpoint) {
+		return endpoint != null && !endpoint.isUnresolved() && endpoint.getAddress().isLoopbackAddress();
+	}
+
 	/**
 	 * Processes the eof.
 	 *
@@ -157,12 +184,13 @@ public abstract class AbstractMessageSocket extends AbstractNetworkSocket<Abstra
 		for (Buffer transactionItem : transactions) {
 			AbstractInteractMessage tcpMessage;
 			try {
+				if (clusterMessages != null) verifyClusterPeer();
 				byte[] bytes = transactionItem.getBytes();
 				tcpMessage = clusterMessages == null ? SerializationUtils.deserialize(bytes) : clusterMessages.read(bytes);
 			} catch (Exception rejected) {
 				if (messageErrorObserver != null) messageErrorObserver.run();
-				if (requiresClusterPeerAuthentication()) {
-					close();
+				if (clusterMessages != null) {
+					if (isRegistered()) close();
 					if (exceptionCaught() != null) exceptionCaught().handle(rejected);
 					return;
 				}

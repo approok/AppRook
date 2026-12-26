@@ -15,7 +15,6 @@ import com.approok.core.message.AbstractInteractMessage;
 import com.approok.core.message.TCPMessage;
 import com.approok.core.socket.SocketAddress;
 import com.approok.core.socket.spi.TCPConnectionException;
-import com.approok.core.socket.tcp.NetworkClientConfig;
 import com.approok.core.socket.tcp.TCPClient;
 import com.approok.core.socket.tcp.TCPMessageSocket;
 import com.approok.core.socket.tcp.TCPServer;
@@ -47,11 +46,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** Discovers peers and manages cluster membership over TCP. */
 public class TCPDiscovery extends AbstractDiscovery implements Discovery.JoinSocketTracker {
 
-	private record LocalIdentity(String clusterId, String member) {}
-
-	private record TransportIdentity(String localMember, String remoteMember) {}
-
-	private volatile LocalIdentity localIdentity;
 	private volatile TcpMemberChannels secureChannels;
 	private TCPServer mTcpServer;
 	private volatile boolean stopped;
@@ -95,6 +89,10 @@ public class TCPDiscovery extends AbstractDiscovery implements Discovery.JoinSoc
 	@Override
 	public synchronized void start(Handler<AsyncResult<Void>> handler) {
 		if (stopped) { handler.handle(Future.failedFuture("Discovery stopped")); return; }
+		if (secureChannels == null && (getConfig().getServerConfig().isSsl() || !localDevelopment())) {
+			handler.handle(Future.failedFuture(new IllegalArgumentException("TCP Discovery requires verified TLS settings")));
+			return;
+		}
 		getContext().logger().info("TcpDiscoverySpi started -> " + getConfig().getLocalAddress());
 		startTCPServer(handlerStart -> {
 			if (handlerStart.succeeded()) {
@@ -195,7 +193,7 @@ public class TCPDiscovery extends AbstractDiscovery implements Discovery.JoinSoc
 							return;
 						}
 						try {
-							var settings = new NetworkClientConfig(getConfig().getClientConfig());
+							var settings = getConfig().getClientConfig().withDiscoveryMessagePolicy();
 							settings.setReconnectAttempts(0);
 							if (settings.isSsl()) settings.setHostnameVerification(true);
 							discoveryRemoteServer(discoveryTcpClient(address, settings)).onComplete(result -> {
@@ -361,30 +359,6 @@ public class TCPDiscovery extends AbstractDiscovery implements Discovery.JoinSoc
 			promise.tryFail(rejected);
 			client.close();
 		}
-	}
-
-	private TransportIdentity transportIdentity(TCPMessageSocket socket) throws SSLPeerUnverifiedException {
-		var tls = socket.pipeline().get(SslHandler.class);
-		if (tls == null) {
-			var local = socket.localAddress();
-			var remote = socket.remoteAddress();
-			if (localIdentity != null || getConfig().getServerConfig().isSsl() || local == null || remote == null
-					|| !local.getAddress().isLoopbackAddress() || !remote.getAddress().isLoopbackAddress()) {
-				throw new SSLPeerUnverifiedException("TCP cluster plaintext requires two loopback endpoints");
-			}
-			return null;
-		}
-		if (!tls.handshakeFuture().isSuccess()) {
-			throw new SSLPeerUnverifiedException("TCP cluster TLS handshake has not completed");
-		}
-		var expected = localIdentity;
-		if (expected == null) throw new SSLPeerUnverifiedException("TCP cluster TLS identity was not selected before startup");
-		var session = tls.engine().getSession();
-		var local = TcpClusterCertificates.member(session.getLocalCertificates(), expected.clusterId());
-		var remote = TcpClusterCertificates.member(session.getPeerCertificates(), expected.clusterId());
-		if (!expected.member().equals(local)) throw new SSLPeerUnverifiedException("TCP cluster local member identity changed");
-		if (local.equals(remote)) throw new SSLPeerUnverifiedException("TCP cluster peer has the local member identity");
-		return new TransportIdentity(local, remote);
 	}
 
 	private ClusterNode reconnectingPeer(TCPMessageSocket socket) {
@@ -847,17 +821,7 @@ public class TCPDiscovery extends AbstractDiscovery implements Discovery.JoinSoc
 	public void resetCommPort(Handler<AsyncResult<Void>> handler) {
 		if (getConfig().getServerConfig().isSsl()) {
 			try {
-				var node = cluster().getCommunicationSpi().getConfig();
-				String clusterId = cluster().getClusterConfig().getClusterId();
-				var stores = List.of(node.getServerConfig().getKeyStoreConfig(), node.getClientConfig().getKeyStoreConfig(),
-						getConfig().getServerConfig().getKeyStoreConfig(), getConfig().getClientConfig().getKeyStoreConfig());
-				String identity = TcpClusterCertificates.member(stores.getFirst(), clusterId);
-				for (var store : stores.subList(1, stores.size())) {
-					if (!identity.equals(TcpClusterCertificates.member(store, clusterId))) {
-						throw new SSLPeerUnverifiedException("Node TCP and TCP Discovery require the same local member identity");
-					}
-				}
-				localIdentity = new LocalIdentity(clusterId, identity);
+				selectIdentity(getConfig().getServerConfig(), getConfig().getClientConfig());
 				secureChannels = new TcpMemberChannels(cluster());
 			} catch (Exception invalid) {
 				handler.handle(Future.failedFuture(new IllegalArgumentException("Cannot select the TCP cluster TLS identity", invalid)));

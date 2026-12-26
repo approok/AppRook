@@ -419,6 +419,7 @@ class LoggerSourceQueryTest {
     }
 
     private static void join(AppRookApplication app, String name, int port, DiscoveryConfig discovery) throws Exception {
+        app.getAppRookConfig().setSecurityProfile(com.approok.core.app.SecurityProfile.DEVELOPMENT);
         app.setClusterConfig(new ClusterConfig(name)
                 .setDiscoverySpiConfig(discovery.setDiscoveryType(DiscoveryType.HTTP))
                 .setCommunicationSpiConfig(new CommunicationSpiConfig(SocketAddress.inetSocketAddress(port, HOST))));

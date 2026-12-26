@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.Serializable;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -27,6 +28,7 @@ import java.security.KeyStore;
 import java.security.cert.X509Certificate;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 
@@ -92,6 +94,21 @@ class TcpClusterSecurityContractTest {
             var rejection = assertThrows(Exception.class, () -> context.start(loopbackConfig("direct", 0)));
             assertTrue(causeMessages(rejection).contains("tls"), () -> causeMessages(rejection));
             assertNoListenerBind(context);
+        }
+    }
+
+    @Test
+    void developmentChecksSeedsAndSubnetsBeforeOpeningEitherListener() throws Exception {
+        for (String seed : List.of("192.0.2.1:8381", "localhost.example:8381", "127.0.0.1/7:8381")) {
+            var config = loopbackConfig("local-only", 0);
+            var discovery = config.getDiscoverySpiConfig();
+            if (seed.contains("/")) discovery.setSubnets(List.of(seed));
+            else discovery.setIps(List.of(seed));
+            try (var node = new Node(SecurityProfile.DEVELOPMENT, config)) {
+                var rejection = assertThrows(ExecutionException.class, node::start);
+                assertTrue(causeMessages(rejection).contains("loopback"));
+                assertNoListenerBind(node.app);
+            }
         }
     }
 
@@ -265,6 +282,9 @@ class TcpClusterSecurityContractTest {
         assertEquals(expected, tls.engine().getSession().getPeerCertificates()[0]);
     }
 
+    private record Registered(String value) implements Serializable {}
+    private record Other(String value) implements Serializable {}
+
     private static void verifyEventBus(Node first, Node second) throws Exception {
         String topic = "mtls-test.echo." + second.app.id();
         second.app.eventBus().consumer(topic,
@@ -274,6 +294,24 @@ class TcpClusterSecurityContractTest {
         var response = reply.get(10, SECONDS);
         assertNotNull(response.getPayload());
         assertEquals("reply:hello", response.getPayload().toString());
+
+        var settings = second.app.cluster().getCommunicationSpi().getConfig();
+        assertThrows(IllegalStateException.class, () -> settings.setAllowedSerializedTypes(Set.of(Other.class.getName())));
+        String typed = "typed." + second.app.id();
+        second.app.eventBus().consumer(typed, request -> {
+            try {
+                Registered body = request.getBodyAsObject();
+                request.replySuccess(body.value());
+            } catch (org.apache.commons.lang3.SerializationException rejected) {
+                request.replySuccess("rejected");
+            }
+        });
+        var rejected = new CompletableFuture<EventBusMessage>();
+        first.app.eventBus().request(new EventBusMessage(new Other("other")).setTopic(typed), rejected::complete);
+        assertEquals("rejected", rejected.get(10, SECONDS).getPayload().toString());
+        var accepted = new CompletableFuture<EventBusMessage>();
+        first.app.eventBus().request(new EventBusMessage(new Registered("registered")).setTopic(typed), accepted::complete);
+        assertEquals("registered", accepted.get(10, SECONDS).getPayload().toString());
     }
 
     private static void assertPortsReleased(int first, int second) throws Exception {
@@ -343,6 +381,7 @@ class TcpClusterSecurityContractTest {
         Node(SecurityProfile profile, ClusterConfig clusterConfig) {
             app = new EventBusApplication(clusterConfig.getClusterName() + "-test", settings(profile));
             app.setClustered(true);
+            clusterConfig.getCommunicationSpiConfig().setAllowedSerializedTypes(Set.of(Registered.class.getName()));
             app.setClusterConfig(clusterConfig);
         }
 

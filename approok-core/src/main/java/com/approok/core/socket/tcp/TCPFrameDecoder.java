@@ -17,13 +17,22 @@ final class TCPFrameDecoder extends SimpleChannelInboundHandler<ByteBuf> {
     private static final ByteProcessor FIND_MARKER = value -> value != DELIMITER[0];
 
     private final int limit;
+    private final TcpMemoryBudget budget;
+    private final boolean discovery;
+    private TcpMemoryBudget.Reservation reservation;
     private ByteBuf body;
     private int matched;
     private boolean stopped;
 
     TCPFrameDecoder(int limit) {
+        this(limit, new TcpMemoryBudget(TcpMemoryBudget.Settings.defaults()), false);
+    }
+
+    TCPFrameDecoder(int limit, TcpMemoryBudget budget, boolean discovery) {
         if (limit <= 0) throw new IllegalArgumentException("TCP frame limit must be positive");
         this.limit = limit;
+        this.budget = budget;
+        this.discovery = discovery;
     }
 
     @Override
@@ -71,7 +80,10 @@ final class TCPFrameDecoder extends SimpleChannelInboundHandler<ByteBuf> {
         matched = 0;
         ByteBuf frame = body;
         body = null;
-        if (frame != null) ctx.fireChannelRead(frame);
+        try (var completed = reservation) {
+            reservation = null;
+            if (frame != null) ctx.fireChannelRead(frame);
+        }
     }
 
     private ByteBuf bodyBuffer(ChannelHandlerContext ctx, int additional) {
@@ -79,12 +91,15 @@ final class TCPFrameDecoder extends SimpleChannelInboundHandler<ByteBuf> {
         if (additional > limit - size) {
             throw new TooLongFrameException("Inbound TCP frame exceeds " + limit + " bytes");
         }
-        if (body == null) body = ctx.alloc().buffer(additional, limit);
+        if (reservation == null) reservation = budget.begin(ctx.channel(), discovery);
+        body = reservation.ensureCapacity(body, size + additional, limit);
         return body;
     }
 
     private void stop() {
         stopped = true;
+        if (reservation != null) reservation.close();
+        reservation = null;
         ReferenceCountUtil.release(body);
         body = null;
     }

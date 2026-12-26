@@ -35,7 +35,7 @@ public class TCPClientHandlerAdapter extends AbstractClientHandlerAdapter<TCPMes
 	public void channelRead(ChannelHandlerContext ctx, Object msg) {
 		if (getSocket().requiresClusterPeerAuthentication()) {
 			var tls = ctx.pipeline().get(SslHandler.class);
-			if (!tls.handshakeFuture().isSuccess() || tls.engine().getSession().getLocalPrincipal() == null) {
+			if (tls == null || !tls.handshakeFuture().isSuccess() || tls.engine().getSession().getLocalPrincipal() == null) {
 				ctx.close();
 				return;
 			}

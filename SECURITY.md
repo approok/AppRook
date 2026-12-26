@@ -34,17 +34,33 @@ communication.setRequirePeerAuthentication(true);
 
 The listener authenticates the peer certificate before handing the connection
 to the cluster. The client verifies the certificate and the advertised endpoint.
-Authenticated connections accept the built-in message envelopes and a restricted
-set of serialized field types. For application types carried in the envelope,
-such as cache keys or values, use `setAllowedSerializedTypes` with exact binary
-class names from trusted code. Use the same class policy on all members. Access
-to this port grants participation in cluster messaging. Further restrict access
-at the network level.
 
-The 0.1.0 wire format and existing transport settings remain available by default.
-Upgrade all members with the option off, then configure and enable it on all
-members in a planned restart. Test cache values and other application message
-types with the authenticated configuration before enabling it in production.
+Every cluster connection restricts Java deserialization to built-in protocol
+types and explicitly registered application types. This also applies to Java
+objects read later from EventBus bodies and cache responses. Before starting
+each member, register the same trusted serializable classes by binary name.
+Include each application class in a nested value, including serializable base
+classes. For an array register its element class.
+
+```java
+communication.setAllowedSerializedTypes(java.util.Set.of(
+    Order.class.getName(), OrderLine.class.getName()));
+```
+
+Include the types used by the services in your cluster. For example, peers
+exchanging Management telemetry cache values need
+`com.approok.core.telemetry.WiTelemetryMessage` and
+`com.approok.core.telemetry.WiTelemetryType`. Peers sharing the standard
+worker queue entries need `com.approok.core.worker.QueueEntryImpl`,
+`com.approok.core.worker.AbstractQueueEntry`, and
+`com.approok.core.type.QueueEntryStatus`, plus any application value types.
+Register only the types you use, in the same set as your other trusted classes.
+
+The list is fixed at startup. Package names and wildcard patterns are rejected.
+Before upgrading, test both directions with the application types you use.
+Production requires mutual TLS. Only Development permits plaintext on loopback,
+with the same type restrictions. Restrict access to the cluster ports at the
+network level as well.
 
 This setting covers the cluster **communication** socket. Configure transport
 security separately for the cluster discovery listener.

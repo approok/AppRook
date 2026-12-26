@@ -187,7 +187,9 @@ public class CacheMessageHandlerImpl implements CacheMessageHandler {
 			CacheQuery query = cacheMessage.getQuery();
 			EvalResult<Object> queryResult = CacheQueryEvaluator.<Object>newInstance()
 					.evaluate(cache.store(), query == null ? CacheQuery.all() : query);
-			Buffer buffer = Buffer.buffer(SerializationUtils.serialize(queryResult));
+			EvalResult<?> transport = TelemetryCacheWire.NAME.equals(cache.getName())
+					? TelemetryCacheWire.mapRows(queryResult, TelemetryCacheWire::encode) : queryResult;
+			Buffer buffer = Buffer.buffer(SerializationUtils.serialize(transport));
 			try { cacheMessage.setPayload(buffer); } finally { buffer.release(); }
 			result.tryComplete();
 		} catch (Exception e) {
@@ -234,7 +236,7 @@ public class CacheMessageHandlerImpl implements CacheMessageHandler {
             if (message.getReplicationStream() != null) {
                 ((CacheWrapper<?>) cache).applyReplication(message);
                 result.tryComplete();
-            } else cache.putFromRemote(message.getKey(), message.getValue(), reply -> {
+            } else cache.putFromRemote(message.getKey(), message.valueForPut(), reply -> {
                 if (reply.failed()) result.tryFail(reply.cause());
                 else if (reply.succeeded()) result.tryComplete();
             });

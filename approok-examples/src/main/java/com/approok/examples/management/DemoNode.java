@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 import com.approok.core.app.EventBusApplication;
 import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
+import com.approok.core.app.SecurityProfile;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
 import com.approok.core.eventbus.EventBusConfig;
@@ -147,6 +148,8 @@ public final class DemoNode {
     private static AppRookApplication createApplication(Role role, int basePort, Path runDirectory, LoopbackTls tls)
             throws Exception {
         AppRookConfig runtime = ExampleSupport.appRookConfig();
+        // Every role uses plain HTTP discovery and TCP on the demo's loopback interface.
+        runtime.setSecurityProfile(SecurityProfile.DEVELOPMENT);
         String telemetry = System.getenv(DemoTelemetryProfile.ENV);
         String name = role.nodeName();
         if (telemetry != null) {

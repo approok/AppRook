@@ -8,6 +8,7 @@ import java.util.function.Consumer;
 
 import com.approok.core.Context;
 import com.approok.core.app.AppRookConfig;
+import com.approok.core.app.SecurityProfile;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Handler;
 import com.approok.core.socket.SocketAddress;
@@ -33,12 +34,12 @@ class TCPFrameLimitTransportTest {
     }
 
     @Test
-    void clusterConfigPreservesLegacyDefaultAndPropagatesConfiguredLimit() {
+    void clusterConfigAppliesFiniteDefaultAndPropagatesConfiguredLimit() {
         var cluster = new CommunicationSpiConfig();
         var client = cluster.getClientConfig();
         var server = cluster.getServerConfig();
-        assertEquals(0, client.getMaxInboundFrameBytes());
-        assertEquals(0, server.getMaxInboundFrameBytes());
+        assertEquals(8 * 1024 * 1024, client.getMaxInboundFrameBytes());
+        assertEquals(8 * 1024 * 1024, server.getMaxInboundFrameBytes());
 
         cluster.setMaxInboundFrameBytes(LIMIT);
         assertEquals(LIMIT, new NetworkClientConfig(client).getMaxInboundFrameBytes());
@@ -49,6 +50,7 @@ class TCPFrameLimitTransportTest {
     private static void verifyLoopback(boolean limitOnServer) throws Exception {
         int port = freePort();
         var runtimeConfig = new AppRookConfig();
+        runtimeConfig.setSecurityProfile(SecurityProfile.DEVELOPMENT);
         runtimeConfig.setContextThreadCount(1);
         runtimeConfig.setWorkerThreadCount(1);
         var runtime = new Context(runtimeConfig) {};
@@ -64,7 +66,8 @@ class TCPFrameLimitTransportTest {
 
         try {
             await(server::listen);
-            var connectSettings = new NetworkClientConfig().setMaxInboundFrameBytes(limitOnServer ? 0 : LIMIT);
+            var connectSettings = new NetworkClientConfig().setMaxInboundFrameBytes(limitOnServer ? 0 : LIMIT)
+                    .withClusterMessagePolicy(false, java.util.Set.of());
             var client = new TCPClient(runtime, connectSettings, clientGroup)
                     .setRemoteAddress(SocketAddress.inetSocketAddress(port, HOST));
             TCPMessageSocket outbound = await(client.connect()::onComplete);

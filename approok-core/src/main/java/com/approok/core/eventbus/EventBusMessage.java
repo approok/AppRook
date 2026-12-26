@@ -264,7 +264,7 @@ public class EventBusMessage extends AbstractInteractMessage {
 	 */
 	@JsonIgnore
 	public <T> T getBodyAsObject() {
-		return getPayload() == null ? null : SerializationUtils.deserialize(getPayload().getBytes());
+		return deserializePayload();
 	}
 
 	/** {@return the body type} */

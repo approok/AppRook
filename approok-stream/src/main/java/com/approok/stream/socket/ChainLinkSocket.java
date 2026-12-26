@@ -71,7 +71,7 @@ public class ChainLinkSocket extends AbstractMessageSocket {
 	}
 
 	void installInboundFrames(int maxFrameBytes) {
-		pipeline().addLast(new StreamFrameDecoder(maxFrameBytes));
+		pipeline().addLast(new StreamFrameDecoder(maxFrameBytes, getContext().tcpMemoryBudget()));
 		pipeline().addLast(new SimpleChannelInboundHandler<ByteBuf>() {
 			@Override
 			protected void channelRead0(ChannelHandlerContext ctx, ByteBuf frame) {

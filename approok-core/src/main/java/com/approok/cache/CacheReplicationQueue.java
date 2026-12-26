@@ -391,22 +391,19 @@ final class CacheReplicationQueue implements AutoCloseable {
         requestPump();
     }
     private void validateAck(Attempt attempt, AbstractInteractMessage reply) {
-        com.approok.core.buffer.Buffer payload = reply.getPayload();
-        if (payload == null) throw new IllegalStateException("Replica did not acknowledge ordered replication");
-        try {
-            Object decoded = org.apache.commons.lang3.SerializationUtils.deserialize(payload.getBytes());
-            if (!(decoded instanceof CacheMessage<?> ack)
-                    || !Objects.equals(ack.getReplicationStream(), attempt.entry.stream)
-                    || ack.getReplicationSequence() != attempt.entry.sequence)
-                throw new IllegalStateException("Replica did not acknowledge the replication stream and sequence");
-            if (attempt.lane.state.cache.durableStore != null && !ack.isDurableReceipt())
-                throw new IllegalStateException("Replica did not durably acknowledge the operation");
-            if (attempt.lane.state.cache.primaryHandoff != null && (ack.getPrimaryTerm() != attempt.term
-                    || !Objects.equals(ack.getPrimaryIdentity(), attempt.request.getPrimaryIdentity())))
-                throw new IllegalStateException("Replica acknowledged a different primary term");
-            if (attempt.fencing && !Objects.equals(ack.getValue(), CachePrimaryHandoff.fenceToken(attempt.lane.state.cache.primaryHandoff.announcement())))
-                throw new IllegalStateException("Replica did not confirm the primary fence");
-        } finally { payload.release(); }
+        if (reply.payloadLength() == 0) throw new IllegalStateException("Replica did not acknowledge ordered replication");
+        Object decoded = reply.deserializePayload();
+        if (!(decoded instanceof CacheMessage<?> ack)
+                || !Objects.equals(ack.getReplicationStream(), attempt.entry.stream)
+                || ack.getReplicationSequence() != attempt.entry.sequence)
+            throw new IllegalStateException("Replica did not acknowledge the replication stream and sequence");
+        if (attempt.lane.state.cache.durableStore != null && !ack.isDurableReceipt())
+            throw new IllegalStateException("Replica did not durably acknowledge the operation");
+        if (attempt.lane.state.cache.primaryHandoff != null && (ack.getPrimaryTerm() != attempt.term
+                || !Objects.equals(ack.getPrimaryIdentity(), attempt.request.getPrimaryIdentity())))
+            throw new IllegalStateException("Replica acknowledged a different primary term");
+        if (attempt.fencing && !Objects.equals(ack.getValue(), CachePrimaryHandoff.fenceToken(attempt.lane.state.cache.primaryHandoff.announcement())))
+            throw new IllegalStateException("Replica did not confirm the primary fence");
     }
 
     private long retryDelay(Lane lane) {

@@ -34,7 +34,8 @@ public final class StreamClient extends AbstractNetworkClient<ChainLinkSocket, A
 
 	/** {@return the inbound frame limit for the next connection, in bytes} */
 	public int getMaxFrameBytes() {
-		return maxFrameBytes;
+		int tcpLimit = getConfig().getMaxInboundFrameBytes();
+		return tcpLimit > 0 ? Math.min(maxFrameBytes, tcpLimit) : maxFrameBytes;
 	}
 
 	/**
@@ -52,7 +53,7 @@ public final class StreamClient extends AbstractNetworkClient<ChainLinkSocket, A
 
 	@Override
 	public ChannelHandler getChannelInitializer(Promise<ChainLinkSocket> connectHandler) {
-		int frameLimit = maxFrameBytes;
+		int frameLimit = getMaxFrameBytes();
 		return new ChannelInitializer<ChainLinkSocket>() {
 			@Override
 			public void initChannel(ChainLinkSocket ch) throws Exception {

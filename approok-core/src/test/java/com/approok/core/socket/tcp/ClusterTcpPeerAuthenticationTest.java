@@ -50,11 +50,11 @@ class ClusterTcpPeerAuthenticationTest {
         assertInstanceOf(TCPMessage.class, defaultPolicy.read(SerializationUtils.serialize(new TCPMessage())));
         assertThrows(InvalidClassException.class, () -> defaultPolicy.read(envelope));
         assertThrows(InvalidClassException.class, () -> defaultPolicy.read(SerializationUtils.serialize(42)));
-        assertThrows(InvalidClassException.class, () -> ClusterMessageDecoder.LEGACY.read(SerializationUtils.serialize(42)));
+        assertThrows(InvalidClassException.class, () -> ClusterMessageDecoder.LOOPBACK.read(SerializationUtils.serialize(42)));
 
         var configured = new ClusterMessageDecoder(Set.of(CacheValue.class.getName()));
         assertEquals(message.getValue(), ((CacheMessage<?>) configured.read(envelope)).getValue());
-        assertEquals(message.getValue(), ((CacheMessage<?>) ClusterMessageDecoder.LEGACY.read(envelope)).getValue());
+        assertThrows(InvalidClassException.class, () -> ClusterMessageDecoder.LOOPBACK.read(envelope));
     }
 
     @Test

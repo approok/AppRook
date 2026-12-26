@@ -3,12 +3,14 @@ package com.approok.app;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.approok.core.SslConfig;
+import com.approok.core.app.SecurityProfile;
 import com.approok.core.app.WiApplication;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Handler;
 import com.approok.core.cluster.Cluster;
 import com.approok.core.json.JsonObject;
 import com.approok.core.socket.SocketAddress;
+import com.approok.core.socket.spi.CommunicationSpi;
 import com.approok.core.tls.KeyStoreConfig;
 import com.approok.web.config.HttpClientConfig;
 import com.approok.web.config.HttpDiscoveryServerConfig;
@@ -136,6 +138,12 @@ class HttpDiscoveryJsonTlsTest {
             var app = wrapper.getApplication();
             assertNotNull(app);
             apps.add(app);
+            // Reproduce deploy's validated profile snapshot without starting any listeners.
+            var selected = app.getAppRookConfig().getSecurityProfile();
+            assertEquals(SecurityProfile.PRODUCTION, selected);
+            var profile = WiApplication.class.getDeclaredField("deploymentSecurityProfile");
+            profile.setAccessible(true);
+            profile.set(app, selected);
             var cfg = app.getClusterConfig();
             var setup = WiApplication.class.getDeclaredMethod("initializeSslConfig", SslConfig.class, Handler.class);
             setup.setAccessible(true);
@@ -164,6 +172,8 @@ class HttpDiscoveryJsonTlsTest {
         app.cluster(cluster);
         var discovery = new HttpDiscoveryV2(app,cfg.getDiscoverySpiConfig());
         cluster.setDiscoverySpi(discovery);
+        cluster.setCommunicationSpi(new CommunicationSpi(
+                app, cluster, cfg.getCommunicationSpiConfig()));
         return discovery;
     }
 
@@ -171,6 +181,12 @@ class HttpDiscoveryJsonTlsTest {
         var done = new AtomicReference<AsyncResult<Void>>();
         discovery.resetCommPort(done::set);
         return Objects.requireNonNull(done.get());
+    }
+
+    private static SSLPeerUnverifiedException tlsRejection(AsyncResult<Void> result) {
+        var invalid = assertInstanceOf(IllegalArgumentException.class, result.cause());
+        assertEquals("Invalid HTTP Discovery transport", invalid.getMessage());
+        return assertInstanceOf(SSLPeerUnverifiedException.class, invalid.getCause());
     }
 
     private static void checkStore(KeyStoreConfig actual, Path file, String password, String label) {
@@ -199,7 +215,7 @@ class HttpDiscoveryJsonTlsTest {
             () -> checkStore(server.getTrustStoreConfig(), owner.listener,owner.listenerPass,"listener trust"),
             () -> checkStore(client.getTrustStoreConfig(), owner.spi,owner.spiPass,"client trust"));
         var check = preBind(selected);
-        assertTrue(check.succeeded(), () -> "Member rejected: " + check.cause().getClass().getName());
+        if (check.failed()) fail("Configured member rejected", check.cause());
     }
 
     @Test void jksRejectsMissingTrustAndKeepsExplicitSettings() throws Exception { verifyInputs("JKS"); }
@@ -214,19 +230,19 @@ class HttpDiscoveryJsonTlsTest {
         // A valid cluster trust store must not supply the listener's missing trust.
         var noListenerTrust = discovery(member.build(member.tls(null,null)));
         assertNull(noListenerTrust.getHttpDiscoveryServerConfig().getTrustStoreConfig());
-        assertInstanceOf(SSLPeerUnverifiedException.class,preBind(noListenerTrust).cause());
+        tlsRejection(preBind(noListenerTrust));
 
         var missingPassword = member.tls(member.listener,member.listenerPass);
         missingPassword.remove("trustStorePassword");
         var noPassword = discovery(member.build(missingPassword));
         assertNull(noPassword.getHttpDiscoveryServerConfig().getTrustStoreConfig());
-        assertInstanceOf(SSLPeerUnverifiedException.class,preBind(noPassword).cause());
+        tlsRejection(preBind(noPassword));
 
         var clientApp = member.build(null);
         clientApp.getClusterConfig().getDiscoverySpiConfig().getClientConfig().setTrustStoreConfig(null);
         var noSpiTrust = discovery(clientApp);
         assertNull(noSpiTrust.getHttpDiscoveryClient().getHttpClientConfig().getTrustStoreConfig());
-        assertInstanceOf(SSLPeerUnverifiedException.class,preBind(noSpiTrust).cause());
+        tlsRejection(preBind(noSpiTrust));
 
         var app = member.build(member.tls(member.listener,member.listenerPass));
         var dc = app.getClusterConfig().getDiscoverySpiConfig();
@@ -250,7 +266,7 @@ class HttpDiscoveryJsonTlsTest {
         custom.setTrustStoreConfig(null);
         var incomplete = discovery(app);
         assertNull(incomplete.getHttpDiscoveryClient().getHttpClientConfig().getTrustStoreConfig());
-        assertInstanceOf(SSLPeerUnverifiedException.class,preBind(incomplete).cause());
+        tlsRejection(preBind(incomplete));
     }
 
     @Test void jksRejectsMissingSpiPasswordAndWrongListenerMember() throws Exception { verifyIdentity("JKS"); }
@@ -265,14 +281,13 @@ class HttpDiscoveryJsonTlsTest {
         clusterTls.remove("trustStorePassword");
         var noPassword = discovery(member.build(member.tls(member.listener,member.listenerPass),clusterTls));
         assertNull(noPassword.getHttpDiscoveryClient().getHttpClientConfig().getTrustStoreConfig());
-        assertInstanceOf(SSLPeerUnverifiedException.class,preBind(noPassword).cause());
+        tlsRejection(preBind(noPassword));
 
         var wrongIdentity = discovery(member.build(peer.tls(member.listener,member.listenerPass)));
         checkStore(wrongIdentity.getHttpDiscoveryServerConfig().getTrustStoreConfig(),
                 member.listener,member.listenerPass,"listener trust");
         var rejected = preBind(wrongIdentity);
-        assertInstanceOf(SSLPeerUnverifiedException.class,rejected.cause());
-        assertEquals("HTTP Discovery and Node TCP must use the same local member",rejected.cause().getMessage());
+        assertEquals("Node TCP and Discovery require the same local member identity", tlsRejection(rejected).getMessage());
     }
 
     @Test void jksMutualTlsAndWrongTrust() throws Exception { exerciseTls("JKS"); }

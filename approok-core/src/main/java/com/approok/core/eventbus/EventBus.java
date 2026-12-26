@@ -41,6 +41,7 @@ import com.approok.core.socket.spi.CommunicationSpi;
 import com.approok.core.socket.spi.CommTimeoutException;
 import com.approok.core.socket.tcp.TCPServerDiagnostics;
 import com.approok.core.socket.tcp.TCPMessageSocket;
+import com.approok.core.socket.tcp.TcpMemoryBudget;
 import com.approok.core.telemetry.InfrastructureHistoryConfig;
 import com.approok.core.telemetry.TelemetryNodeHealth;
 import com.approok.core.telemetry.RuntimeTracer;
@@ -246,6 +247,11 @@ public class EventBus extends ClusterMessaging {
 					}
 					eventBusMessage.setNodeId(getContext().getId());
 					eventBusMessage.repliedNode(getContext().getName());
+					// Access and management checks must run before admission can reveal a response.
+					if (!eventBusMessage.isOneWay() && getContext().tcpMemoryBudget().overloaded()) {
+						eventBusMessage.replyFail(TcpMemoryBudget.rejection());
+						return;
+					}
 					try {
 						dispatch(registration, eventBusMessage);
 					} catch (RuntimeException failure) {
@@ -925,6 +931,11 @@ public class EventBus extends ClusterMessaging {
 						replyHandler.handle(reply);
 					}
 				};
+		if (getContext().tcpMemoryBudget().overloaded()) {
+			if (responseHandler != null) responseHandler.handle(
+					new EventBusMessage(TcpMemoryBudget.rejection()).setTopic(eventBusMessage.getTopic()));
+			return;
+		}
 		if (isSessionTopic(eventBusMessage.getTopic())) {
 			requestSession(eventBusMessage.copy(), responseHandler);
 			return;
@@ -1441,7 +1452,7 @@ public class EventBus extends ClusterMessaging {
 					}
 					if (hndlrExp.succeeded()) {
 
-						TCPMessage response = (TCPMessage) TCPMessage.deserialize(((TCPMessage) hndlrExp).getPayload());
+						TCPMessage response = hndlrExp.deserializePayload();
 						if (response.getPayload() != null) {
 							ClusterNode node = getCluster().getNodeById(response.getPayload().toString());
 							if (completed.compareAndSet(false, true)) {
@@ -1513,7 +1524,7 @@ public class EventBus extends ClusterMessaging {
 		getCommunicationSpi().send(node, message, getConfig().getExploreTimeout(), hndlrExp -> {
 			if (hndlrExp.succeeded()) {
 				try {
-					if (hndlrExp.getPayload().toBoolean()) {
+					if (hndlrExp.<Boolean>deserializePayload()) {
 						promise.tryComplete(node);
 					} else {
 						promise.tryComplete(null);

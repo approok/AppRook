@@ -26,6 +26,7 @@ public final class ClusterProcessNode {
         String role = args[0], name = args[1], clusterName = args[2];
         int discoveryPort = Integer.parseInt(args[3]), communicationPort = Integer.parseInt(args[4]), httpPort = Integer.parseInt(args[5]);
         AppRookConfig threads = AppRookConfig.defaultConfig();
+        threads.setSecurityProfile(com.approok.core.app.SecurityProfile.DEVELOPMENT);
         threads.setCachePersistenceDirectory(java.nio.file.Path.of("target", "cluster-cache", clusterName).toAbsolutePath().toString());
         threads.setContextThreadCount(2); threads.setWorkerThreadCount(2);
         AppRookApplication app = switch (role) {

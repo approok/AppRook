@@ -3,6 +3,7 @@ package com.approok.stream.socket;
 import java.nio.charset.StandardCharsets;
 
 import com.approok.core.message.Message;
+import com.approok.core.socket.tcp.TcpMemoryBudget;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
@@ -20,12 +21,19 @@ final class StreamFrameDecoder extends SimpleChannelInboundHandler<ByteBuf> {
     private static final ByteProcessor FIND_DELIMITER_START = value -> value != DELIMITER[0];
 
     private final int maxFrameBytes;
+    private final TcpMemoryBudget budget;
+    private TcpMemoryBudget.Reservation reservation;
     private ByteBuf frame;
     private int matchedDelimiterBytes;
     private boolean stopped;
 
     StreamFrameDecoder(int maxFrameBytes) {
+        this(maxFrameBytes, new TcpMemoryBudget(TcpMemoryBudget.Settings.defaults()));
+    }
+
+    StreamFrameDecoder(int maxFrameBytes, TcpMemoryBudget budget) {
         this.maxFrameBytes = requirePositive(maxFrameBytes);
+        this.budget = budget;
     }
 
     static int requirePositive(int value) {
@@ -82,7 +90,10 @@ final class StreamFrameDecoder extends SimpleChannelInboundHandler<ByteBuf> {
             matchedDelimiterBytes = 0;
             ByteBuf complete = frame;
             frame = null;
-            if (complete != null) ctx.fireChannelRead(complete);
+            try (var completed = reservation) {
+                reservation = null;
+                if (complete != null) ctx.fireChannelRead(complete);
+            }
         }
     }
 
@@ -91,12 +102,15 @@ final class StreamFrameDecoder extends SimpleChannelInboundHandler<ByteBuf> {
         if (additionalBytes > maxFrameBytes - buffered) {
             throw new TooLongFrameException("Stream frame exceeds " + maxFrameBytes + " bytes");
         }
-        if (frame == null) frame = ctx.alloc().buffer(Math.max(1, additionalBytes), maxFrameBytes);
+        if (reservation == null) reservation = budget.begin(ctx.channel(), false);
+        frame = reservation.ensureCapacity(frame, buffered + additionalBytes, maxFrameBytes);
         return frame;
     }
 
     private void stop() {
         stopped = true;
+        if (reservation != null) reservation.close();
+        reservation = null;
         matchedDelimiterBytes = 0;
         ReferenceCountUtil.release(frame);
         frame = null;

@@ -52,6 +52,7 @@ class DiscoveryDocsIT {
     private static final ObjectMapper JSON = new ObjectMapper();
     private HttpClient client = HttpClient.newHttpClient();
     @TempDir Path temporary;
+    private final String clusterId = java.util.UUID.randomUUID().toString();
     private String base;
 
     @Test void servesPackagedAssetsAndRefreshesDocumentsFromCurrentMembers() throws Exception {
@@ -169,21 +170,41 @@ class DiscoveryDocsIT {
     private JsonObject configureTestCertificate() throws Exception {
         String password = java.util.UUID.randomUUID().toString();
         Path store = temporary.resolve("discovery.jks");
-        var keytool = Path.of(System.getProperty("java.home"), "bin",
-                System.getProperty("os.name").startsWith("Windows") ? "keytool.exe" : "keytool");
-        var generate = new ProcessBuilder(keytool.toString(), "-genkeypair", "-alias", "discovery", "-keyalg", "RSA",
-                "-dname", "CN=localhost", "-ext", "SAN=ip:127.0.0.1", "-validity","2","-storetype","JKS",
-                "-keystore",store.toString(), "-storepass",password,"-keypass",password,"-noprompt")
-                .redirectErrorStream(true).redirectOutput(temporary.resolve("keytool.log").toFile()).start();
-        assertTrue(generate.waitFor(20, SECONDS)); assertEquals(0,generate.exitValue());
+        Path peer = temporary.resolve("reader.jks");
+        for (Path file : java.util.List.of(store, peer)) {
+            String member = "urn:approok:cluster:" + clusterId + ":member:" + java.util.UUID.randomUUID();
+            var keytool = Path.of(System.getProperty("java.home"), "bin",
+                    System.getProperty("os.name").startsWith("Windows") ? "keytool.exe" : "keytool");
+            var generate = new ProcessBuilder(keytool.toString(), "-genkeypair", "-alias", "member", "-keyalg", "RSA",
+                    "-dname", "CN=" + file.getFileName(), "-ext", "SAN=ip:127.0.0.1,uri:" + member,
+                    "-validity","2","-storetype","JKS", "-keystore",file.toString(), "-storepass",password,
+                    "-keypass",password,"-noprompt").redirectErrorStream(true)
+                    .redirectOutput(temporary.resolve("keytool.log").toFile()).start();
+            try {
+                assertTrue(generate.waitFor(20, SECONDS));
+                assertEquals(0, generate.exitValue());
+            } finally {
+                if (generate.isAlive()) generate.destroyForcibly();
+            }
+        }
         var trust = java.security.KeyStore.getInstance("JKS");
         try (var input = Files.newInputStream(store)) { trust.load(input,password.toCharArray()); }
         var managers = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
         managers.init(trust);
-        var ssl = SSLContext.getInstance("TLS"); ssl.init(null,managers.getTrustManagers(),null);
+        var reader = java.security.KeyStore.getInstance("JKS");
+        try (var input = Files.newInputStream(peer)) { reader.load(input,password.toCharArray()); }
+        var keys = javax.net.ssl.KeyManagerFactory.getInstance(javax.net.ssl.KeyManagerFactory.getDefaultAlgorithm());
+        keys.init(reader, password.toCharArray());
+        var ssl = SSLContext.getInstance("TLS");
+        ssl.init(keys.getKeyManagers(), managers.getTrustManagers(), null);
         client = HttpClient.newBuilder().sslContext(ssl).build();
+        var trusted = java.security.KeyStore.getInstance("JKS");
+        trusted.load(null, null);
+        trusted.setCertificateEntry("reader", reader.getCertificate("member"));
+        Path bundle = temporary.resolve("trust.jks");
+        try (var output = Files.newOutputStream(bundle)) { trusted.store(output, password.toCharArray()); }
         return new JsonObject().put("ssl",true).put("keyStoreFilePath",store.toString()).put("keyStorePassword",password)
-                .put("trustStoreFilePath",store.toString()).put("trustStorePassword",password).put("disabledTrustManager",false);
+                .put("trustStoreFilePath",bundle.toString()).put("trustStorePassword",password).put("disabledTrustManager",false);
     }
 
     @Test void disabledDocumentationLeavesDiscoveryAvailable() throws Exception {
@@ -217,6 +238,11 @@ class DiscoveryDocsIT {
                 .getJsonObject("localAddress").put("port", commPort);
         base = "http://127.0.0.1:" + port + "/dsc/docs";
         customize.accept(config.getJsonObject("clusterConfig").getJsonObject("discoverySpiConfig"));
+        var cluster = config.getJsonObject("clusterConfig");
+        var tls = cluster.getJsonObject("discoverySpiConfig").getJsonObject("httpDiscoveryServerConfig")
+                .getJsonObject("sslConfiguration");
+        if (tls == null) config.getJsonObject("appRookConfig").put("securityProfile", "Development");
+        else cluster.put("clusterId", clusterId).put("sslConfiguration", tls);
         var wrapper = new AbstractApplication() {
             public void built(WiApplication app) {}
             public void deployed(WiApplication app) {}

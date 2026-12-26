@@ -2,6 +2,7 @@ package com.approok.cache;
 
 import com.approok.core.Context;
 import com.approok.core.app.AppRookConfig;
+import com.approok.core.app.SecurityProfile;
 import com.approok.core.async.Future;
 import com.approok.core.cluster.Cluster;
 import com.approok.core.cluster.ClusterConfig;
@@ -105,6 +106,7 @@ public final class TcpCacheNodeProcess {
     private TcpCacheNodeProcess(String id, int port, Path root, CacheMode mode, int responseTimeoutMillis) throws Exception {
         audit = root.resolve("audit.jsonl");
         AppRookConfig config = new AppRookConfig(); config.setContextThreadCount(2); config.setWorkerThreadCount(2);
+        config.setSecurityProfile(SecurityProfile.DEVELOPMENT);
         config.setCachePersistenceDirectory(root.resolve("journal").toString());
         context = new NodeContext(config); context.setId(id); context.setName(id); context.setNodeType(NodeType.EventBusApp);
         context.setJoinTime(System.currentTimeMillis()); context.setAttributes(Map.of("storesCache", Boolean.toString(!id.equals("client"))));

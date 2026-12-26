@@ -1,10 +1,14 @@
 package com.approok.cache;
 
-import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.message.AbstractInteractMessage;
 import com.approok.core.type.TcpMessageCode;
+import org.apache.commons.lang3.SerializationException;
 import org.apache.commons.lang3.SerializationUtils;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.ObjectInputFilter;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.util.*;
 
@@ -137,7 +141,21 @@ final class CachePrimaryHandoff implements AutoCloseable {
                 new LinkedHashSet<>(current.awaiting), new LinkedHashMap<>(current.covered));
     }
     String metadata() { return Base64.getEncoder().encodeToString(SerializationUtils.serialize(announcement())); }
-    static Announcement decode(String value) { return SerializationUtils.deserialize(Base64.getDecoder().decode(value)); }
+    // Leadership metadata is a separate stream and contains no application values.
+    private static final ObjectInputFilter LEADERSHIP = ObjectInputFilter.Config.createFilter(
+            "maxdepth=64;maxrefs=250000;maxarray=250000;" + Announcement.class.getName() + ";" + Source.class.getName()
+            + ";java.lang.String;java.lang.Long;java.lang.Number;java.util.TreeMap;java.util.LinkedHashMap;"
+            + "java.util.HashMap;java.util.LinkedHashSet;java.util.HashSet;java.util.Map$Entry;!*");
+
+    static Announcement decode(String value) {
+        try (var input = new ObjectInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(value)))) {
+            var current = input.getObjectInputFilter();
+            input.setObjectInputFilter(current == null ? LEADERSHIP : ObjectInputFilter.merge(current, LEADERSHIP));
+            return (Announcement) input.readObject();
+        } catch (IOException | ClassNotFoundException failure) {
+            throw new SerializationException(failure);
+        }
+    }
     static String fenceToken(Announcement authority) { return "FENCED:" + authority.term() + ":" + authority.identity(); }
 
     void start() { synchronized (cache) { started = true; watch(); progress(); } }
@@ -308,12 +326,10 @@ final class CachePrimaryHandoff implements AutoCloseable {
                 caching.getCluster().getCommunicationSpi().send(node, message, reply -> {
                     if (reply.failed()) completed(call, null, reply.cause());
                     else if (reply.succeeded()) {
-                        Buffer payload = reply.getPayload();
                         try {
-                            CacheMessage<?> response = SerializationUtils.deserialize(payload.getBytes());
-                            completed(call, response.getValue(), null);
+                            CacheMessage<?> response = reply.deserializePayload();
+                            completed(call, response.handoffResponse(), null);
                         } catch (Exception error) { completed(call, null, error); }
-                        finally { if (payload != null) payload.release(); }
                     }
                 });
             } catch (Exception error) { completed(call, null, error); }

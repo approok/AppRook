@@ -198,7 +198,9 @@ public abstract class CacheWrapper<V> implements WiCache<V> {
                         if (event.failed()) { handler.handle(Future.failedFuture(event.cause())); return; }
 						if (!event.succeeded()) return;
 						try {
-							EvalResult<V> evalResult = readResponsePayload(event);
+							EvalResult<?> transport = readResponsePayload(event);
+							EvalResult<V> evalResult = (EvalResult<V>) (TelemetryCacheWire.NAME.equals(getName())
+									? TelemetryCacheWire.mapRows(transport, TelemetryCacheWire::decode) : transport);
 							handler.handle(Future.succeededFuture(evalResult));
 						} catch (Exception e) {
 							handler.handle(Future.failedFuture(e));
@@ -599,16 +601,10 @@ public abstract class CacheWrapper<V> implements WiCache<V> {
     }
 
     private static <T> T readResponsePayload(AbstractInteractMessage reply) {
-        Buffer envelope = reply.getPayload();
-        try {
-            if (envelope == null || envelope.length() == 0) throw new IllegalStateException("Missing cache response");
-            CacheMessage<?> response = SerializationUtils.deserialize(envelope.getBytes());
-            Buffer payload = response.getPayload();
-            try {
-                if (payload == null || payload.length() == 0) throw new IllegalStateException("Missing cache response payload");
-                return SerializationUtils.deserialize(payload.getBytes());
-            } finally { if (payload != null) payload.release(); }
-        } finally { if (envelope != null) envelope.release(); }
+        if (reply.payloadLength() == 0) throw new IllegalStateException("Missing cache response");
+        CacheMessage<?> response = reply.deserializePayload();
+        if (response.payloadLength() == 0) throw new IllegalStateException("Missing cache response payload");
+        return response.deserializePayload();
     }
 
     private List<Object> matchingRemovalKeys(CacheQuery query) {
@@ -788,10 +784,12 @@ public abstract class CacheWrapper<V> implements WiCache<V> {
         byte[] receipt = null;
         V previousValue = null;
         V storedValue = null;
+        Object incomingValue = null;
         long oldBytes = previous == null || previous.removedKeys() == null ? 0 : previous.removedKeys().length;
         if (message.getCode() == TcpMessageCode.TCP_COM_CACHE_PUT) {
-            java.util.Objects.requireNonNull(message.getKey()); java.util.Objects.requireNonNull(message.getValue());
-            storedValue = normalizedValue(message.getValue());
+            java.util.Objects.requireNonNull(message.getKey());
+            incomingValue = java.util.Objects.requireNonNull(message.valueForPut());
+            storedValue = normalizedValue(incomingValue);
         } else if (message.getCode() == TcpMessageCode.TCP_COM_CACHE_REMOVE) {
             removed = message.isReplicationSnapshotClear() ? List.of()
                     : matchingRemovalKeys(java.util.Objects.requireNonNull(message.getQuery()));
@@ -810,7 +808,7 @@ public abstract class CacheWrapper<V> implements WiCache<V> {
         replicationReceiptBytes += (receipt == null ? 0 : receipt.length) - oldBytes;
         message.setDurableReceipt(durableStore != null);
         if (message.getCode() == TcpMessageCode.TCP_COM_CACHE_PUT)
-            notifyPut(message.getKey(), previousValue, message.getValue());
+            notifyPut(message.getKey(), previousValue, incomingValue);
         return removed;
     }
 
