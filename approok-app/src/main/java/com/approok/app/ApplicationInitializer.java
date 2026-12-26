@@ -484,11 +484,12 @@ public class ApplicationInitializer {
 
 	private static void configureDiscoveryTrust(ClusterConfig cluster) {
 		var discovery = cluster.getDiscoverySpiConfig();
-		if (discovery.getDiscoveryType() != DiscoveryType.HTTP
-				|| !cluster.getCommunicationSpiConfig().isRequirePeerAuthentication()) return;
+		if (discovery.getDiscoveryType() != DiscoveryType.HTTP) return;
+		var tls = cluster.getSslConfiguration();
+		// Cluster TLS also selects peer authentication, later in TcpClusterStartup.
+		if (!tls.isSsl() && !cluster.getCommunicationSpiConfig().isRequirePeerAuthentication()) return;
 
 		// WiApplication populates this same SPI client before HTTP Discovery copies its settings.
-		var tls = cluster.getSslConfiguration();
 		if (discovery.getHttpDiscoveryClientConfig() == null && tls.isSsl() && hasTrustInput(tls)) {
 			discovery.setHttpDiscoveryClientConfig(discovery.getClientConfig());
 		}

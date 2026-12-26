@@ -28,7 +28,12 @@ public class TCPServerChannelInitializer
 	TCPServerChannelInitializer(TCPServer server, TCPServerConfig serverConfig, TCPListenerMetrics listener) {
 		super(server, serverConfig, server.requiresPeerAuthentication());
 		this.listener = listener;
-		this.maxInboundFrameBytes = serverConfig.getMaxInboundFrameBytes();
+		int configured = serverConfig.getMaxInboundFrameBytes();
+		this.maxInboundFrameBytes = configured > 0 ? configured : switch (server.kind()) {
+			case CLUSTER_DISCOVERY -> 256 * 1024;
+			case CLUSTER_COMMUNICATION -> 8 * 1024 * 1024;
+			case APPLICATION -> 0;
+		};
 		this.clusterMessages = server.clusterMessages();
 	}
 
@@ -67,7 +72,8 @@ public class TCPServerChannelInitializer
 		}
 
 		ch.pipeline().addLast("ByteArrayEncoder", new ByteArrayEncoder());
-		((TCPMessageSocket) ch).installInboundFrameDecoder(maxInboundFrameBytes);
+		((TCPMessageSocket) ch).installInboundFrameDecoder(maxInboundFrameBytes,
+				getServer().kind() == TCPServer.Kind.CLUSTER_DISCOVERY);
 		ch.pipeline().addLast("ByteArrayDecoder", new ByteArrayDecoder());
 		ch.pipeline().addLast("TCPServerHandlerAdapter", new TCPServerHandlerAdapter(getServer(), ch, meter));
 

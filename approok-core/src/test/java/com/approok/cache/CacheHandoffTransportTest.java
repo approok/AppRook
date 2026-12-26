@@ -10,14 +10,50 @@ import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.DefaultChannelPromise;
 import io.netty.util.concurrent.ImmediateEventExecutor;
+import org.apache.commons.lang3.SerializationException;
+import org.apache.commons.lang3.SerializationUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import java.io.ByteArrayInputStream;
+import java.io.ObjectInputFilter;
+import java.io.ObjectInputStream;
+import java.io.Serializable;
 import java.nio.file.Path;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CacheHandoffTransportTest {
     @TempDir Path root;
+    private record Example(String value) implements Serializable {}
+
+    @Test void handoffChecksPendingOperationsBeforeLocalJournalImport() throws Exception {
+        var operation = new CacheMessage<Example>();
+        operation.setValue(new Example("test"));
+        var pending = new CacheDurableStore.Pending(1, "node", "member", SerializationUtils.serialize(operation),
+                0, false, "stream", 1, 1);
+        var source = new CachePrimaryHandoff.Source(1, "member");
+        var response = new CacheMessage<CachePrimaryHandoff.Batch>();
+        response.setValue(new CachePrimaryHandoff.Batch(source, "transfer", List.of(pending), Set.of(), Map.of(), Map.of()));
+        try (var input = new ObjectInputStream(new ByteArrayInputStream(SerializationUtils.serialize(response)))) {
+            input.setObjectInputFilter(info -> info.serialClass() == Example.class
+                    ? ObjectInputFilter.Status.REJECTED : ObjectInputFilter.Status.UNDECIDED);
+            var received = (CacheMessage<?>) input.readObject();
+            assertThrows(SerializationException.class, received::handoffResponse);
+        }
+        assertSame(response.getValue(), response.handoffResponse());
+    }
+
+    @Test void leadershipMetadataOnlyUsesProtocolTypes() {
+        var source = new CachePrimaryHandoff.Source(1, "owner");
+        var announcement = new CachePrimaryHandoff.Announcement(2, "next", "node",
+                new TreeMap<>(Map.of(1L, "owner")), new LinkedHashSet<>(Set.of(source)),
+                new LinkedHashMap<>(Map.of(source, "transfer")));
+        var encoder = Base64.getEncoder();
+        assertEquals(announcement, CachePrimaryHandoff.decode(encoder.encodeToString(SerializationUtils.serialize(announcement))));
+        var sample = encoder.encodeToString(SerializationUtils.serialize(new Example("test")));
+        assertThrows(SerializationException.class, () -> CachePrimaryHandoff.decode(sample));
+    }
+
     static final class Link extends TCPMessageSocket {
         final Deque<Runnable> network;
         Link peer;

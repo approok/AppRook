@@ -1471,6 +1471,12 @@ class ManagementLocalAdminTest {
 			throws Exception {
 		var config = new ClusterConfig(name);
 		var communication = new CommunicationSpiConfig(SocketAddress.inetSocketAddress(freePort(), "127.0.0.1"));
+		// These peers exchange telemetry samples and remote worker entries as cache values.
+		communication.setAllowedSerializedTypes(java.util.Set.of(
+				com.approok.core.telemetry.WiTelemetryMessage.class.getName(),
+				com.approok.core.telemetry.WiTelemetryType.class.getName(),
+				QueueEntryImpl.class.getName(), AbstractQueueEntry.class.getName(),
+				com.approok.core.type.QueueEntryStatus.class.getName()));
 		communication.getServerConfig().setWorkerThreads(1);
 		config.setCommunicationSpiConfig(communication);
 		var discovery = new DiscoveryConfig().setDiscoveryType(DiscoveryType.HTTP);
@@ -1482,6 +1488,7 @@ class ManagementLocalAdminTest {
 			discovery.setDiscoveryServerAddress("http://127.0.0.1:" + discoveryPort + "/dsc/");
 		}
 		config.setDiscoverySpiConfig(discovery);
+		app.getAppRookConfig().setSecurityProfile(com.approok.core.app.SecurityProfile.DEVELOPMENT);
 		app.setClusterConfig(config);
 		app.setEventBusConfig(new EventBusConfig().withAccessEntry(AccessEntry.any()));
 	}

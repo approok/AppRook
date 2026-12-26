@@ -1,6 +1,9 @@
 package com.approok.web.http.discoveryV2;
 
 import java.net.URL;
+
+import javax.net.ssl.SSLPeerUnverifiedException;
+import java.util.UUID;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -12,7 +15,6 @@ import java.util.Set;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import javax.net.ssl.SSLPeerUnverifiedException;
 
 import com.approok.core.Context;
 import com.approok.core.Node;
@@ -40,7 +42,6 @@ import com.approok.core.utils.WiUUID;
 import com.approok.core.socket.SocketAddress;
 import com.approok.core.socket.tcp.NetworkClientConfig;
 import com.approok.core.socket.tcp.TCPMessageSocket;
-import com.approok.core.tls.SSLNetworkConfig;
 import com.approok.web.config.HttpClientConfig;
 import com.approok.web.config.HttpDiscoveryServerConfig;
 import com.approok.web.config.HttpServerConfig;
@@ -70,12 +71,12 @@ import io.netty.util.ReferenceCountUtil;
 public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTracker {
 
 	private final HttpDiscoveryClientV2 httpDiscoveryClient;
+	private volatile boolean transportReady;
 	private HttpClientConfig pendingSpiTls;
 	private HttpServerConfig httpDiscoveryServerConfig;
 	private boolean server;
 	private URL discoveryURL;
-	private record LocalIdentity(String clusterId, String uri) {}
-	private volatile LocalIdentity identity;
+	private volatile String localMemberUri;
 	private volatile String coordinatorUri;
 	private HttpDiscoveryMembers membership;
 	private long generation = 1;
@@ -208,7 +209,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 	 */
 	public HttpDiscoveryV2(Context context, DiscoveryConfig config) {
 		super(context, config, false);
-		this.httpDiscoveryClient = new HttpDiscoveryClientV2(context);
+		this.httpDiscoveryClient = new HttpDiscoveryClientV2(context, this);
 		this.channelCatalog = new DiscoveryChannelCatalog(context);
 		this.evetBusRegistryService = new DefaultEventBusRegistryService(context);
 		// Preserve the initialization hook's position between the delegates and the join state.
@@ -240,8 +241,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 				if (!rootPath.startsWith("/")) {
 					rootPath = "/" + rootPath;
 				}
-				URL url = new URL(scheme + "://" + httpDiscoveryServerConfig.getHost() + ":"
-						+ httpDiscoveryServerConfig.getPort() + rootPath);
+				URL url = new URL(scheme, httpDiscoveryServerConfig.getHost(), httpDiscoveryServerConfig.getPort(), rootPath);
 				getConfig().setDiscoveryServerAddress(url.toString());
 			}
 
@@ -259,6 +259,8 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 		NetworkClientConfig provided = getConfig().getHttpDiscoveryClientConfig();
 		HttpClientConfig clientConfig = (provided != null) ? new HttpClientConfig(provided)
 				: new HttpClientConfig(getConfig());
+		clientConfig.setMaxInboundFrameBytes(DiscoveryBodyLimit.effective(getConfig().getMaxInboundFrameBytes(),
+				clientConfig.getMaxInboundFrameBytes()));
 
 		HttpScheme httpScheme = "https".equalsIgnoreCase(url.getProtocol()) ? HttpScheme.HTTPS : HttpScheme.HTTP;
 		if (provided == null) {
@@ -278,6 +280,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 				&& provided.getTrustStoreConfig() == null && provided == getConfig().getClientConfig()
 				? clientConfig : null;
 		httpDiscoveryClient.setHttpClientConfig(clientConfig);
+		httpDiscoveryClient.statusOverloadRetries(getConfig().getJoinStatusOverloadRetries());
 	}
 
 	/** {@return the HTTP discovery client} */
@@ -339,6 +342,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 	}
 
 	private void startHttpDiscovery(Handler<AsyncResult<Void>> handler) {
+		if (!transportReady) throw new IllegalStateException("HTTP Discovery transport has not been validated");
 		httpDiscoveryClient.useClientGroup(discoveryClientGroup());
 		channelCatalog.registerPublisher();
 		if (isServer()) {
@@ -373,14 +377,6 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 					} else {
 						// No other server reachable -> start local discovery server.
 						try {
-							// Ensure SSL config aligns with cluster.
-							if (httpDiscoveryServerConfig != null
-									&& httpDiscoveryServerConfig.getSslConfiguration() == null
-									&& cluster().getClusterConfig().getSslConfiguration().isSsl()) {
-								httpDiscoveryServerConfig.setSsl(true);
-								httpDiscoveryServerConfig
-										.setSslConfiguration(cluster().getClusterConfig().getSslConfiguration());
-							}
 							httpServer = new HttpServer(getContext(), getHttpDiscoveryServerConfig());
 							httpRouter = new HttpRouter((WiApplication) getContext());
 							HttpDiscoveryControllersV2.register(getContext(), httpRouter, this);
@@ -434,14 +430,28 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 		}
 	}
 
+	private void installJoinHandlers(HttpServer server, io.netty.channel.ChannelPipeline pipeline) {
+		pipeline.addAfter("responseEncoder", "discoveryJoinStatus", new JoinStatusChannel());
+		int limit = DiscoveryBodyLimit.effective(getConfig().getMaxInboundFrameBytes(),
+				server.getConfig().getMaxBodySize());
+		pipeline.addAfter("responseEncoder", "discoveryBodyLimit",
+				new DiscoveryBodyLimit(limit, getContext().tcpMemoryBudget()));
+	}
+
 	private void installJoinStatusChannels(HttpServer server) {
 		var previous = server.getClientConnected();
 		server.onClientConnected(socket -> {
 			var pipeline = socket.pipeline();
 			if (pipeline.get(JoinStatusChannel.class) != null) return;
-			if (identity == null) {
+			if (localMemberUri == null) {
+				try {
+					transportIdentity(socket);
+				} catch (SSLPeerUnverifiedException rejected) {
+					socket.close();
+					return;
+				}
+				installJoinHandlers(server, pipeline);
 				if (previous != null) previous.handle(socket);
-				pipeline.addAfter("responseEncoder", "discoveryJoinStatus", new JoinStatusChannel());
 				return;
 			}
 
@@ -465,7 +475,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 						socket.close();
 						return;
 					}
-					pipeline.addAfter("responseEncoder", "discoveryJoinStatus", new JoinStatusChannel());
+					installJoinHandlers(server, pipeline);
 					if (previous != null) previous.handle(socket);
 					if (socket.isActive() && !stopped) pipeline.remove(pending);
 					else socket.close();
@@ -530,6 +540,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 	}
 
 	private void connectHttpDiscoveryServerV2(boolean reconnect, int attempt, Handler<AsyncResult<Void>> handler) {
+		coordinatorUri = null;
 		connectHttpDiscoveryServerV2(reconnect, attempt, null, handler);
 	}
 
@@ -707,7 +718,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 	}
 
 	private void beginJoin(JoinAttempt attempt) {
-		if (identity != null) {
+		if (localMemberUri != null) {
 			attempt.generation = ++generation;
 			// The peer may open its direct sockets as soon as the HTTPS offer is returned.
 			// Keep the offer pending until the existing members know whom to expect.
@@ -791,7 +802,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 	}
 
 	private void offerJoin(JoinAttempt attempt) {
-		if (identity != null) attempt.meshSize = cluster().getNodes().size();
+		if (localMemberUri != null) attempt.meshSize = cluster().getNodes().size();
 		attempt.stage = JoinStage.CONNECTING;
 		attempt.member = cluster().getNodes().compute(attempt.candidate.id(), (id, current) -> {
 			if (current != null && current.getComSocket() != null && current.getComSocket().isActive()) return current;
@@ -935,7 +946,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 	}
 
 	void connectMeshPeer(ClusterNode peer, boolean coordinator, Handler<AsyncResult<TCPMessageSocket>> handler) {
-		if (identity == null) createComSocket(peer.getComAddress(), handler);
+		if (localMemberUri == null) createComSocket(peer.getComAddress(), handler);
 		else openMeshSocket(peer.getComAddress(), peer.id(), coordinator, handler);
 	}
 
@@ -952,6 +963,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 				}
 				TCPMessageSocket socket = connected.result();
 				try {
+					transportIdentity(socket);
 					verifyMeshPeer(socket, peerId, coordinator);
 					var timeout = socket.eventLoop().schedule(() -> completion.tryFail(
 							new java.util.concurrent.TimeoutException("Discovery communication handshake timed out")),
@@ -969,7 +981,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 							if (peerId != null && !peerId.equals(message.getNodeId())) {
 								completion.tryFail(new SSLPeerUnverifiedException("Unexpected Discovery mesh member"));
 							} else completion.tryComplete(socket);
-						} else if (identity != null && !completion.isComplated()) {
+						} else if (localMemberUri != null && !completion.isComplated()) {
 							completion.tryFail(new SSLPeerUnverifiedException("Discovery mesh acknowledgement required"));
 						} else {
 							cluster().getCommunicationSpi().getMessageReceiveHandler().handle(message);
@@ -992,7 +1004,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 
 	boolean hasMeshConnection(ClusterNode peer) {
 		ClusterNode current = cluster().getNodeById(peer.id());
-		if (identity != null && current != null && !activeServer) {
+		if (localMemberUri != null && current != null && !activeServer) {
 			try {
 				verifyMeshPeer(current.getComSocket(), peer.id(), Boolean.TRUE.equals(peer.attribute("isHttpDiscoveryServer")));
 			} catch (SSLPeerUnverifiedException rejected) {
@@ -1000,12 +1012,22 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 			}
 		}
 		return current != null && java.util.Objects.equals(current.getComAddress(), peer.getComAddress())
-				&& current.getComSocket() != null && current.getComSocket().isActive();
+				&& current.getComSocket() != null && current.getComSocket().isActive()
+				&& matchesCoordinator(peer, current.getComSocket());
+	}
+
+	private boolean matchesCoordinator(ClusterNode peer, Channel channel) {
+		if (!Boolean.TRUE.equals(peer.attribute("isHttpDiscoveryServer"))) return true;
+		try {
+			return java.util.Objects.equals(coordinatorUri, peerUri(channel));
+		} catch (SSLPeerUnverifiedException rejected) {
+			return false;
+		}
 	}
 
 	synchronized Future<Void> attachMeshConnection(ClusterNode peer, TCPMessageSocket connection) {
 		try {
-			if (identity != null) verifyMeshPeer(connection, peer.id(), Boolean.TRUE.equals(peer.attribute("isHttpDiscoveryServer")));
+			if (localMemberUri != null) verifyMeshPeer(connection, peer.id(), Boolean.TRUE.equals(peer.attribute("isHttpDiscoveryServer")));
 		} catch (SSLPeerUnverifiedException rejected) {
 			connection.close();
 			return Future.failedFuture(rejected);
@@ -1013,6 +1035,10 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 		if (stopped || !connection.isActive()) {
 			connection.close();
 			return Future.failedFuture("Discovery communication closed during join");
+		}
+		if (!matchesCoordinator(peer, connection)) {
+			connection.close();
+			return Future.failedFuture("HTTP Discovery and Node TCP coordinator identities differ");
 		}
 		if (hasMeshConnection(peer)) {
 			connection.close();
@@ -1077,7 +1103,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 				peer.setComSocket(socket);
 				communication.getCommClients().put(nodeId, socket);
 				// Until admission, authenticated joiners retain the mesh-status-only handler.
-				if (identity == null) socket.handler(communication.getMessageReceiveHandler()::handle);
+				if (localMemberUri == null) socket.handler(communication.getMessageReceiveHandler()::handle);
 			}
 			if (attempt.stage == JoinStage.DONE) {
 				replyToMeshStatus(message, meshAcknowledgement(token, nodeId, true), null);
@@ -1096,7 +1122,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 			Boolean reportedDone = payload.getBoolean("done");
 			boolean done = reportedDone != null ? reportedDone :
 					total != null && success != null && fail != null && (long) success + fail >= total;
-			if (identity != null && (fail == null || fail != 0 || total == null || total != attempt.meshSize
+			if (localMemberUri != null && (fail == null || fail != 0 || total == null || total != attempt.meshSize
 					|| cluster().getNodes().size() != attempt.meshSize + 1
 					|| success == null || success < 1 || success > total || done && !total.equals(success))) {
 				replyToMeshStatus(message, null, "Authenticated mesh is incomplete");
@@ -1127,7 +1153,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 
 	private void completeJoin(JoinAttempt attempt, AbstractInteractMessage report) {
 		var peer = attempt.member;
-		if (identity != null) {
+		if (localMemberUri != null) {
 			var socket = peer.getComSocket();
 			if (stopped || !activeServer || activeJoin != attempt || !attempt.awaiting.isEmpty()
 					|| report.getSocket() != socket || !currentConnection(attempt, socket)
@@ -1148,7 +1174,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 			replyToMeshStatus(report, meshAcknowledgement(attempt.token, peer.id(), true), null);
 			cluster().getTopologyChangeHandler().topologyChanged(attempt.reconnect
 					? TopologyChangeEventType.NODE_RECONNECTED : TopologyChangeEventType.NODE_JOINED, peer);
-			if (identity == null) broadcastJoinToExistingNodes(peer.id());
+			if (localMemberUri == null) broadcastJoinToExistingNodes(peer.id());
 		} finally {
 			if (activeJoin == attempt) activeJoin = null;
 			tryActivateNextJoin();
@@ -1179,7 +1205,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 	 * @param joiningNodeId joining node ID for this operation
 	 */
 	public synchronized void broadcastJoinToExistingNodes(String joiningNodeId) {
-		if (identity != null) return;
+		if (localMemberUri != null) return;
 		try {
 			ClusterNode joiner = cluster().getNodes().get(joiningNodeId);
 			if (joiner == null) {
@@ -1297,7 +1323,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 
 	@Override
 	public synchronized boolean trackDirectJoinSocket(String nodeId, TCPMessageSocket socket) {
-		if (identity == null || activeServer || stopped || !announced.contains(nodeId) || arriving.containsKey(nodeId)) {
+		if (localMemberUri == null || activeServer || stopped || !announced.contains(nodeId) || arriving.containsKey(nodeId)) {
 			return false;
 		}
 		try {
@@ -1367,7 +1393,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 	@Override
 	public synchronized void processJoinRequest(AbstractInteractMessage message) {
 		if (stopped) return;
-		if (identity != null) {
+		if (localMemberUri != null) {
 			try {
 				receiveMemberUpdate(message);
 			} catch (SSLPeerUnverifiedException rejected) {
@@ -1454,7 +1480,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 
 	@Override
 	public synchronized void processLeaveRequest(AbstractInteractMessage message) {
-		if (identity == null || stopped) return;
+		if (localMemberUri == null || stopped) return;
 		try {
 			verifyUpdateSender(message);
 			var member = membership.requireUpdate(readIdentityUpdate(message));
@@ -1483,23 +1509,41 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 
 	@Override
 	public void resetCommPort(Handler<AsyncResult<Void>> handler) {
+		transportReady = false;
 		try {
-			prepareMemberIdentity();
+			prepareTransport();
+			transportReady = true;
 		} catch (Exception invalid) {
-			handler.handle(Future.failedFuture(invalid));
+			handler.handle(Future.failedFuture(new IllegalArgumentException("Invalid HTTP Discovery transport", invalid)));
 			return;
 		}
 		handler.handle(Future.succeededFuture());
 	}
 
-	// Runs before the Node TCP listener binds. An explicitly authenticated deployment
-	// cannot fall back to plaintext, one-way TLS, trust-all, or different local identities.
-	void prepareMemberIdentity() throws Exception {
-		var clusterConfig = cluster().getClusterConfig();
-		var node = clusterConfig.getCommunicationSpiConfig();
-		if (!node.isRequirePeerAuthentication() && !getConfig().isRequirePeerAuthentication()) return;
+	private void prepareTransport() throws Exception {
 		var client = httpDiscoveryClient.getHttpClientConfig();
-		if (client != null && client == pendingSpiTls) {
+		var serverConfig = httpDiscoveryServerConfig;
+		if (discoveryURL == null || client == null || discoveryURL.getHost().isBlank()
+				|| discoveryURL.getPort() < 0 || discoveryURL.getPort() > 65535
+				|| (!isServer() && discoveryURL.getPort() == 0)) {
+			throw new IllegalArgumentException("An HTTP Discovery endpoint with an explicit port is required");
+		}
+		if (localDevelopment()) {
+			if (!"http".equalsIgnoreCase(discoveryURL.getProtocol()) || client.isSsl()
+					|| client.getKeyStoreConfig() != null || client.getTrustStoreConfig() != null
+					|| client.getProxyConfig() != null || serverConfig != null && (serverConfig.isSsl()
+					|| serverConfig.getKeyStoreConfig() != null || serverConfig.getTrustStoreConfig() != null)) {
+				throw new IllegalArgumentException("Configure mutual TLS on both Discovery and Node TCP");
+			}
+			loopbackHost(discoveryURL.getHost());
+			if (serverConfig != null) serverConfig.setHost(loopbackHost(serverConfig.getHost()));
+			return;
+		}
+
+		if (!"https".equalsIgnoreCase(discoveryURL.getProtocol())) {
+			throw new IllegalArgumentException("HTTP Discovery requires HTTPS");
+		}
+		if (client == pendingSpiTls) {
 			pendingSpiTls = null;
 			var spi = getConfig().getClientConfig();
 			if (spi == getConfig().getHttpDiscoveryClientConfig() && spi.isSsl()
@@ -1510,53 +1554,101 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 				client.setSsl(spi.isSsl());
 			}
 		}
-		if (!node.isRequirePeerAuthentication() || discoveryURL == null
-				|| !"https".equalsIgnoreCase(discoveryURL.getProtocol()) || client == null
-				|| client.isTrustAll() || !client.isHostnameVerification() || node.getClientConfig().isTrustAll()
+		// The application installs the cluster stores after constructing Discovery.
+		var clusterTls = cluster().getClusterConfig().getSslConfiguration();
+		if (clusterTls.isSsl()) {
+			if (clusterTls.getTrustStorePassword() == null) {
+				throw new SSLPeerUnverifiedException("Cluster trust store credentials are required");
+			}
+			var settings = getConfig().getClientConfig();
+			if (getConfig().getHttpDiscoveryClientConfig() == null) {
+				client.setKeyStoreConfig(settings.getKeyStoreConfig());
+				client.setTrustStoreConfig(settings.getTrustStoreConfig());
+			}
+			// Only an unconfigured listener inherits the whole cluster TLS configuration.
+			// Never complete a partial listener identity with another endpoint's trust store.
+			if (serverConfig != null && serverConfig.getSslConfiguration() == null
+					&& serverConfig.getKeyStoreConfig() == null && serverConfig.getTrustStoreConfig() == null) {
+				var listener = getConfig().getServerConfig();
+				serverConfig.setSsl(true);
+				serverConfig.setKeyStoreConfig(listener.getKeyStoreConfig());
+				serverConfig.setTrustStoreConfig(listener.getTrustStoreConfig());
+			}
+		}
+		if (!client.isSsl() || client.isTrustAll() || getConfig().isTrustAll() || getConfig().getClientConfig().isTrustAll()
+				|| client.getKeyStoreConfig() == null || client.getTrustStoreConfig() == null) {
+			throw new SSLPeerUnverifiedException("HTTP Discovery requires a client identity and explicit trust");
+		}
+		client.setHostnameVerification(true);
+		if (serverConfig != null) {
+			if (!(serverConfig instanceof HttpDiscoveryServerConfig) || !serverConfig.isSsl()
+					|| serverConfig.getClientAuth() != ClientAuth.REQUIRE || serverConfig.getKeyStoreConfig() == null
+					|| serverConfig.getTrustStoreConfig() == null) {
+				throw new SSLPeerUnverifiedException("HTTP Discovery requires mutual TLS on the listener");
+			}
+		}
+		var clusterConfig = cluster().getClusterConfig();
+		var node = clusterConfig.getCommunicationSpiConfig();
+		if (!node.isRequirePeerAuthentication() || node.getClientConfig().isTrustAll()
 				|| node.getServerConfig().getClientAuth() != ClientAuth.REQUIRE) {
-			throw new SSLPeerUnverifiedException("Authenticated HTTP Discovery requires verified HTTPS and Node TCP");
+			throw new SSLPeerUnverifiedException("Authenticated HTTP Discovery requires verified Node TCP");
 		}
 		String clusterId = clusterConfig.getClusterId();
-		String local = localMember(client, clusterId);
-		if (!local.equals(localMember(node.getServerConfig(), clusterId))
-				|| !local.equals(localMember(node.getClientConfig(), clusterId))
-				|| (server && (!(httpDiscoveryServerConfig instanceof HttpDiscoveryServerConfig)
-					|| httpDiscoveryServerConfig.getClientAuth() != ClientAuth.REQUIRE
-					|| !local.equals(localMember(httpDiscoveryServerConfig, clusterId))))) {
-			throw new SSLPeerUnverifiedException("HTTP Discovery and Node TCP must use the same local member");
+		if (clusterId == null || !UUID.fromString(clusterId).toString().equals(clusterId)) {
+			throw new SSLPeerUnverifiedException("Discovery requires a canonical cluster UUID");
 		}
-		identity = new LocalIdentity(clusterId, local);
-		membership = new HttpDiscoveryMembers(clusterId, getContext().id(), local);
-		httpDiscoveryClient.verifyCoordinatorWith(this);
+		localMemberUri = serverConfig == null ? selectIdentity(client) : selectIdentity(client, serverConfig);
+		membership = new HttpDiscoveryMembers(clusterId, getContext().id(), localMemberUri);
 	}
 
-	private static String localMember(SSLNetworkConfig config, String clusterId) throws Exception {
-		if (!config.isSsl() || config.getKeyStoreConfig() == null || config.getTrustStoreConfig() == null) {
-			throw new SSLPeerUnverifiedException("Discovery requires explicit TLS key and trust stores");
+	SocketAddress checkDestination(SocketAddress target, HttpClientConfig client) {
+		if (!transportReady) throw new IllegalStateException("Discovery transport is unavailable");
+		if (localDevelopment() && !client.isSsl() && client.getProxyConfig() == null) {
+			return SocketAddress.inetSocketAddress(target.port(), loopbackHost(target.host()));
 		}
-		return configuredMemberUri(config.getKeyStoreConfig(), clusterId);
+		if (!client.isSsl() || client.isTrustAll() || !client.isHostnameVerification()
+				|| client.getKeyStoreConfig() == null || client.getTrustStoreConfig() == null) {
+			throw new IllegalArgumentException("HTTP Discovery requires authenticated HTTPS");
+		}
+		return target;
 	}
 
-	String peerUri(Channel channel) throws SSLPeerUnverifiedException {
-		var local = identity;
-		return local == null ? null : authenticatedMemberUri(channel, local.clusterId(), local.uri());
-	}
-
-	synchronized void verifyCoordinator(Channel channel) throws SSLPeerUnverifiedException {
+	synchronized void checkConnection(Channel channel) throws SSLPeerUnverifiedException {
+		var tls = channel.pipeline().get(SslHandler.class);
+		if (tls != null && !"HTTPS".equals(tls.engine().getSSLParameters().getEndpointIdentificationAlgorithm())) {
+			throw new SSLPeerUnverifiedException("HTTP Discovery requires endpoint verification");
+		}
 		String remote = peerUri(channel);
-		if (stopped || remote == null || coordinatorUri != null && !coordinatorUri.equals(remote)) {
-			throw new SSLPeerUnverifiedException("HTTPS Discovery coordinator identity changed");
+		if (stopped || coordinatorUri != null && !coordinatorUri.equals(remote)) {
+			throw new SSLPeerUnverifiedException("HTTP Discovery coordinator changed during join");
 		}
 		coordinatorUri = remote;
 	}
 
+	String peerUri(Channel channel) throws SSLPeerUnverifiedException {
+		if (channel == null || !channel.isActive()) {
+			throw new SSLPeerUnverifiedException("Discovery requires an active connection");
+		}
+		var tls = channel.pipeline().get(SslHandler.class);
+		if (tls != null) {
+			var engine = tls.engine();
+			if (engine.getUseClientMode()
+					? !"HTTPS".equals(engine.getSSLParameters().getEndpointIdentificationAlgorithm())
+					: !engine.getNeedClientAuth()) {
+				throw new SSLPeerUnverifiedException("Discovery requires peer and endpoint verification");
+			}
+		}
+		var verified = transportIdentity(channel);
+		return verified == null ? null : verified.remoteMember();
+	}
+
 	boolean authenticatedMesh() {
-		return identity != null;
+		return localMemberUri != null;
 	}
 
 	synchronized HttpDiscoveryMesh.Offer installMemberList(JsonArray list, String coordinatorId, String token,
 			HttpDiscoveryMesh.Offer retry) throws SSLPeerUnverifiedException {
-		if (identity == null) return null;
+		if (localMemberUri == null) return null;
 		if (stopped || activeServer || coordinatorUri == null) {
 			throw new SSLPeerUnverifiedException("Missing authenticated HTTPS coordinator");
 		}
@@ -1573,14 +1665,14 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 	}
 
 	synchronized void verifyMeshPeer(Channel channel, String peerId, boolean coordinator) throws SSLPeerUnverifiedException {
-		if (identity == null) return;
+		if (localMemberUri == null) return;
 		if (stopped || coordinatorUri == null) throw new SSLPeerUnverifiedException("Missing Discovery coordinator");
 		membership.requirePeer(peerId, peerUri(channel), coordinator);
 	}
 
 	@Override
 	public synchronized MemberConnection currentMemberConnection(String peerId, TCPMessageSocket socket) {
-		if (identity == null || !admitted || activeServer || stopped || recovering || coordinatorUri == null
+		if (localMemberUri == null || !admitted || activeServer || stopped || recovering || coordinatorUri == null
 				|| peerId == null || socket == null || !socket.isActive() || !peerId.equals(socket.clusterPeerId())
 				|| announced.contains(peerId) || arriving.containsKey(peerId)) return null;
 		var owner = membership.coordinator();
@@ -1592,7 +1684,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 				|| cluster().getCommunicationSpi().getCommClients().get(peerId) != socket) return null;
 		try {
 			var member = membership.currentPeer(peerId, peerUri(socket), false);
-			return new MemberConnection(identity.uri(), member.uri(), peerId, member.generation(), socket);
+			return new MemberConnection(localMemberUri, member.uri(), peerId, member.generation(), socket);
 		} catch (SSLPeerUnverifiedException rejected) {
 			return null;
 		}
@@ -1642,7 +1734,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 			tryActivateNextJoin();
 		}
 		if (Boolean.TRUE.equals(peer.attribute("isHttpDiscoveryServer"))) {
-			if (identity != null) {
+			if (localMemberUri != null) {
 				clearMemberBindings();
 				for (var other : cluster().getRemoteNodes()) {
 					if (other.getComSocket() != null) other.getComSocket().close();
@@ -1724,13 +1816,13 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 				.put("addresses", clusterNode.addresses()).put("joinTime", clusterNode.getJoinTime())
 				.put("comAddress", rawComAddress).put("name", clusterNode.getName())
 				.put("attributes", clusterNode.getAttributes());
-		if (identity == null || !activeServer) return entry;
+		if (localMemberUri == null || !activeServer) return entry;
 		if (clusterNode == getContext()) {
 			// Both a direct offer and the polled member list carry the same admission window.
 			if (activeJoin != null && activeJoin.stage == JoinStage.CONNECTING) {
 				entry.put(HttpDiscoveryMesh.JOIN_TIMEOUT_MILLIS, activeJoin.joinTimeoutMillis);
 			}
-			return new HttpDiscoveryMembers.Member(clusterNode.id(), identity.uri(), generation).write(entry);
+			return new HttpDiscoveryMembers.Member(clusterNode.id(), localMemberUri, generation).write(entry);
 		}
 		var attempt = joinsByNode.get(clusterNode.id());
 		if (attempt == null || attempt.member != clusterNode || attempt.memberUri == null) {
@@ -1753,11 +1845,12 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 
 	private String enqueueJoinRequest(JsonObject joinEntry, String memberUri) {
 		if (!activeServer || stopped) throw new IllegalStateException("Discovery coordinator is unavailable");
-		if (identity != null && memberUri == null) throw new IllegalArgumentException("Authenticated join required");
+		if (localMemberUri != null && memberUri == null) throw new IllegalArgumentException("Authenticated join required");
 		ClusterNode candidate = ClusterNode.fromJson(joinEntry);
 		if (candidate.id() == null || candidate.id().isBlank() || candidate.id().equals(getContext().id())
 				|| candidate.getComAddress() == null) throw new IllegalArgumentException("Invalid Discovery join member");
 
+		if (localDevelopment()) loopbackHost(candidate.getComAddress().host());
 		boolean reconnect = Boolean.TRUE.equals(joinEntry.getBoolean("reconnect"));
 		if (memberUri != null) {
 			if (Boolean.TRUE.equals(candidate.attribute("isHttpDiscoveryServer"))) {
@@ -1771,18 +1864,18 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 		}
 		JoinAttempt previous = joinsByNode.get(candidate.id());
 		if (previous != null && currentJoin(previous.token) != null) {
-			if (previous.stage != JoinStage.DONE || (!reconnect || identity != null) && hasMeshConnection(candidate)) return previous.token;
-			if (identity != null && previous.member.getComSocket() != null && previous.member.getComSocket().isActive()) {
+			if (previous.stage != JoinStage.DONE || (!reconnect || localMemberUri != null) && hasMeshConnection(candidate)) return previous.token;
+			if (localMemberUri != null && previous.member.getComSocket() != null && previous.member.getComSocket().isActive()) {
 				throw new IllegalArgumentException("Discovery member already has a live connection");
 			}
-			if (identity != null) cluster().getNodes().remove(candidate.id(), previous.member);
+			if (localMemberUri != null) cluster().getNodes().remove(candidate.id(), previous.member);
 			removeJoin(previous);
 		}
 
 		JoinAttempt attempt = new JoinAttempt(candidate, reconnect, memberUri);
 		joinsByToken.put(attempt.token, attempt);
 		joinsByNode.put(candidate.id(), attempt);
-		if (reconnect && identity == null) {
+		if (reconnect && localMemberUri == null) {
 			beginJoin(attempt);
 		} else {
 			joinQueue.addLast(attempt);
@@ -1792,27 +1885,26 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 		return attempt.token;
 	}
 
+	synchronized boolean ownsJoin(String token, Channel channel) throws SSLPeerUnverifiedException {
+		String caller = peerUri(channel);
+		var attempt = joinsByToken.get(token);
+		// Unknown tokens and tokens owned by another member have the same response.
+		return attempt != null && java.util.Objects.equals(attempt.memberUri, caller);
+	}
+
 	synchronized JsonObject acceptJoinRequest(JsonObject joinEntry) throws Exception {
 		return acceptJoinRequest(joinEntry, null);
 	}
 
 	synchronized JsonObject acceptJoinRequest(JsonObject joinEntry, Channel channel) throws Exception {
-		String token = enqueueJoinRequest(joinEntry, peerUri(channel));
+		String token = localMemberUri == null ? enqueueJoinRequest(joinEntry)
+				: enqueueJoinRequest(joinEntry, peerUri(channel));
 		JoinAttempt attempt = joinsByToken.get(token);
 		if (attempt == null) throw new IllegalStateException("Discovery membership preparation failed");
 		var response = new JsonObject().put("status", "accepted").put("token", token);
 		if (attempt.stage == JoinStage.PENDING) response.put(JOIN_STATUS_WAIT_MILLIS, MAX_JOIN_STATUS_WAIT_MILLIS);
 		else response.put("members", generateJoinRequest());
 		return response;
-	}
-
-	synchronized void verifyStatusPeer(String token, Channel channel) throws SSLPeerUnverifiedException {
-		if (identity == null) return;
-		String remote = peerUri(channel);
-		var attempt = currentJoin(token);
-		if (attempt != null && !remote.equals(attempt.memberUri)) {
-			throw new SSLPeerUnverifiedException("Discovery status requires the joining member");
-		}
 	}
 
 	/**

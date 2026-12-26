@@ -1,7 +1,7 @@
 package com.approok.web.http.discoveryV2;
 
 import com.approok.core.Context;
-import com.approok.core.SslConfig;
+import com.approok.core.app.SecurityProfile;
 import com.approok.core.documentation.DiscoveryDocumentationConfig;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.app.EventBusApplication;
@@ -88,6 +88,63 @@ class HttpDiscoveryJoinStatusTest {
             io.netty.util.AttributeKey.valueOf(HttpDiscoveryJoinStatusTest.class, "statusFixtureObservation");
 
     @TempDir Path storage;
+
+    @Test void oversizedStatusFailsAtTheHeaderWithoutWaitingForTheBody() throws Exception {
+        try (var peer = new StatusPeer(5_000)) {
+            peer.config.setMaxInboundFrameBytes(16);
+            var result = new CompletableFuture<AsyncResult<JsonObject>>();
+            peer.client.requestJoinStatus(TOKEN, result::complete);
+            try (var request = peer.takeStatus()) {
+                request.wire.write(StatusRequest.responseHead(200, RESULT));
+                assertTrue(result.get(2, SECONDS).failed());
+            }
+        }
+    }
+
+    @Test void onlyExplicitStatusOverloadCanRetryWithinTheOriginalDeadline() throws Exception {
+        try (var peer = new StatusPeer(1_500)) {
+            var result = new CompletableFuture<AsyncResult<JsonArray>>();
+            peer.client.waitForJoinResult(TOKEN, 20, 2_000, result::complete);
+            try (var request = peer.takeStatus()) { request.reply(503, "{\"cause\":\"OVERLOADED\"}"); }
+            assertTrue(result.get(1, SECONDS).failed(), "No automatic retry by default");
+
+            peer.client.statusOverloadRetries(1);
+            var retried = new CompletableFuture<AsyncResult<JsonArray>>();
+            peer.client.waitForJoinResult(TOKEN, 20, 2_000, retried::complete);
+            try (var request = peer.takeStatus()) { request.reply(503, "{\"cause\":\"OVERLOADED\"}"); }
+            try (var request = peer.takeStatus()) { request.reply(200, RESULT); }
+            assertTrue(retried.get(1, SECONDS).succeeded());
+
+            var exhausted = new CompletableFuture<AsyncResult<JsonArray>>();
+            peer.client.waitForJoinResult(TOKEN, 20, 2_000, exhausted::complete);
+            for (int i = 0; i < 2; i++) {
+                try (var request = peer.takeStatus()) { request.reply(503, "{\"cause\":\"OVERLOADED\"}"); }
+            }
+            assertEquals("OVERLOADED", exhausted.get(1, SECONDS).cause().getMessage());
+
+            var shortBudget = new CompletableFuture<AsyncResult<JsonArray>>();
+            peer.client.waitForJoinResult(TOKEN, 2_000, 1_000, shortBudget::complete);
+            try (var request = peer.takeStatus()) { request.reply(503, "{\"cause\":\"OVERLOADED\"}"); }
+            assertEquals("OVERLOADED", shortBudget.get(1, SECONDS).cause().getMessage());
+
+            var denied = new CompletableFuture<AsyncResult<JsonArray>>();
+            peer.client.waitForJoinResult(TOKEN, 20, 2_000, denied::complete);
+            try (var request = peer.takeStatus()) { request.reply(403, "{\"cause\":\"OVERLOADED\"}"); }
+            assertTrue(denied.get(1, SECONDS).failed());
+        }
+    }
+
+    @Test void retryWindowsGrowWithoutOverlapOrUnlimitedCounts() {
+        var config = new com.approok.core.cluster.discovery.DiscoveryConfig();
+        assertEquals(0, config.getJoinStatusOverloadRetries());
+        assertThrows(IllegalArgumentException.class, () -> config.setJoinStatusOverloadRetries(-1));
+        assertThrows(IllegalArgumentException.class, () -> config.setJoinStatusOverloadRetries(4));
+        for (int attempt = 0; attempt < 3; attempt++) {
+            long lower = 100L << attempt;
+            long delay = HttpDiscoveryClientV2.overloadDelayMillis(100, attempt);
+            assertTrue(delay >= lower && delay < 2 * lower);
+        }
+    }
 
     @Test void legacyOverrideStillWorksWithoutHttpConfiguration() throws Exception {
         var client = new HttpDiscoveryClientV2(null) {
@@ -690,7 +747,9 @@ class HttpDiscoveryJoinStatusTest {
     }
 
     private void checkDocumentation(boolean tls, boolean hold) throws Exception {
-        var credentials = tls ? TestTls.create(storage) : null;
+        var credentials = tls ? TestTls.mutual(storage) : null;
+        // The member holding the first admission and the waiting member have distinct TLS identities.
+        var first = tls && hold ? credentials.otherMember("first") : credentials;
         try (var coordinator = new Coordinator(storage, 30_000,
                 "discovery-docs-" + UUID.randomUUID(), credentials, true)) {
             var requestsReachingDocs = new AtomicInteger();
@@ -718,7 +777,7 @@ class HttpDiscoveryJoinStatusTest {
             assertEquals(1, requestsReachingDocs.get());
             if (!hold) return;
 
-            coordinator.offer();
+            coordinator.offer(first);
             var queued = coordinator.offer();
             paths.clear();
             try (var status = coordinator.connect()) {
@@ -830,7 +889,16 @@ class HttpDiscoveryJoinStatusTest {
         if (cleanup != null) throw cleanup;
     }
 
-    private record TestTls(Path store, String password, SSLContext context) {
+    private record TestTls(Path store, String password, SSLContext context, LocalClusterTls cluster) {
+        static TestTls mutual(Path storage) throws Exception {
+            var cluster = new LocalClusterTls(storage);
+            return new TestTls(null, null, cluster.client(cluster.member), cluster);
+        }
+
+        TestTls otherMember(String name) throws Exception {
+            return new TestTls(null, null, cluster.client(cluster.identity(name, cluster.clusterId)), cluster);
+        }
+
         static TestTls create(Path storage) throws Exception {
             String password = UUID.randomUUID().toString();
             Path store = storage.resolve("discovery-status.jks");
@@ -855,7 +923,7 @@ class HttpDiscoveryJoinStatusTest {
             trust.init(keys);
             var context = SSLContext.getInstance("TLS");
             context.init(null, trust.getTrustManagers(), null);
-            return new TestTls(store, password, context);
+            return new TestTls(store, password, context, null);
         }
 
         Socket connect(int port) throws IOException {
@@ -947,9 +1015,13 @@ class HttpDiscoveryJoinStatusTest {
         var previous = server.getClientConnected();
         server.onClientConnected(socket -> {
             if (previous != null) previous.handle(socket);
-            if (socket.attr(OBSERVATION_INSTALLED).setIfAbsent(Boolean.TRUE) == null) {
-                observer.accept(socket.pipeline());
-            }
+            if (socket.attr(OBSERVATION_INSTALLED).setIfAbsent(Boolean.TRUE) != null) return;
+            // Install the probe after Discovery has authenticated the peer and attached its HTTP handlers.
+            var tls = socket.pipeline().get(io.netty.handler.ssl.SslHandler.class);
+            if (tls == null) observer.accept(socket.pipeline());
+            else tls.handshakeFuture().addListener(result -> {
+                if (result.isSuccess()) observer.accept(socket.pipeline());
+            });
         });
     }
 
@@ -971,6 +1043,7 @@ class HttpDiscoveryJoinStatusTest {
 
     private static AppRookConfig runtime() {
         var config = AppRookConfig.defaultConfig();
+        config.setSecurityProfile(SecurityProfile.DEVELOPMENT);
         config.setContextThreadCount(1);
         config.setWorkerThreadCount(1);
         return config;
@@ -1060,10 +1133,6 @@ class HttpDiscoveryJoinStatusTest {
             var listening = new HttpDiscoveryServerConfig().setHost(HOST).setPort(httpPort)
                     .setJoinTimeoutMillis(activeTimeout);
             listening.setWorkerThreads(1);
-            if (tls != null) {
-                listening.setSsl(true);
-                listening.setSslConfiguration(SslConfig.create(tls.store, tls.password, "JKS").setSsl(true));
-            }
             var settings = new DiscoveryConfig().setDiscoveryType(DiscoveryType.HTTP)
                     .setHttpDiscoveryServerConfig(listening);
             if (docs) {
@@ -1084,8 +1153,12 @@ class HttpDiscoveryJoinStatusTest {
                     });
                 }
             };
-            app.setClusterConfig(new ClusterConfig(cluster).setCommunicationSpiConfig(communication)
-                    .setDiscoverySpiConfig(settings));
+            var transport = new ClusterConfig(cluster).setCommunicationSpiConfig(communication)
+                    .setDiscoverySpiConfig(settings);
+            if (tls != null) {
+                transport.setClusterId(tls.cluster.clusterId).setSslConfiguration(tls.cluster.settings(tls.cluster.coordinator));
+            }
+            app.setClusterConfig(transport);
             app.setEventBusConfig(new EventBusConfig().withAccessEntry(AccessEntry.any()));
             try {
                 HttpDiscoveryJoinStatusTest.<EventBusApplication>await(app::deploy);
@@ -1121,7 +1194,11 @@ class HttpDiscoveryJoinStatusTest {
         }
 
         Offer offer() throws IOException {
-            try (var wire = connect()) {
+            return offer(tls);
+        }
+
+        Offer offer(TestTls member) throws IOException {
+            try (var wire = member == null ? connect() : new Wire(member.connect(port))) {
                 wire.post(ROOT + "/joinRequest", new JsonArray().add(candidate(cluster)).encode(), true);
                 var reply = wire.response();
                 assertEquals(202, reply.code);

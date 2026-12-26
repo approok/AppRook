@@ -16,9 +16,10 @@ public class TCPMessageSocket extends AbstractMessageSocket {
 	private static final AttributeKey<String> CLUSTER_PEER = AttributeKey.valueOf("approok.cluster-traffic-peer");
 	private boolean boundedFrames;
 
-	void installInboundFrameDecoder(int maxFrameBytes) {
+	void installInboundFrameDecoder(int maxFrameBytes, boolean discovery) {
 		boundedFrames = maxFrameBytes > 0;
-		if (boundedFrames) pipeline().addLast(new TCPFrameDecoder(maxFrameBytes));
+		if (boundedFrames) pipeline().addLast(new TCPFrameDecoder(maxFrameBytes,
+				getContext().tcpMemoryBudget(), discovery));
 	}
 
 	void receiveBytes(byte[] bytes, int socket) {

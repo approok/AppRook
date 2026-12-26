@@ -47,7 +47,27 @@ public class DiscoveryConfig extends CommunicationSpiConfig {
 
 	/** Discovery type. */
 	private DiscoveryType discoveryType = DEFAULT_DISCOVERY_TYPE;
+
+	@Override
+	protected int defaultFrameBytes() {
+		return discoveryType == DiscoveryType.HTTP ? 1024 * 1024 : 256 * 1024;
+	}
 	private boolean reconnectAttemptsConfigured;
+	private int joinStatusOverloadRetries;
+
+	/** {@return the number of retries allowed for overloaded HTTP join status reads, zero by default} */
+	public int getJoinStatusOverloadRetries() { return joinStatusOverloadRetries; }
+
+	/**
+	 * Opt in to bounded retries of read-only status checks within the original join timeout.
+	 * @param retries additional attempts, from zero to three
+	 * @return this configuration
+	 */
+	public DiscoveryConfig setJoinStatusOverloadRetries(int retries) {
+		if (retries < 0 || retries > 3) throw new IllegalArgumentException("Invalid join status retry limit");
+		joinStatusOverloadRetries = retries;
+		return this;
+	}
 
 	/**
 	 * Controls which channel documentation the discovery endpoint serves.
@@ -386,7 +406,9 @@ public class DiscoveryConfig extends CommunicationSpiConfig {
 	 * @return to fluently coding
 	 */
 	public DiscoveryConfig setDiscoveryType(DiscoveryType discoveryType) {
+		int previous = getMaxInboundFrameBytes();
 		this.discoveryType = discoveryType;
+		if (previous != getMaxInboundFrameBytes()) setMaxInboundFrameBytes(0);
 		return this;
 	}
 

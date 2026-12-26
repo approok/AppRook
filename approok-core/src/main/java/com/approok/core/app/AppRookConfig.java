@@ -75,6 +75,16 @@ public class AppRookConfig extends WiLabsConfig {
 		}
 
 		@Override
+		public com.approok.core.socket.tcp.TcpMemoryBudget.Settings getTcpMemory() {
+			return delegate.getTcpMemory();
+		}
+
+		@Override
+		public void setTcpMemory(com.approok.core.socket.tcp.TcpMemoryBudget.Settings settings) {
+			delegate.setTcpMemory(settings);
+		}
+
+		@Override
 		public SecurityProfile getSecurityProfile() {
 			return delegate.getSecurityProfile();
 		}

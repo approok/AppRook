@@ -8,7 +8,9 @@ import java.util.UUID;
 import com.approok.core.Context;
 import com.approok.core.app.SecurityProfile;
 import com.approok.core.app.WiApplication;
+import com.approok.core.cluster.discovery.DiscoveryConfig;
 import com.approok.core.socket.spi.CommunicationSpiConfig;
+import com.approok.core.type.DiscoveryType;
 
 import io.netty.handler.ssl.ClientAuth;
 import io.netty.util.NetUtil;
@@ -20,17 +22,47 @@ final class TcpClusterStartup {
 	static void validate(Context context, ClusterConfig cluster) {
 		var node = cluster.getCommunicationSpiConfig();
 		var discovery = cluster.getDiscoverySpiConfig();
+		boolean tcp = discovery.getDiscoveryType() == DiscoveryType.TCP;
 		boolean requiresTls = profile(context) != SecurityProfile.DEVELOPMENT
 				|| cluster.getSslConfiguration().isSsl() || selectsTls(node) || selectsTls(discovery);
 
 		InetAddress nodeAddress = localBind("Node TCP", node);
-		InetAddress discoveryAddress = localBind("TCP Discovery", discovery);
-		if (!requiresTls && nodeAddress.isLoopbackAddress() && discoveryAddress.isLoopbackAddress()) return;
+		InetAddress discoveryAddress = tcp ? localBind("TCP Discovery", discovery) : null;
+		if (!requiresTls && nodeAddress.isLoopbackAddress() && (!tcp || discoveryAddress.isLoopbackAddress())) {
+			if (tcp) checkLoopbackSeeds(discovery);
+			return;
+		}
 
 		checkTlsSettings("Node TCP", node);
-		checkTlsSettings("TCP Discovery", discovery);
+		// HTTP Discovery validates the effective HTTP settings in resetCommPort, before Node TCP binds.
+		if (tcp) checkTlsSettings("TCP Discovery", discovery);
 		checkClusterId(cluster.getClusterId());
 		node.setRequirePeerAuthentication(true);
+	}
+
+	private static void checkLoopbackSeeds(DiscoveryConfig discovery) {
+		if (discovery.getIps() != null) {
+			for (String seed : discovery.getIps()) {
+				String host = seed.split(":", 2)[0];
+				if (!"localhost".equalsIgnoreCase(host)) requireLoopback(host);
+			}
+		}
+		if (discovery.getSubnets() != null) {
+			for (String subnet : discovery.getSubnets()) {
+				String[] cidr = subnet.split(":", 2)[0].split("/", 2);
+				requireLoopback(cidr[0]);
+				if (cidr.length != 2 || Integer.parseInt(cidr[1]) < 8 || Integer.parseInt(cidr[1]) > 32) {
+					throw new IllegalArgumentException("Plaintext TCP Discovery requires a loopback subnet");
+				}
+			}
+		}
+	}
+
+	private static void requireLoopback(String host) {
+		var ip = NetUtil.createInetAddressFromIpAddressString(host);
+		if (ip == null || !ip.isLoopbackAddress()) {
+			throw new IllegalArgumentException("Plaintext TCP Discovery requires loopback seeds");
+		}
 	}
 
 	private static SecurityProfile profile(Context context) {
@@ -74,7 +106,7 @@ final class TcpClusterStartup {
 		var client = config.getClientConfig();
 		if (!server.isSsl() || server.getClientAuth() != ClientAuth.REQUIRE
 				|| server.getKeyStoreConfig() == null || server.getTrustStoreConfig() == null
-				|| !client.isSsl() || client.isTrustAll()
+				|| !client.isSsl() || client.isTrustAll() || config.isTrustAll()
 				|| client.getKeyStoreConfig() == null || client.getTrustStoreConfig() == null) {
 			throw new IllegalArgumentException(transport + " requires TLS with explicit client and server key and trust stores");
 		}
