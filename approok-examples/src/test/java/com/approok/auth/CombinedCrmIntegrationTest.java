@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -187,29 +188,32 @@ class CombinedCrmIntegrationTest {
                 int workers = Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
                 var workersHeld = new CountDownLatch(workers);
                 var release = new CompletableFuture<Void>();
-                var rejected = new CompletableFuture<Void>();
+                var firstCompletion = new CompletableFuture<Throwable>();
                 var held = new AbstractUser() {
                     @Override public SecureObject getPassword() {
                         workersHeld.countDown();
                         release.join();
-                        return super.getPassword();
+                        // End the filler task without running a password derivation during queue drain.
+                        throw new IllegalStateException("Synthetic lookup finished");
                     }
                 };
                 held.setUserName("fixture");
-                held.setPassword(SecureObject.hashed("fixture"));
                 var repo = new UserRepository() {
                     @Override public void initUsers() { setUsers(List.of(held)); }
                 };
                 repo.initUsers();
                 var provider = new BasicAuthProvider();
                 provider.setUserRepository(repo);
-                var running = submitPasswordVerifications(app, provider, workers, rejected);
+                var running = submitPasswordVerifications(app, provider, workers, firstCompletion);
                 var queued = new CountDownLatch(0);
                 try {
                     // Once all workers are held, none can drain the 64-slot queue before the browser login.
                     assertTrue(workersHeld.await(5, TimeUnit.SECONDS), "All password workers must be held before filling the queue");
-                    queued = submitPasswordVerifications(app, provider, 65, rejected);
-                    rejected.get(5, TimeUnit.SECONDS);
+                    queued = submitPasswordVerifications(app, provider, 65, firstCompletion);
+                    // Only the rejected submission can finish while the workers are held.
+                    var busyWorker = assertInstanceOf(RejectedExecutionException.class, firstCompletion.get(5, TimeUnit.SECONDS));
+                    assertEquals("Password verification temporarily unavailable", busyWorker.getMessage());
+                    assertNull(busyWorker.getCause());
                     var login = prepareLogin(client, issuer, password, UUID.randomUUID().toString(), UUID.randomUUID() + "-" + UUID.randomUUID());
                     var busy = send(client, login.request());
                     assertEquals(503, busy.statusCode(), busy.body());
@@ -229,12 +233,12 @@ class CombinedCrmIntegrationTest {
     }
 
     private static CountDownLatch submitPasswordVerifications(OAuthAuthorizationServerApplication app, BasicAuthProvider provider,
-            int count, CompletableFuture<Void> rejected) {
+            int count, CompletableFuture<Throwable> firstCompletion) {
         var finished = new CountDownLatch(count);
         app.runOnContext(ignored -> {
             for (int i = 0; i < count; i++) {
                 provider.authenticate("fixture", "fixture", result -> {
-                    if (result.cause() instanceof RejectedExecutionException) rejected.complete(null);
+                    firstCompletion.complete(result.cause());
                     finished.countDown();
                 });
             }

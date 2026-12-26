@@ -5,7 +5,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
@@ -24,7 +26,11 @@ final class PasswordAuthentication {
 	private static final int PARALLELISM = Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
 	private static final Executor WORKERS = new ThreadPoolExecutor(PARALLELISM, PARALLELISM,
 			0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(64),
-			Thread.ofPlatform().daemon().name("approok-password-", 0).factory());
+			Thread.ofPlatform().daemon().name("approok-password-", 0).factory(),
+			(task, executor) -> { throw new WorkerRejected(); });
+
+	// Only the executor can signal admission failure. Repository failures stay generic.
+	private static final class WorkerRejected extends RuntimeException {}
 
 	private final UserRepository repository;
 	private final String userName;
@@ -45,8 +51,16 @@ final class PasswordAuthentication {
 			result = CompletableFuture.failedFuture(e);
 		}
 		result.whenCompleteAsync((user, error) -> {
-			handler.handle(error == null ? Future.succeededFuture(user) : Future.failedFuture(failed()));
+			handler.handle(error == null ? Future.succeededFuture(user) : Future.failedFuture(loginFailure(error)));
 		}, caller == null ? INLINE : caller);
+	}
+
+	private static RuntimeException loginFailure(Throwable error) {
+		Throwable cause = error instanceof CompletionException ? error.getCause() : error;
+		if (cause instanceof WorkerRejected) {
+			return new RejectedExecutionException("Password verification temporarily unavailable");
+		}
+		return failed();
 	}
 
 	private CompletableFuture<User> attempt(boolean upgrade) {
