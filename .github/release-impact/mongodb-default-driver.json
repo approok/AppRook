@@ -1,0 +1,72 @@
+{
+  "change": "Use MongoDB Sync Driver 4.7.2 as the default across AppRook providers",
+  "owner": "AppRook maintainers",
+  "next": "Include the resolved default in the 1.0.0 release notes and bind MongoDB acceptance to the final package manifest.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Remove the aggregate provider's direct Sync Driver 4.3.0 dependency. The existing provider-mongodb dependency supplies Sync Driver 4.7.2.",
+      "files": [
+        "providers/provider/pom.xml",
+        "providers/provider-mongodb/pom.xml"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Existing MongoDB options and provider regressions passed on Java 21 and 25. Downstream Maven checks covered the dedicated, aggregate, logging and all-in-one consumers and both declaration orders.",
+      "files": [
+        "providers/provider-mongodb/src/test/java/com/approok/provider/mongodb/MongoDbConnectionOptionsTest.java",
+        "providers/provider/src/test/java/com/approok/provider/SQLAdapterTransactionTest.java",
+        "providers/provider/pom.xml"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The existing provider and provider-mongodb artifact coordinates continue to identify the same modules."
+    },
+    "guide": {
+      "state": "not-needed",
+      "note": "The existing MongoDB provider setup and builder instructions apply."
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The existing dependency declarations and MongoDB operation examples apply."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "The existing AppRook provider signatures and entry points apply."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The existing connection and pool settings apply."
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "The existing MongoDB examples use the shared provider dependencies."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The existing MongoDB JSON configuration applies."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The existing provider catalog covers these modules."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "Dependency resolution and existing integration scenarios cover the behavior of this change."
+    },
+    "notes": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Carry the MongoDB Sync Driver 4.7.2 default into the prepared 1.0.0 release notes."
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Existing AppRook dependency declarations continue to work. Consumers that manage their own driver versions can keep their explicit Maven constraints."
+    }
+  }
+}
