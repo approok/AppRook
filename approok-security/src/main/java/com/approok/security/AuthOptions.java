@@ -35,6 +35,7 @@ public class AuthOptions implements Serializable {
 
 	private String expectedIssuer;
 	private String expectedAudience;
+	private volatile boolean rejectTokensWithoutExpiry;
 
 	/**
 	 * Provider type : 0: KeyStore, 1:Secret
@@ -72,12 +73,43 @@ public class AuthOptions implements Serializable {
 
 	/**
 	 * Decodes the JSON fields into a new configuration. Use a matching signing source and algorithm.
+	 * The JSON boolean {@code rejectTokensWithoutExpiry} defaults to {@code false} when
+	 * omitted. See {@link #setRejectTokensWithoutExpiry(boolean)} for the cutover procedure.
 	 * @param options JWT configuration fields
 	 * @return decoded mutable options
+	 * @throws IllegalArgumentException if {@code rejectTokensWithoutExpiry} is present
+	 *         with a non-boolean value
 	 */
 	public static AuthOptions of(JsonObject options) {
-		AuthOptions authOptions = Json.decodeValue(options.encode(), AuthOptions.class);
-		return authOptions;
+		if (options.containsKey("rejectTokensWithoutExpiry")
+				&& !(options.getValue("rejectTokensWithoutExpiry") instanceof Boolean)) {
+			throw new IllegalArgumentException("rejectTokensWithoutExpiry must be a boolean");
+		}
+		return Json.decodeValue(options.encode(), AuthOptions.class);
+	}
+
+	/**
+	 * {@return whether verification requires a signed expiration on legacy tokens}
+	 * @see #setRejectTokensWithoutExpiry(boolean)
+	 */
+	public boolean isRejectTokensWithoutExpiry() {
+		return rejectTokensWithoutExpiry;
+	}
+
+	/**
+	 * Enables rejection of previously issued tokens without a signed expiration.
+	 * This setting defaults to {@code false}. Upgrade every validator before setting
+	 * it to {@code true} on each validator. After the cutover, users whose existing
+	 * sessions have no signed expiration must sign in again. Issuance always requires
+	 * a signed expiration.
+	 * @param enabled true to require expiration, false for pre-cutover compatibility
+	 * @throws IllegalArgumentException if an enabled requirement would be disabled
+	 */
+	public synchronized void setRejectTokensWithoutExpiry(boolean enabled) {
+		if (rejectTokensWithoutExpiry && !enabled) {
+			throw new IllegalArgumentException("Cannot disable rejectTokensWithoutExpiry after cutover");
+		}
+		rejectTokensWithoutExpiry = enabled;
 	}
 
 	/** {@return the issuer to require on general JWTs, or null to leave issuer validation unconfigured} */

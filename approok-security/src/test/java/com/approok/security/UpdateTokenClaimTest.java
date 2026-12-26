@@ -13,6 +13,7 @@ import com.approok.security.type.Algorithms;
 import com.approok.security.type.TokenStatus;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
+import com.auth0.jwt.exceptions.InvalidClaimException;
 import org.junit.jupiter.api.Test;
 
 import javax.naming.OperationNotSupportedException;
@@ -25,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -34,6 +36,129 @@ class UpdateTokenClaimTest {
     private static final String ISSUER = "urn:test:issuer";
     private static final String AUDIENCE = "urn:test:audience";
     private final LocalTokenCache cache = new LocalTokenCache();
+
+    @Test
+    void cutoverRequiresAnExplicitBooleanAndDoesNotChangeIssuanceDefaults() {
+        assertFalse(AuthOptions.of(new JsonObject()).isRejectTokensWithoutExpiry());
+        assertFalse(AuthOptions.of(new JsonObject().put("rejectTokensWithoutExpiry", false)).isRejectTokensWithoutExpiry());
+        for (var value : List.of("true", 1, "false")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> AuthOptions.of(new JsonObject().put("rejectTokensWithoutExpiry", value)));
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> AuthOptions.of(new JsonObject("{\"rejectTokensWithoutExpiry\":null}")));
+        var options = AuthOptions.of(new JsonObject().put("rejectTokensWithoutExpiry", true));
+        assertTrue(options.isRejectTokensWithoutExpiry());
+        assertFalse(options.isManageTokens());
+        assertEquals(1, options.getTokenLifeTime());
+        assertThrows(IllegalArgumentException.class, () -> options.setRejectTokensWithoutExpiry(false));
+    }
+
+    @Test
+    void strictProviderRejectsUndatedTokensBeforeCacheAccessWithOrWithoutManagement() throws Exception {
+        for (boolean managed : List.of(false, true)) {
+            var provider = provider(managed);
+            provider.getAuthOptions().setExpectedIssuer(ISSUER);
+            provider.getAuthOptions().setExpectedAudience(AUDIENCE);
+            provider.getAuthOptions().setRejectTokensWithoutExpiry(true);
+            String legacy = signedToken(ISSUER, AUDIENCE);
+            int before = cache.queries;
+            var rejected = verify(provider, legacy);
+            assertFalse(rejected.isValid());
+            assertEquals(InvalidClaimException.class, rejected.getExceptionType());
+            assertFalse(updateLanguage(provider, legacy).isValid());
+            var logout = new ArrayList<AsyncResult<Void>>();
+            provider.revokeToken(legacy, logout::add);
+            assertEquals(1, logout.size());
+            assertTrue(logout.getFirst().failed());
+            if (managed) assertTrue(logout.getFirst().cause() instanceof InvalidClaimException);
+            else assertTrue(logout.getFirst().cause() instanceof OperationNotSupportedException);
+            assertEquals(before, cache.queries);
+            assertTrue(cache.store().isEmpty());
+            var fresh = issue(provider, null).result();
+            assertTrue(verify(provider, fresh.getToken()).isValid());
+            assertEquals(managed, updateLanguage(provider, fresh.getToken()).isValid());
+            assertThrows(IllegalArgumentException.class, () -> provider.setAuthOptions(new AuthOptions()));
+            assertFalse(verify(provider, legacy).isValid());
+        }
+    }
+
+    @Test
+    void strictVerificationKeepsSignatureAlgorithmIssuerAndAudienceChecks() throws Exception {
+        var verifier = provider(false);
+        verifier.getAuthOptions().setRejectTokensWithoutExpiry(true);
+        verifier.getAuthOptions().setExpectedIssuer(ISSUER);
+        verifier.getAuthOptions().setExpectedAudience(AUDIENCE);
+        String current = issue(verifier, null).result().getToken();
+        assertTrue(verify(verifier, current).isValid());
+        var differentAlgorithm = AuthOptions.secretAuothOptions(TEST_SECRET, Algorithms.HS384);
+        differentAlgorithm.setRejectTokensWithoutExpiry(true);
+        var independent = AuthOptions.secretAuothOptions(java.util.UUID.randomUUID().toString(), Algorithms.HS256);
+        independent.setRejectTokensWithoutExpiry(true);
+        assertEquals(com.auth0.jwt.exceptions.AlgorithmMismatchException.class,
+                verify(AbstractJWTAuthProvider.create(null, differentAlgorithm), current).getExceptionType());
+        assertEquals(com.auth0.jwt.exceptions.SignatureVerificationException.class,
+                verify(AbstractJWTAuthProvider.create(null, independent), current).getExceptionType());
+        var issuer = provider(false);
+        issuer.getAuthOptions().setExpectedAudience(AUDIENCE);
+        assertFalse(verify(verifier, issue(issuer, "urn:test:other").result().getToken()).isValid());
+        issuer.getAuthOptions().setExpectedAudience("urn:test:other");
+        assertFalse(verify(verifier, issue(issuer, ISSUER).result().getToken()).isValid());
+        var issued = new ArrayList<AsyncResult<Token>>();
+        verifier.generateToken(new JsonObject().put("otpToken", false), ISSUER, null, null, issued::add);
+        assertEquals(1, issued.size());
+        assertTrue(issued.getFirst().failed());
+    }
+
+    @Test
+    void mixedValidatorsKeepLegacyRevocationsAndSwitchIndependently() throws Exception {
+        var transitioning = provider(true);
+        var compatible = provider(true);
+        String legacy = signedToken();
+        assertTrue(verify(compatible, legacy).isValid());
+        assertTrue(updateLanguage(transitioning, legacy).isValid());
+        transitioning.getAuthOptions().setRejectTokensWithoutExpiry(true);
+        assertFalse(verify(transitioning, legacy).isValid());
+        assertFalse(updateLanguage(transitioning, legacy).isValid());
+        assertTrue(verify(compatible, legacy).isValid());
+        var revoked = new ArrayList<AsyncResult<Void>>();
+        compatible.revokeToken(legacy, revoked::add);
+        assertTrue(revoked.getFirst().succeeded());
+        var marker = cache.getValue("revoked:" + TOKEN_ID);
+        assertNotNull(marker);
+        assertFalse(verify(compatible, legacy).isValid());
+        assertFalse(updateLanguage(compatible, legacy).isValid());
+        compatible.getAuthOptions().setRejectTokensWithoutExpiry(true);
+        for (var reader : List.of(transitioning, compatible)) {
+            assertFalse(verify(reader, legacy).isValid());
+            assertTrue(verify(reader, issue(reader, null).result().getToken()).isValid());
+        }
+        assertSame(marker, cache.getValue("revoked:" + TOKEN_ID));
+    }
+
+    @Test
+    void pendingValidationAndClaimUpdateRespectCutoverBeforeCacheReply() throws Exception {
+        var provider = provider(true);
+        var waiting = new ArrayList<Runnable>();
+        provider.setActiveTokens(new LocalTokenCache() {
+            @Override
+            public void query(CacheQuery query, Handler<AsyncResult<EvalResult<QueueEntry<Token.Meta>>>> handler) {
+                waiting.add(() -> super.query(query, handler));
+            }
+        });
+        var results = new ArrayList<AsyncResult<Token>>();
+        provider.verifyToken(signedToken(), results::add);
+        provider.updateTokenClaim(signedToken(), new JsonObject().put("userLang", "tr"), null, null, results::add);
+        assertEquals(2, waiting.size());
+        provider.getAuthOptions().setRejectTokensWithoutExpiry(true);
+        waiting.forEach(Runnable::run);
+        assertEquals(2, results.size());
+        for (var result : results) {
+            assertTrue(result.succeeded());
+            assertFalse(result.result().isValid());
+        }
+        assertTrue(provider.getActiveTokens().store().isEmpty());
+    }
 
     @Test
     void disabledManagementRejectsUpdateBeforeVerificationOrCacheQuery() throws Exception {

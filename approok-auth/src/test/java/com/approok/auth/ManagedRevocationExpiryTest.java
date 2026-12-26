@@ -23,6 +23,7 @@ import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Future;
 import com.approok.core.async.Handler;
 import com.approok.core.cluster.ClusterConfig;
+import com.approok.core.eventbus.EventBusMessage;
 import com.approok.core.json.JsonObject;
 import com.approok.security.AuthOptions;
 import com.approok.security.CipherOptions;
@@ -189,6 +190,70 @@ class ManagedRevocationExpiryTest {
         assertNotNull(marker);
         assertNull(marker.getExpiresAt());
         assertFalse(verify(legacy).isValid());
+    }
+
+    private boolean validOnEventBus(String jwt) throws Exception {
+        var result = new CompletableFuture<EventBusMessage>();
+        app.eventBus().request(app.getAuthOptions().getTokenValidationAddress(),
+                new JsonObject().put("token", jwt).put("path", "/auth/check"), result::complete);
+        var response = result.get(5, TimeUnit.SECONDS);
+        assertTrue(response.succeeded());
+        return response.getPayload().toJsonObject().getBoolean("valid");
+    }
+
+    @Test
+    void sessionValidationFollowsCutoverAndRetainsLegacyRevocationsAcrossProviderChanges() throws Exception {
+        start(true);
+        String legacy = JWT.create().withHeader(Map.of("id", UUID.randomUUID().toString()))
+                .withClaim("claim", new JsonObject().put("otpToken", false).put("userId", "legacy").encode())
+                .sign(Algorithm.HMAC256(secret));
+        String oldId = UUID.randomUUID().toString();
+        String revoked = JWT.create().withHeader(Map.of("id", oldId))
+                .withClaim("claim", new JsonObject().put("otpToken", false).put("userId", "old").encode())
+                .sign(Algorithm.HMAC256(secret));
+        var cache = app.getAuthProvider().getActiveTokens();
+        var fresh = issue("timed", Instant.now().plusSeconds(180));
+        assertTrue(validOnEventBus(legacy));
+        revoke(revoked);
+        assertFalse(validOnEventBus(revoked));
+        var marker = cache.getValue("revoked:" + oldId);
+        assertNotNull(marker);
+        var prior = app.getAuthProvider();
+        var strict = AuthOptions.secretAuothOptions(secret, Algorithms.HS256, true, 0);
+        strict.setRejectTokensWithoutExpiry(true);
+        app.setAuthOptions(strict);
+        app.changeAuthProvider(new JWTAuthProviderImpl());
+        assertNotSame(prior, app.getAuthProvider());
+        var oldResults = new ArrayList<AsyncResult<Token>>();
+        prior.verifyToken(legacy, oldResults::add);
+        assertFalse(oldResults.getFirst().result().isValid());
+        app.tick();
+        assertSame(marker, cache.getValue("revoked:" + oldId));
+        assertFalse(validOnEventBus(legacy));
+        assertFalse(validOnEventBus(revoked));
+        assertTrue(validOnEventBus(fresh.getToken()));
+        revoke(fresh.getToken());
+        assertFalse(validOnEventBus(fresh.getToken()));
+        app.getAuthOptions().setForceSingleToken(true);
+        var first = issue("renew", Instant.now().plusSeconds(60));
+        var replacement = issue("renew", Instant.now().plusSeconds(60));
+        assertFalse(validOnEventBus(first.getToken()));
+        assertTrue(validOnEventBus(replacement.getToken()));
+        assertFalse(validOnEventBus(legacy));
+    }
+
+    @Test
+    void statelessSessionValidationAlsoRequiresExpiryAfterCutover() throws Exception {
+        start(false);
+        String legacy = JWT.create().withHeader(Map.of("id", UUID.randomUUID().toString()))
+                .withClaim("claim", new JsonObject().put("otpToken", false).encode())
+                .sign(Algorithm.HMAC256(secret));
+        assertTrue(validOnEventBus(legacy));
+        app.getAuthOptions().setRejectTokensWithoutExpiry(true);
+        assertFalse(validOnEventBus(legacy));
+        assertTrue(validOnEventBus(issue("current", Instant.now().plusSeconds(60)).getToken()));
+        assertNull(app.getAuthProvider().getActiveTokens());
+        assertTrue(app.ticks.isEmpty());
     }
 
     @Test

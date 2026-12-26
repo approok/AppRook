@@ -18,6 +18,16 @@ Use PBKDF2 for password sign-in. To migrate legacy MD5 accounts, set a deadline 
 
 For the general JWT provider, set `authOptions.expectedIssuer` to require an exact `iss` match and `authOptions.expectedAudience` to require the configured value in `aud`. The options are independent and apply to token verification and managed claim updates. AuthApp includes configured values when signing new tokens. If the options are omitted, existing token handling continues. When enabling the checks, apply the same settings to issuing and validating instances. Clients whose tokens lack the expected claims must sign in again. To retain the existing AuthApp issuer, set `expectedIssuer` to `wilabsAuth`.
 
+### Retire session tokens without an expiration
+
+New AppRook session tokens always require a signed expiration. The `authOptions.rejectTokensWithoutExpiry` JSON boolean controls verification of older tokens. It defaults to `false`. No date or software upgrade enables it automatically.
+
+1. Upgrade every AuthApp and every embedded or standalone JWT validator. Keep the setting absent during the rollout. Preserve existing revocation records. For managed logout, all validators must continue to use the same managed token cache.
+2. Once every validator supports the option, set `rejectTokensWithoutExpiry` to `true` in each validator's `authOptions`, or call `AuthOptions.setRejectTokensWithoutExpiry(true)` in Java. Keep this setting in restart configurations. An active validator rejects a reload that would disable the requirement.
+3. Drain old instances and outstanding requests. Confirm each validator rejects an undated token and still accepts an eligible timed token before declaring the cutover complete. Users with undated sessions must sign in again. Updating a claim or completing an OTP challenge cannot extend an undated session after cutover.
+
+The setting applies with either value of `manageTokens`. It does not enable server-side logout for stateless sessions. AuthApp periodically removes expired revocations for timed tokens. It retains undated revocations even after local cutover because another validator may still need them. A restart with an old configuration can restore legacy acceptance.
+
 ### Select an explicit cipher transformation
 
 AuthApp and the cipher CLI support `cipherOptions.useConfiguredTransformation`. When this setting is absent or `false`, they use the same JCA lookup by `algorithm` as 0.1.0. An existing `transformation` value alone does not change how data is read or written. With `true`, use `algorithm: "RSA"`, a 2048-bit RSA key, and an explicit provider-supported transformation. Supported forms are `RSA/ECB/PKCS1Padding` and `RSA/ECB/OAEPWithSHA-<bits>AndMGF1Padding` with `bits` set to `1`, `224`, `256`, or `384`.

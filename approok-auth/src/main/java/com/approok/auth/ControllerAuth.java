@@ -130,7 +130,7 @@ public class ControllerAuth extends AbstractController {
 									Token token = handlerVerifyToken.result();
 									AuthApplication aa = authApplicationOrNull();
 									if (aa != null && aa.getAuthApplicationSPI() != null) {
-										aa.getAuthApplicationSPI().tokenValidated(token, token.isValid(), hndlrSpiVld -> {
+										aa.validateWithSpi(token, hndlrSpiVld -> {
 											if (hndlrSpiVld.succeeded()) {
 												sendTokenValidateResponse(hndlrSpiVld.result(),
 														response);
@@ -242,8 +242,10 @@ public class ControllerAuth extends AbstractController {
 						Buffer.buffer(token.getClaim()).toJsonObject().getValue("userName").toString());
 				jsonObjectResult.put("userLang", token.getClaimAsJsonObject()
 						.getString("userLang", application().lang().locale().toLanguageTag()).toString());
-				jsonObjectResult.put("expiresAt", token.getExpiresAt().toInstant().toString());
-				jsonObjectResult.put("issuedAt", token.getIssuedAt().toInstant().toString());
+				var expiresAt = token.getExpiresAt();
+				var issuedAt = token.getIssuedAt();
+				jsonObjectResult.put("expiresAt", expiresAt == null ? null : expiresAt.toInstant().toString());
+				jsonObjectResult.put("issuedAt", issuedAt == null ? null : issuedAt.toInstant().toString());
 				jsonObjectResult.put("useCount", token.getUseCount());
 				HttpUtil.endResponse(response, HttpResponseStatus.OK, jsonObjectResult);
 			} else {
