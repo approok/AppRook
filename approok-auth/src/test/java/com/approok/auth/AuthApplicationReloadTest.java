@@ -81,6 +81,23 @@ class AuthApplicationReloadTest {
     }
 
     @Test
+    void cutoverSurvivesIncompleteReloadAndProviderReplacement() throws Exception {
+        var active = app.getAuthOptions();
+        active.setRejectTokensWithoutExpiry(true);
+        for (var settings : new JsonObject[] { new JsonObject(), new JsonObject().put("rejectTokensWithoutExpiry", false) }) {
+            var result = new CompletableFuture<AsyncResult<Boolean>>();
+            app.runConfiguration(update(settings), result::complete);
+            var failure = result.get(3, TimeUnit.SECONDS);
+            assertTrue(failure.failed());
+            assertTrue(failure.cause().getMessage().contains("rejectTokensWithoutExpiry"));
+            assertSame(active, app.getAuthOptions());
+        }
+        assertThrows(IllegalArgumentException.class, () -> app.setAuthProvider(new JWTAuthProviderImpl()));
+        assertThrows(IllegalArgumentException.class, () -> app.setAuthOptions(new AuthOptions()));
+        assertTrue(app.getAuthOptions().isRejectTokensWithoutExpiry());
+    }
+
+    @Test
     void signingSuccessDoesNotPublishPartialStateWhenLegacyStoreIsMissing() throws Exception {
         var options = AuthOptions.secretAuothOptions(UUID.randomUUID().toString(), Algorithms.HS256);
         var input = new JsonObject(Json.encode(options));

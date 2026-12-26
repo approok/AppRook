@@ -87,6 +87,8 @@ public interface AuthApplicationSPI {
 
 	/**
 	 * Observes the provider's verification outcome and can supply a token result.
+	 * A rejection cannot be promoted to a valid session. After the expiration cutover,
+	 * both the verified token and a valid replacement must have an expiration.
 	 * @param token token returned by verification
 	 * @param isValid provider's validity decision
 	 * @param handler supplies the accepted token or a failure

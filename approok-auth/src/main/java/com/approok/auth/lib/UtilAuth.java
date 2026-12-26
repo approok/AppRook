@@ -100,8 +100,14 @@ public class UtilAuth {
 							String key = new String((byte[]) user.getOtpKey().getValue());
 							String systemOTPCode = UtilOTP.getOTPCode(key);
 
-							context.getAuthProvider().verifyToken(auth.getString("token"), hndlrVldtTkn -> {
+							// WebSecurity stores the signed input separately from the decoded token.
+							String signed = auth.containsKey("raw") ? auth.getString("raw") : auth.getString("token");
+							context.getAuthProvider().verifyToken(signed, hndlrVldtTkn -> {
 								if (hndlrVldtTkn.succeeded()) {
+									if (hndlrVldtTkn.result() == null || !hndlrVldtTkn.result().isValid()) {
+										HttpUtil.endResponse(response, HttpResponseStatus.UNAUTHORIZED, "Invalid token");
+										return;
+									}
 									if (UtilOTP.matchesCode(systemOTPCode, otpCode)) {
 										doAuthenticate(context, loginRequest, false, routingContext, user, true);
 									} else {

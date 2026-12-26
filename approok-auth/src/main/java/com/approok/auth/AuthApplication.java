@@ -47,7 +47,7 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 
 	private static final long serialVersionUID = -3408818854266846933L;
 	/** Authentication and token settings. */
-	private AuthOptions authOptions;
+	private volatile AuthOptions authOptions;
 	/** Cipher options. */
 	private CipherOptions cipherOptions;
 	/** Auth provider. */
@@ -146,6 +146,7 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 			}
 		}
 		AuthOptions options = AuthOptions.of(auth.getJsonObject("authOptions"));
+		requireCompatibleExpiry(options);
 		requireValidationAddress(options);
 		var provider = AbstractJWTAuthProvider.create(this, options, getUserRepository());
 		CipherOptions settings = getCipherOptions();
@@ -336,7 +337,7 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 			if (handlerValidate.succeeded()) {
 
 				if (getAuthApplicationSPI() != null) {
-					getAuthApplicationSPI().tokenValidated(handlerValidate.result(), handlerValidate.result().isValid(), hndlrSpiVld -> {
+					validateWithSpi(handlerValidate.result(), hndlrSpiVld -> {
 						if (hndlrSpiVld.succeeded()) {
 							replyValidateTokenRequest(request, hndlrSpiVld.result());
 						} else {
@@ -349,6 +350,30 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 			} else {
 				request.replyFail(handlerValidate.cause());
 			}
+		});
+	}
+
+	// The SPI observes rejections, but cannot turn a rejected credential into a valid session.
+	void validateWithSpi(Token verified, Handler<AsyncResult<Token>> handler) {
+		boolean valid = verified.isValid();
+		boolean hasExpiry = verified.getExpiresAt() != null;
+		getAuthApplicationSPI().tokenValidated(verified, valid, result -> {
+			if (result.failed()) {
+				handler.handle(result);
+				return;
+			}
+			Token candidate = result.result();
+			if (candidate == null) {
+				handler.handle(Future.failedFuture("Invalid token"));
+				return;
+			}
+			boolean missingExpiry = getAuthOptions().isRejectTokensWithoutExpiry()
+					&& (!hasExpiry || candidate.getExpiresAt() == null);
+			if (candidate.isValid() && (!valid || missingExpiry)) {
+				handler.handle(Future.failedFuture("Invalid token"));
+				return;
+			}
+			handler.handle(result);
 		});
 	}
 
@@ -420,7 +445,8 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 	 *
 	 * @param authProvider new auth provider
 	 */
-	public void setAuthProvider(AbstractJWTAuthProvider authProvider) {
+	public synchronized void setAuthProvider(AbstractJWTAuthProvider authProvider) {
+		requireCompatibleExpiry(authProvider == null ? null : authProvider.getAuthOptions());
 		this.authProvider = authProvider;
 	}
 
@@ -443,7 +469,7 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 
 			}
 
-			this.authProvider = authProvider;
+			setAuthProvider(authProvider);
 		} catch (Exception e) {
 			throw e;
 		}
@@ -453,8 +479,20 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 	 * Stores authentication settings read when initializing the auth service.
 	 * @param authOptions signing settings and login policy
 	 */
-	public void setAuthOptions(AuthOptions authOptions) {
+	public synchronized void setAuthOptions(AuthOptions authOptions) {
+		requireCompatibleExpiry(authOptions);
 		this.authOptions = authOptions;
+	}
+
+	private void requireCompatibleExpiry(AuthOptions next) {
+		if (next != null && next.isRejectTokensWithoutExpiry()) return;
+		var provider = authProvider;
+		AuthOptions current = provider == null ? null : provider.getAuthOptions();
+		AuthOptions configured = authOptions;
+		if ((configured != null && configured.isRejectTokensWithoutExpiry())
+				|| (current != null && current.isRejectTokensWithoutExpiry())) {
+			throw new IllegalArgumentException("Cannot disable rejectTokensWithoutExpiry after cutover");
+		}
 	}
 
 	/**

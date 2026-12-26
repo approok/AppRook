@@ -23,7 +23,7 @@ import java.util.Map.Entry;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTCreator.Builder;
 import com.auth0.jwt.algorithms.Algorithm;
-import com.auth0.jwt.JWTVerifier;
+import com.auth0.jwt.exceptions.InvalidClaimException;
 import com.auth0.jwt.exceptions.JWTVerificationException;
 import com.auth0.jwt.exceptions.TokenExpiredException;
 import com.auth0.jwt.interfaces.DecodedJWT;
@@ -55,7 +55,7 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 	}
 
 	private QueueCache<Token.Meta> activeTokens;
-	private AuthOptions authOptions;
+	private volatile AuthOptions authOptions;
 
 	/** Algorithm name. */
 	protected Algorithm mAlgorithm;
@@ -201,9 +201,7 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 			if (!getAuthOptions().isManageTokens()) {
 				throw new OperationNotSupportedException("updateTokenClaim requires manageTokens=true");
 			}
-			JWTVerifier verifier = verifier();
-			DecodedJWT decodedJWT;
-			decodedJWT = verifier.verify(token);
+			DecodedJWT decodedJWT = verifySignedToken(token);
 
 			// TODO change other possible properties in the claim
 			Token tokenObj = tokenFromJwt(decodedJWT);
@@ -247,10 +245,9 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 	public void verifyToken(String token, JsonArray requestIps, String requestClient,
 			Handler<AsyncResult<Token>> handler) {
 		try {
-			JWTVerifier verifier = verifier();
 			DecodedJWT decodedJWT;
 			try {
-				decodedJWT = verifier.verify(token);
+				decodedJWT = verifySignedToken(token);
 			} catch (Exception e) {
 				handler.handle(Future.succeededFuture(Token.inValidToken(e)));
 				return;
@@ -361,7 +358,8 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 		return "revoked:" + id;
 	}
 
-	private static Token.Meta managedMetadata(EvalResult<QueueEntry<Token.Meta>> result, Token token) {
+	private Token.Meta managedMetadata(EvalResult<QueueEntry<Token.Meta>> result, Token token) {
+		requireExpiration(token.getExpiresAt());
 		// The cache lookup can finish after verification and removal of the expired marker.
 		if (Token.pastExpiry(token.getExpiresAt())) {
 			throw new TokenExpiredException("Token has expired");
@@ -391,7 +389,7 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 			return;
 		}
 		try {
-			Token.Meta revoked = tokenFromJwt(verifier().verify(token)).getMeta();
+			Token.Meta revoked = tokenFromJwt(verifySignedToken(token)).getMeta();
 			if (revoked.getId() == null || revoked.getId().isBlank()) {
 				throw new JWTVerificationException("Invalid token");
 			}
@@ -404,7 +402,7 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 		}
 	}
 
-	private JWTVerifier verifier() {
+	private DecodedJWT verifySignedToken(String token) {
 		var verification = JWT.require(mAlgorithm);
 		String issuer = getAuthOptions().getExpectedIssuer();
 		if (issuer != null) {
@@ -414,7 +412,19 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 		if (audience != null) {
 			verification.withAudience(audience);
 		}
-		return verification.build();
+		DecodedJWT verified = verification.build().verify(token);
+		requireExpiration(verified.getExpiresAt());
+		return verified;
+	}
+
+	private void requireExpiration(Date expiry) {
+		if (expiry != null) return;
+		// A managed lookup may finish on the previous provider after an Auth reload.
+		AuthOptions current = getContext() instanceof AuthContext owner ? owner.getAuthOptions() : null;
+		if (getAuthOptions().isRejectTokensWithoutExpiry()
+				|| (current != null && current.isRejectTokensWithoutExpiry())) {
+			throw new InvalidClaimException("Token expiration is required");
+		}
 	}
 
 	private Token tokenFromJwt(DecodedJWT decodedJWT) throws Exception {
@@ -620,8 +630,13 @@ public abstract class AbstractJWTAuthProvider extends AbstractAuthProvider {
 	 * Sets the authentication and token settings.
 	 *
 	 * @param authOptions authentication and token settings
+	 * @throws IllegalArgumentException if the replacement disables the expiration requirement
 	 */
-	public void setAuthOptions(AuthOptions authOptions) {
+	public synchronized void setAuthOptions(AuthOptions authOptions) {
+		if (this.authOptions != null && this.authOptions.isRejectTokensWithoutExpiry()
+				&& (authOptions == null || !authOptions.isRejectTokensWithoutExpiry())) {
+			throw new IllegalArgumentException("Cannot disable rejectTokensWithoutExpiry after cutover");
+		}
 		this.authOptions = authOptions;
 	}
 
