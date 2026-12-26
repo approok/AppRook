@@ -1,5 +1,6 @@
 package com.approok.security.user;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -18,6 +19,8 @@ import com.approok.security.type.SecureObjectType;
 public abstract class UserRepository {
 
 	private volatile List<User> users;
+
+	private volatile Instant legacyPasswordUpgradeUntil;
 
 	private Context context;
 
@@ -237,10 +240,24 @@ public abstract class UserRepository {
 		this.users = users;
 	}
 
+	/** {@return the deadline for legacy MD5 upgrades, or null when disabled} */
+	public Instant getLegacyPasswordUpgradeUntil() {
+		return legacyPasswordUpgradeUntil;
+	}
+
+	/**
+	 * Allows legacy password upgrades until the supplied instant. A null value disables them.
+	 * An upgrade requires a successful conditional write of a PBKDF2 verifier.
+	 * @param deadline exclusive upgrade deadline
+	 */
+	public void setLegacyPasswordUpgradeUntil(Instant deadline) {
+		this.legacyPasswordUpgradeUntil = deadline;
+	}
+
 	/**
 	 * Allows upgrades of local records. Persistent repositories (including write-through
 	 * caches) should override this and {@link #compareAndSetPassword} together.
-	 * A read-only repository can return false and continue verifying legacy records.
+	 * Return false for a read-only repository. Accounts with legacy verifiers then need a password reset.
 	 * @param user matched user
 	 * @return whether this repository can conditionally replace the user's verifier
 	 */

@@ -20,6 +20,7 @@ final class Pbkdf2Password {
 	private static final Pattern FORMAT = Pattern.compile(Pattern.quote(PREFIX)
 			+ "([A-Za-z0-9+/]{22}==)\\$([A-Za-z0-9+/]{43}=)");
 	private static final SecureRandom RANDOM = new SecureRandom();
+	private static final byte[] DUMMY_SALT = new byte[SALT_BYTES];
 
 	private Pbkdf2Password() {}
 
@@ -32,6 +33,11 @@ final class Pbkdf2Password {
 
 	static boolean valid(String encoded) {
 		return encoded != null && FORMAT.matcher(encoded).matches();
+	}
+
+	/** Applies the current verifier cost when there is no usable PBKDF2 record. */
+	static void consumeVerificationWork(String password) {
+		Arrays.fill(derive(password == null ? "" : password, DUMMY_SALT), (byte) 0);
 	}
 
 	static boolean matches(String password, String encoded) {

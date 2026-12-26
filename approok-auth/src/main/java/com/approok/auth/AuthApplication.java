@@ -5,11 +5,13 @@ import java.security.KeyStore;
 import java.security.KeyStore.PrivateKeyEntry;
 import java.security.cert.Certificate;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 import com.approok.cache.CacheConfig;
 import com.approok.cache.CacheGroup;
 import com.approok.cache.QueueCacheConfig;
 import com.approok.cache.SystemCache;
+import com.approok.cache.query.expr.Q;
 import com.approok.core.app.WiApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.app.WiLabsConfig;
@@ -51,6 +53,7 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 	/** Auth provider. */
 	private volatile AbstractJWTAuthProvider authProvider;
 	private transient volatile Consumer sessionValidator;
+	private transient boolean revocationCleanupScheduled;
 	/** Captcha provider. */
 	private CaptchaProvider captchaProvider;
 	/** Captcha type. */
@@ -243,6 +246,12 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 				getAuthProvider().setActiveTokens(hnlrQc);
 				logger().info(SystemCache.CACHE_SYSTEM_AUTH_PROVIDER_MANAGED_TOKENS + " -> initialized.");
 			});
+			// Activation is synchronized. Keep one context-owned task across provider reloads.
+			if (!revocationCleanupScheduled) {
+				long interval = TimeUnit.MINUTES.toMillis(1);
+				periodic(ignored -> runOnWorker(tick -> removeExpiredRevocations()), interval, interval);
+				revocationCleanupScheduled = true;
+			}
 		}
 
 		CacheConfig< Captcha> cacheConfigCaptcha = new CacheConfig< Captcha>(
@@ -268,6 +277,15 @@ public class AuthApplication extends RestAPIApplication implements AuthContext {
 		caching().createOrGetCache(cacheConfigOtp, hnlrCache -> {
 			logger().info(SystemCache.CACHE_SYSTEM_AUTH_PROVIDER_OTP + " -> initialized.");
 		});
+	}
+
+	private void removeExpiredRevocations() {
+		var tokens = caching().getCache(SystemCache.CACHE_SYSTEM_AUTH_PROVIDER_MANAGED_TOKENS);
+		if (tokens == null || !id().equals(tokens.getPrimaryNodeId())) return;
+
+		// Evaluate the current entry at each store, including after a retry or primary change.
+		tokens.remove(Q.and(Q.key().startsWith("revoked:", true), Q.val("value.expiredRevocation").eq(true)).end())
+				.onFailure(error -> logger().warn("Managed token cleanup failed. Will retry on the next pass."));
 	}
 
 	private static boolean usesExplicitTransformation(CipherOptions options) {

@@ -37,20 +37,22 @@ public interface AuthProvider {
 
 	/**
 	 * Uses the candidate record's username and password text as credentials.
-	 * Stored MD5 and PBKDF2 records cannot serve as candidate credentials.
+	 * Stored verifiers and reversible OTP material cannot serve as candidate credentials.
 	 * @param user candidate containing both credential fields
 	 * @param handler receives the matched repository user or a failure
 	 */
 	default void authenticate(User user, Handler<AsyncResult<User>> handler) {
 		try {
 			SecureObject candidate = user.getPassword();
-			if (candidate.getType() == SecureObjectType.MD5 || candidate.getType() == SecureObjectType.PBKDF2) {
-				handler.handle(Future.failedFuture("A candidate password is required"));
+			if (candidate == null || candidate.getType() == SecureObjectType.MD5
+					|| candidate.getType() == SecureObjectType.PBKDF2 || candidate.getType() == SecureObjectType.HASHED
+					|| candidate.getType() == SecureObjectType.BASE64) {
+				handler.handle(Future.failedFuture("authentication failed"));
 				return;
 			}
 			authenticate(user.getUserName(), candidate.getValueAsString(), handler);
 		} catch (Exception e) {
-			handler.handle(Future.failedFuture(e));
+			handler.handle(Future.failedFuture("authentication failed"));
 		}
 
 	}

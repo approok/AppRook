@@ -1,6 +1,7 @@
 package com.approok.security;
 
 import java.io.Serializable;
+import java.time.Instant;
 import java.util.Date;
 import java.util.LinkedHashMap;
 
@@ -412,6 +413,11 @@ public class Token implements Serializable {
 		return builder.toString();
 	}
 
+	// Keep the entire signed expiration second. A legacy token may have no expiration.
+	static boolean pastExpiry(Date expiration) {
+		return expiration != null && expiration.toInstant().getEpochSecond() < Instant.now().getEpochSecond();
+	}
+
 	/** {@return the management metadata derived from this token and its application claim} */
 	public Meta getMeta() {
 		Meta meta = new Meta();
@@ -478,6 +484,12 @@ public class Token implements Serializable {
 
 		/** OTP token. */
 		private boolean otpToken = false;
+
+		// Read by the managed cache's removal predicate, never serialized as token state.
+		@JsonIgnore
+		boolean isExpiredRevocation() {
+			return status == TokenStatus.DELETED && pastExpiry(expiresAt);
+		}
 
 		/** {@return the status} */
 		public TokenStatus getStatus() {
