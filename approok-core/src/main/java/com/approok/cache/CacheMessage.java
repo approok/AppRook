@@ -3,12 +3,15 @@ package com.approok.cache;
 import java.util.List;
 import java.util.Map.Entry;
 
+import org.apache.commons.lang3.SerializationUtils;
+
 import com.approok.cache.query.expr.CacheQuery;
 import com.approok.core.Context;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.json.Json;
 import com.approok.core.message.AbstractInteractMessage;
+import com.approok.core.telemetry.WiTelemetryMessage;
 import com.approok.core.type.TcpMessageCode;
 
 /**
@@ -26,7 +29,7 @@ public class CacheMessage<V> extends AbstractInteractMessage {
 	/** Cache type. */
 	private Class<? super WiCache<V>> cacheType;
 	/** Value. */
-	private V value;
+	private Object value;
 	/** Key. */
 	private Object key;
 	// Retained for reading older outbox records; new copies carry only the JSON payload.
@@ -246,19 +249,62 @@ public class CacheMessage<V> extends AbstractInteractMessage {
     // Check the separate operation streams before persisting a handoff in the local journal.
     Object handoffResponse() {
         if (value instanceof CachePrimaryHandoff.Batch batch) {
+            if (TelemetryCacheWire.NAME.equals(cacheName)) {
+                return TelemetryCacheWire.mapPending(batch, bytes -> {
+                    CacheMessage<?> operation = handoffOperation(bytes);
+                    operation.value = operation.getValue();
+                    return SerializationUtils.serialize(operation);
+                });
+            }
             for (var pending : batch.pending()) {
-                if (!(deserializeBody(pending.message()) instanceof CacheMessage<?>)) {
-                    throw new IllegalArgumentException("Expected a cache operation in the handoff");
-                }
+                handoffOperation(pending.message());
             }
         }
         return value;
     }
 
+    private CacheMessage<?> handoffOperation(byte[] bytes) {
+        if (deserializeBody(bytes) instanceof CacheMessage<?> operation) return operation;
+        throw new IllegalArgumentException("Expected a cache operation in the handoff");
+    }
+
+    @Override
+    public Buffer serialize() {
+        if (!TelemetryCacheWire.NAME.equals(cacheName)) return super.serialize();
+        if (!TelemetryCacheWire.isBuiltInRecord(value) && !(value instanceof CachePrimaryHandoff.Batch)) {
+            return super.serialize();
+        }
+        // Persisted queue and journal entries still use ordinary message copies.
+        CacheMessage<V> transport = copy();
+        transport.value = value instanceof CachePrimaryHandoff.Batch batch
+                ? TelemetryCacheWire.mapPending(batch, CacheMessage::encodePending)
+                : TelemetryCacheWire.encode(value);
+        return Buffer.buffer(SerializationUtils.serialize(transport));
+    }
+
+    private static byte[] encodePending(byte[] bytes) {
+        CacheMessage<?> operation = CacheJournalInput.deserialize(bytes);
+        Buffer transport = operation.serialize();
+        try {
+            return transport.getBytes();
+        } finally {
+            transport.release();
+        }
+    }
+
 	/** {@return the value} */
+	@SuppressWarnings("unchecked")
 	public V getValue() {
-		return value;
+		return (V) (TelemetryCacheWire.NAME.equals(cacheName) ? TelemetryCacheWire.decode(value) : value);
 	}
+
+    Object valueForPut() {
+        Object decoded = getValue();
+        if (TelemetryCacheWire.NAME.equals(cacheName) && !(decoded instanceof WiTelemetryMessage)) {
+            throw new IllegalArgumentException("Expected a telemetry cache record");
+        }
+        return decoded;
+    }
 
 	/**
 	 * Sets the value.

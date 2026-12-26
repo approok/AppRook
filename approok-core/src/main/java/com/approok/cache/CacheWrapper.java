@@ -198,7 +198,9 @@ public abstract class CacheWrapper<V> implements WiCache<V> {
                         if (event.failed()) { handler.handle(Future.failedFuture(event.cause())); return; }
 						if (!event.succeeded()) return;
 						try {
-							EvalResult<V> evalResult = readResponsePayload(event);
+							EvalResult<?> transport = readResponsePayload(event);
+							EvalResult<V> evalResult = (EvalResult<V>) (TelemetryCacheWire.NAME.equals(getName())
+									? TelemetryCacheWire.mapRows(transport, TelemetryCacheWire::decode) : transport);
 							handler.handle(Future.succeededFuture(evalResult));
 						} catch (Exception e) {
 							handler.handle(Future.failedFuture(e));
@@ -782,10 +784,12 @@ public abstract class CacheWrapper<V> implements WiCache<V> {
         byte[] receipt = null;
         V previousValue = null;
         V storedValue = null;
+        Object incomingValue = null;
         long oldBytes = previous == null || previous.removedKeys() == null ? 0 : previous.removedKeys().length;
         if (message.getCode() == TcpMessageCode.TCP_COM_CACHE_PUT) {
-            java.util.Objects.requireNonNull(message.getKey()); java.util.Objects.requireNonNull(message.getValue());
-            storedValue = normalizedValue(message.getValue());
+            java.util.Objects.requireNonNull(message.getKey());
+            incomingValue = java.util.Objects.requireNonNull(message.valueForPut());
+            storedValue = normalizedValue(incomingValue);
         } else if (message.getCode() == TcpMessageCode.TCP_COM_CACHE_REMOVE) {
             removed = message.isReplicationSnapshotClear() ? List.of()
                     : matchingRemovalKeys(java.util.Objects.requireNonNull(message.getQuery()));
@@ -804,7 +808,7 @@ public abstract class CacheWrapper<V> implements WiCache<V> {
         replicationReceiptBytes += (receipt == null ? 0 : receipt.length) - oldBytes;
         message.setDurableReceipt(durableStore != null);
         if (message.getCode() == TcpMessageCode.TCP_COM_CACHE_PUT)
-            notifyPut(message.getKey(), previousValue, message.getValue());
+            notifyPut(message.getKey(), previousValue, incomingValue);
         return removed;
     }
 

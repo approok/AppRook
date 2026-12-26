@@ -76,9 +76,10 @@
     },
     "migration": {
       "state": "ready",
-      "note": "Register the same application classes on each member and test both directions before upgrading. Configure mutual TLS in production.",
+      "note": "Register the same application classes on each member and retain the message filter and mutual TLS requirements. The previous telemetry reader receives the new JSON payload as bytes and cannot reconstruct the typed record. Run all readers and writers of the shared telemetry cache on the same version. Pause telemetry, drain pending work and switch those members together. Verify startup and restart. For rollback, stop telemetry and restore all members with the previous version, matching configuration and compatible data. Keep new-format data isolated from the previous readers.",
       "files": [
-        "SECURITY.md"
+        "SECURITY.md",
+        "docs/developer/migrate-to-1.0.0.md"
       ]
     }
   }
