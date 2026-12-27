@@ -10,7 +10,7 @@ public class ManagementService {
 
 	private final WiApplication parentApp;
 	private final ManagementConfig config;
-	private WiTelemetryCollectorService telemetryCollector;
+	private AppRookTelemetryCollectorService telemetryCollector;
 
 	/**
 	 * Stores the parent application and its management configuration.
@@ -31,7 +31,7 @@ public class ManagementService {
 			handler.handle(Future.succeededFuture());
 			return;
 		}
-		telemetryCollector = new WiTelemetryCollectorService(parentApp, config);
+		telemetryCollector = new AppRookTelemetryCollectorService(parentApp, config);
 		telemetryCollector.init(handler);
 	}
 

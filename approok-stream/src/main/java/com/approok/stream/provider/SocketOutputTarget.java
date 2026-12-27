@@ -16,7 +16,7 @@ import com.approok.core.socket.spi.CommTimeoutException;
 import com.approok.core.socket.tcp.NetworkClientConfig;
 import com.approok.core.telemetry.StreamTransferDiagnostics;
 import com.approok.core.telemetry.StreamTransferDiagnostics.Outcome;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.stream.chain.AbstractChain;
 import com.approok.stream.chain.ChainLink;
 import com.approok.stream.socket.ChainLinkSocket;
@@ -68,7 +68,7 @@ public class SocketOutputTarget extends AbstractOutputTarget<SocketChannel> {
 	 */
 	public SocketOutputTarget(Context context, String chainId, SocketAddress remoteAddress,
 			NetworkClientConfig networkConfig, boolean decompress) {
-		super(WiUUID.timeBasedUUID().toString(), chainId, decompress);
+		super(AppRookUUID.timeBasedUUID().toString(), chainId, decompress);
 		this.networkConfig=networkConfig;
 		this.streamClient = new StreamClient(context, networkConfig);
 		this.streamClient.setRemoteAddress(remoteAddress);
@@ -101,7 +101,7 @@ public class SocketOutputTarget extends AbstractOutputTarget<SocketChannel> {
 	 * @param decompress chunk decompression setting
 	 */
 	public SocketOutputTarget(Context context, String chainId, SocketAddress remoteAddress, boolean decompress) {
-		super(WiUUID.timeBasedUUID().toString(), chainId, decompress);
+		super(AppRookUUID.timeBasedUUID().toString(), chainId, decompress);
 		this.networkConfig = new NetworkClientConfig();
 		this.networkConfig.setEventLoopGroupThreads(1);
 		this.streamClient = new StreamClient(context, networkConfig);

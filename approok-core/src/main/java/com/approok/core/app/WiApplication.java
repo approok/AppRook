@@ -15,19 +15,19 @@ import com.approok.core.eventbus.EventBusConfig;
 import com.approok.core.json.JsonObject;
 import com.approok.core.log.DrainableLogOutputProvider;
 import com.approok.core.log.FileLogOutputProvider;
+import com.approok.core.telemetry.AppRookClusterTelemetryProducer;
+import com.approok.core.telemetry.AppRookTelemetry;
+import com.approok.core.telemetry.AppRookTelemetryType;
+import com.approok.core.telemetry.RuntimeTracer;
+import com.approok.core.telemetry.WiTelemetryConfig;
 import com.approok.core.tls.JksConfig;
 import com.approok.core.tls.KeyStoreConfig;
 import com.approok.core.tls.PfxConfig;
 import com.approok.core.tls.SSLEngineConfig;
 import com.approok.core.type.DiscoveryType;
 import com.approok.core.utils.ANSI;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.core.utils.StartupBanner;
-import com.approok.core.utils.WiUUID;
-import com.approok.core.telemetry.RuntimeTracer;
-import com.approok.core.telemetry.WiClusterTelemetryProducer;
-import com.approok.core.telemetry.WiTelemetry;
-import com.approok.core.telemetry.WiTelemetryConfig;
-import com.approok.core.telemetry.WiTelemetryType;
 import io.netty.handler.ssl.ClientAuth;
 import io.netty.handler.ssl.OpenSsl;
 
@@ -86,7 +86,7 @@ public abstract class WiApplication extends Context {
 	public WiApplication(String name, WiLabsConfig wiLabsConfig) {
 		super(validateStartupConfig(wiLabsConfig));
 		try {
-			setId(WiUUID.timeBasedUUID().toString());
+			setId(AppRookUUID.timeBasedUUID().toString());
 			setName(name);
 		} catch (Exception e) {
 			logger().error("WiApplication - Create -> Exception Message : " + e.getMessage() + " Stack Trace : " + e.getStackTrace());
@@ -229,11 +229,11 @@ public abstract class WiApplication extends Context {
 								initSystemConsumers();
 
 								try {
-									var pool = WiTelemetry.init(this, telemetry);
+									var pool = AppRookTelemetry.init(this, telemetry);
 									Object isDiscoveryServerAttr = getAttributes() != null ? getAttributes().get("isHttpDiscoveryServer") : null;
 									boolean isDiscoveryServer = isDiscoveryServerAttr instanceof Boolean b ? b.booleanValue() : false;
-									if (isDiscoveryServer && telemetry.allows(WiTelemetryType.CLUSTER)) {
-										clusterTelemetryTimerId = WiClusterTelemetryProducer.start(this, pool, 1000, 2000);
+									if (isDiscoveryServer && telemetry.allows(AppRookTelemetryType.CLUSTER)) {
+										clusterTelemetryTimerId = AppRookClusterTelemetryProducer.start(this, pool, 1000, 2000);
 									}
 								} catch (RuntimeException failure) {
 									handler.handle(Future.failedFuture(failure));
@@ -260,7 +260,7 @@ public abstract class WiApplication extends Context {
 						if (telemetry != null) {
 							try {
 								if (getAttributes() == null) setAttributes(new HashMap<>());
-								WiTelemetry.init(this, telemetry);
+								AppRookTelemetry.init(this, telemetry);
 							} catch (RuntimeException failure) {
 								handler.handle(Future.failedFuture(failure));
 								return;
@@ -496,7 +496,7 @@ public abstract class WiApplication extends Context {
 		try {
 			if (eventBus() != null) eventBus().close();
 			if (clusterTelemetryTimerId >= 0) cancel(clusterTelemetryTimerId);
-			var pool = WiTelemetry.get(this);
+			var pool = AppRookTelemetry.get(this);
 			if (pool != null) pool.stop();
 			logger().info("Application Stopping..");
 			if (currentCluster == null) {

@@ -1,6 +1,6 @@
 package com.approok.stream.provider;
 
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 
 /**
  * Common identity, transfer progress and chunk configuration for input sources.
@@ -23,7 +23,7 @@ public abstract class AbstractInputSource<T> implements InputSource<T> {
 	 * @param compress whether chunks should be encoded in compressed form by the source
 	 */
 	public AbstractInputSource( boolean compress) {
-		this.id = WiUUID.timeBasedUUID().toString();
+		this.id = AppRookUUID.timeBasedUUID().toString();
 		this.compress = compress;
 	}
 

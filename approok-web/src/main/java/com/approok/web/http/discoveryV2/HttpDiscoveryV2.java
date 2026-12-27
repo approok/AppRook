@@ -38,7 +38,7 @@ import com.approok.core.message.TCPMessage;
 import com.approok.core.type.TcpMessageCode;
 import com.approok.core.type.TopologyChangeEventType;
 import com.approok.core.utils.UtilNetwork;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.core.socket.SocketAddress;
 import com.approok.core.socket.tcp.NetworkClientConfig;
 import com.approok.core.socket.tcp.TCPMessageSocket;
@@ -195,7 +195,7 @@ public class HttpDiscoveryV2 extends AbstractDiscovery implements JoinSocketTrac
 
 		JoinAttempt(ClusterNode candidate, boolean reconnect, String memberUri) {
 			this.memberUri = memberUri;
-			this.token = (reconnect ? "reconnect-" : "") + WiUUID.timeBasedUUID();
+			this.token = (reconnect ? "reconnect-" : "") + AppRookUUID.timeBasedUUID();
 			this.candidate = candidate;
 			this.reconnect = reconnect;
 		}

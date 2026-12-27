@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-import com.approok.core.threading.WiRunnable;
+import com.approok.core.threading.AppRookRunnable;
 import com.approok.provider.core.filesystem.FileSystemProvider;
 
 import io.netty.channel.nio.NioEventLoopGroup;
@@ -201,7 +201,7 @@ public class LocalFileSystemProvider extends FileSystemProvider {
 		NioEventLoopGroup eventLoopGroup = new NioEventLoopGroup(sourceDirs.size());
 
 		for (Path path : sourceDirs) {
-			eventLoopGroup.execute(new WiRunnable<Path>(path) {
+			eventLoopGroup.execute(new AppRookRunnable<Path>(path) {
 				@Override
 				public void run() {
 					try {

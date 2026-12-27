@@ -18,7 +18,7 @@ import com.approok.core.documentation.ChannelDocument;
 import com.approok.core.documentation.ChannelDocument.FieldLocation;
 import com.approok.core.json.JsonObject;
 import com.approok.core.type.AuthType;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.security.Token;
 import com.approok.web.HttpUtil;
 import com.approok.web.WebSecurity;
@@ -508,7 +508,7 @@ public class HttpRouter implements Handler<HttpRequest> {
 	 * @return route to configure with a handler
 	 */
 	public HttpRoute route(HttpMethod method, String path) {
-		return route(WiUUID.timeBasedUUID().toString(), path, method);
+		return route(AppRookUUID.timeBasedUUID().toString(), path, method);
 	}
 
 	/**
@@ -518,7 +518,7 @@ public class HttpRouter implements Handler<HttpRequest> {
 	 * @return the route result
 	 */
 	public HttpRoute route(String path) {
-		return route(WiUUID.timeBasedUUID().toString(), path, null);
+		return route(AppRookUUID.timeBasedUUID().toString(), path, null);
 	}
 
 	/**
@@ -527,7 +527,7 @@ public class HttpRouter implements Handler<HttpRequest> {
 	 * @return the route
 	 */
 	public HttpRoute route() {
-		return route(WiUUID.timeBasedUUID().toString(), "/", null);
+		return route(AppRookUUID.timeBasedUUID().toString(), "/", null);
 	}
 
 	/**
@@ -579,7 +579,7 @@ public class HttpRouter implements Handler<HttpRequest> {
 
 	/** {@return the application} */
 	public WiApplication getApplication() {
-		return (WiApplication) application;
+		return application;
 	}
 
 	/**

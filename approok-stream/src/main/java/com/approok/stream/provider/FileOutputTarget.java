@@ -7,7 +7,7 @@ import java.nio.file.Path;
 
 import com.approok.core.async.Future;
 import com.approok.core.buffer.Buffer;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.stream.chain.ChainLink;
 import com.approok.stream.type.OutputTargetStatus;
 import com.approok.stream.type.OutputType;
@@ -31,7 +31,7 @@ public class FileOutputTarget extends AbstractOutputTarget<FileChannel> {
 	 * @param decompress target decompression setting
 	 */
 	public FileOutputTarget(Path file,String chainId, boolean decompress) {
-		super(WiUUID.timeBasedUUID().toString(),chainId, decompress);
+		super(AppRookUUID.timeBasedUUID().toString(),chainId, decompress);
 		this.file = file;
 	}
 

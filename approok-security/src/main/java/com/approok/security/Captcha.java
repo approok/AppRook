@@ -4,7 +4,7 @@ import java.io.Serializable;
 
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonObject;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 
 /**
  * Server-side challenge record containing the identifier, answer and rendered image.
@@ -33,7 +33,7 @@ public class Captcha implements Serializable {
 	 */
 	public static Captcha create(String val) {
 		Captcha captcha = new Captcha();
-		captcha.setId(WiUUID.timeBasedUUID().toString());
+		captcha.setId(AppRookUUID.timeBasedUUID().toString());
 		captcha.val = val;
 		captcha.createdTime = System.currentTimeMillis();
 		captcha.setImage(CaptchaGenerator.generateImage(val));

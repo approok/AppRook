@@ -19,7 +19,7 @@ import com.couchbase.client.java.diagnostics.WaitUntilReadyOptions;
 import com.couchbase.client.java.query.QueryOptions;
 import com.couchbase.client.java.query.QueryResult;
 import com.approok.cache.SystemCache;
-import com.approok.cache.WiCache;
+import com.approok.cache.AppRookCache;
 import com.approok.core.Context;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Future;
@@ -400,7 +400,7 @@ public class CouchBaseLogStoreProvider extends AbstractLogStoreProvider
 	}
 
 	private void releaseBatch() {
-		WiCache<Object> cacheLock = getContext().caching().getCache(SystemCache.CACHE_SYSTEM_LOCKS);
+		AppRookCache<Boolean> cacheLock = getContext().caching().cache(SystemCache.CACHE_SYSTEM_LOCKS);
 		cacheLock.put(SystemLock.LOG_BATCH_OPS, false);
 	}
 

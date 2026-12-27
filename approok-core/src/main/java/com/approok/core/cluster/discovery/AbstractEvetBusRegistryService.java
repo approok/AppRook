@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import com.approok.core.Context;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.eventbus.ConsumerRecord;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 
 /**
  * Keeps common subscription registry state for cluster discovery. Extend it to supply how registry
@@ -57,7 +57,7 @@ public abstract class AbstractEvetBusRegistryService implements EventBusRegistry
 		if (consumers.values().stream().anyMatch(record -> nodeId.equals(record.nodeId()) && topic.equals(record.topic()))) {
 			return null;
 		}
-		String id = WiUUID.timeBasedUUID().toString();
+		String id = AppRookUUID.timeBasedUUID().toString();
 		consumers.put(id, new ConsumerRecord(topic, nodeId));
 		return id;
 	}

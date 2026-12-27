@@ -61,7 +61,7 @@ public final class TcpFileStreamReceiver {
             throw new IOException("Destination already exists. Choose a new destination");
         }
         boolean interrupt = options.contains("--interrupt");
-        var app = new EventBusApplication("tcp-file-stream-receiver", ExampleSupport.runtimeConfig());
+        var app = new EventBusApplication("tcp-file-stream-receiver", ExampleSupport.appRookConfig());
         long bytes;
         try (AutoCloseable stopApp = () -> ExampleSupport.shutdown(app);
                 var transfer = new IncomingFile(destination, interrupt, options.contains("--paced"))) {

@@ -20,7 +20,7 @@ import com.approok.core.traffic.PerformanceTrendCounters;
 import com.approok.core.telemetry.TelemetryConfig.LiveTraffic;
 import com.approok.core.telemetry.RuntimeTracer;
 import com.approok.core.telemetry.TraceContext;
-import com.approok.core.threading.WiThreadFactory;
+import com.approok.core.threading.AppRookThreadFactory;
 import com.approok.core.worker.QueueManager;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.netty.channel.EventLoop;
@@ -137,10 +137,10 @@ public abstract class Context extends ClusterNode {
 	public Context(WiLabsConfig wiLabsConfig) {
 		this.setWiLabsConfig(wiLabsConfig);
 		setContextEventLoopGroup(new MultiThreadIoEventLoopGroup(getWiLabsConfig().getContextThreadCount(),
-				new WiThreadFactory("wilabs-context"), NioIoHandler.newFactory()));
+				new AppRookThreadFactory("wilabs-context"), NioIoHandler.newFactory()));
 		
 		setWorkerEventLoopGroup(new MultiThreadIoEventLoopGroup(getWiLabsConfig().getWorkerThreadCount(),
-				new WiThreadFactory("wilabs-worker"), NioIoHandler.newFactory()));
+				new AppRookThreadFactory("wilabs-worker"), NioIoHandler.newFactory()));
 		queueManager = new QueueManager(this);
 
 	}
@@ -241,12 +241,12 @@ public abstract class Context extends ClusterNode {
 	 * arrives after the check returns, use {@link #retryAsync}.
 	 *
 	 * {@snippet :
+	 * import com.approok.core.AppRookRetry;
 	 * import com.approok.core.Context;
-	 * import com.approok.core.RetryTask;
 	 * import java.util.function.Supplier;
 	 *
 	 * static long retryLookup(Context context, Supplier<String> lookup) {
-	 *     return context.retry(new RetryTask<String>() {
+	 *     return context.retry(new AppRookRetry<String>() {
 	 *         @Override public void run() {
 	 *             String value = lookup.get();
 	 *             if (value != null) {

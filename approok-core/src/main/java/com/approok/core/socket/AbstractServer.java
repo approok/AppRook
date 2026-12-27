@@ -7,7 +7,7 @@ import com.approok.core.async.Handler;
 import com.approok.core.async.Promise;
 import com.approok.core.tls.SSLContextHelper;
 import com.approok.core.socket.tcp.AbstractTCPServerConfig;
-import com.approok.core.threading.WiThreadFactory;
+import com.approok.core.threading.AppRookThreadFactory;
 import com.approok.core.utils.UtilNetwork;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
@@ -158,10 +158,10 @@ public abstract class AbstractServer<T> {
 			if (threads > 0) {
 			    setEventLoopGroup(new NioEventLoopGroup(
 			            threads,
-			            new WiThreadFactory("wilabs-" + getThreadFactoryPrefix() + "-" + this.address.host() + "-")));
+			            new AppRookThreadFactory("wilabs-" + getThreadFactoryPrefix() + "-" + this.address.host() + "-")));
 			} else {
 			    setEventLoopGroup(new NioEventLoopGroup(
-			            new WiThreadFactory("wilabs-" + getThreadFactoryPrefix() + "-" + this.address.host() + "-")));
+			            new AppRookThreadFactory("wilabs-" + getThreadFactoryPrefix() + "-" + this.address.host() + "-")));
 			}
 
 		}

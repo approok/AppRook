@@ -1,6 +1,6 @@
 # Prepare to upgrade to AppRook 1.0.0
 
-AppRook 1.0.0 is in development and is the next planned stable release. Use this guide to inventory and test a deployment before upgrading. AppRook 0.1.0, the open-source rename of WiLabs 9.5.36, is available on Maven Central and requires Java 25. Teams testing a 0.2.x source build can use the same preparation steps. [0.1.0 release notes](release-notes.md) · [Roadmap](../../ROADMAP.md)
+AppRook 1.0.0 is unreleased. Use this guide to inventory and test a deployment before upgrading. AppRook 0.2.0 is the current published stable release and runs on Java 21 or 25. AppRook 0.1.0, the open-source rename of WiLabs 9.5.36, is available on Maven Central and requires Java 25. [Published 0.2.0 Maven setup](https://github.com/approok/AppRook/releases/tag/v0.2.0) · [0.1.0 release notes](release-notes.md) · [Roadmap](../../ROADMAP.md)
 
 ## Maven and Java
 
@@ -14,13 +14,44 @@ AppRook 1.0.0 is in development and is the next planned stable release. Use this
 | Web | Bind the greeting service to loopback and check HTTP `200` with a name and `400` without one. [Web consumer](how-to/serve-a-greeting.md) |
 | BigQuery | Resolve the provider and adapter at the same AppRook version. Copy the Google JDBC 1.10.0 `all` JAR separately, pass its absolute path with `-Dapprook.bigquery.jdbc.jar`, and verify that the adapter loads it outside the application classpath. [Driver guide](../../providers/provider-bigquery/README.md#install-the-jdbc-driver) |
 
-The Core, Web and BigQuery checks passed on a local Java 21 development snapshot. The BigQuery check covered configuration and isolated driver loading. Repeat these checks with a clean cache against each release repository and validate the final candidate on Java 21 and 25. Verify live queries separately for any BigQuery remote mode listed as supported. The linked Core and Web guides describe the historical release. Use their Java examples with the aligned 1.0.0 dependencies during release verification.
+The Core, Web and BigQuery checks passed on a local Java 21 development snapshot. The BigQuery check covered configuration and isolated driver loading. Repeat these checks with a clean cache against each release repository and validate the final candidate on Java 21 and 25. Verify live queries separately for any BigQuery remote mode listed as supported. Follow the [1.0.0 Maven checks](#maven-and-java) when the signed artifacts are available.
 
 ## Java type names
 
-The 1.0.0 target is an AppRook name for each of the 25 public Wi/WiLabs types in distributed modules. The old names remain supported throughout 1.x. Retain the legacy API where a downstream caller still needs it. For each mapping, check an existing source consumer, run a previously compiled consumer and compile a consumer with the new name. Also check custom subtype overrides, configuration and any persisted type names before changing them.
+The following 25 mappings were verified against the unsigned 1.0.0 candidate on JDK 21 and 25. The old names remain supported throughout 1.x. Keep old types in public signatures that existing callers depend on. Before changing imports, check custom overrides, configured class names and persisted type names in your application.
 
-Applications can already use `AppRookApplication` and `AppRookConfig`. If a custom application extends `WiApplication`, use the application API guide to migrate its constructor and preserve required override signatures. Use the final release's mapping table for the remaining names. [Application base type migration](api/application-base.md)
+| Package | Existing name | AppRook name |
+| --- | --- | --- |
+| `com.approok.core.app` | `WiApplication` | `AppRookApplication` |
+| `com.approok.core.app` | `WiLabsConfig` | `AppRookConfig` |
+| `com.approok.core` | `WiRetry` | `AppRookRetry` |
+| `com.approok.core.utils` | `WiUUID` | `AppRookUUID` |
+| `com.approok.core.threading` | `WiRunnable` | `AppRookRunnable` |
+| `com.approok.core.threading` | `WiThread` | `AppRookThread` |
+| `com.approok.core.threading` | `WiThreadFactory` | `AppRookThreadFactory` |
+| `com.approok.cache` | `WiCache` | `AppRookCache` |
+| `com.approok.cache` | `WiCacheConfig` | `AppRookCacheConfig` |
+| `com.approok.core.doc` | `WiDocument` | `AppRookDocument` |
+| `com.approok.core.telemetry` | `WiTelemetry` | `AppRookTelemetry` |
+| `com.approok.core.telemetry` | `WiTelemetryConfig` | `AppRookTelemetryConfig` |
+| `com.approok.core.telemetry` | `WiTelemetryType` | `AppRookTelemetryType` |
+| `com.approok.core.telemetry` | `WiTelemetryMessage` | `AppRookTelemetryMessage` |
+| `com.approok.core.telemetry` | `WiTelemetryBatch` | `AppRookTelemetryBatch` |
+| `com.approok.core.telemetry` | `WiTelemetryJson` | `AppRookTelemetryJson` |
+| `com.approok.core.telemetry` | `WiTelemetryPool` | `AppRookTelemetryPool` |
+| `com.approok.core.telemetry` | `WiTelemetryTopics` | `AppRookTelemetryTopics` |
+| `com.approok.core.telemetry` | `WiClusterTelemetryProducer` | `AppRookClusterTelemetryProducer` |
+| `com.approok.core.telemetry.payload` | `WiClusterNodeSnapshot` | `AppRookClusterNodeSnapshot` |
+| `com.approok.core.telemetry.payload` | `WiClusterSnapshotTelemetry` | `AppRookClusterSnapshotTelemetry` |
+| `com.approok.management` | `WiTelemetryCollectorService` | `AppRookTelemetryCollectorService` |
+| `com.approok.web.http` | `WiLabsHttpRequestDecoder` | `AppRookHttpRequestDecoder` |
+| `com.approok.web.http` | `WiLabsHttpResponseEncoder` | `AppRookHttpResponseEncoder` |
+| `examples` | `WiClassLoader` | `AppRookClassLoader` |
+
+- For `AppRookApplication`, pass an `AppRookConfig` to the base constructor and preserve required overrides. [Application base type migration](api/application-base.md)
+- `AppRookRetry` uses the `Context.retry` overload accepting `RetryTask`. Retain `WiRetry` where a subclass overrides `onComplate` or reads `mComplateHandler`.
+- Keep `WiTelemetryType.class` for operations requiring an enum class. Call `asEnum()` on an `AppRookTelemetryType` value when an existing API expects the enum. Preserve serialized configuration names and topic values. `AppRookTelemetryBatch.setMessages` accepts a `List<WiTelemetryMessage>`.
+- Three Web method declarations moved to AppRook superclasses. Ordinary calls worked in the candidate. Code using `getDeclaredMethod` directly on a legacy Web class should look for the declaration in its superclass chain.
 
 ## Cluster, Web and Stream
 
@@ -64,13 +95,17 @@ In staging, check `/livez` and `/readyz` inside the Pod. Verify startup readines
 
 ## Auth endpoints and stored data
 
+Before enabling expiration checks for legacy JWT sessions, upgrade every validator. Follow the [session-token cutover procedure](configs/services.md#retire-session-tokens-without-an-expiration) to enable the requirement and verify that older sessions without an expiration require a new sign-in.
+
 The 1.0.0 plan starts with both Auth encryption and decryption endpoints disabled. If an application needs one, enable that operation explicitly behind HTTPS, require an authenticated identity and grant only its operation-specific permission. Verify failures for plain HTTP, missing identity and missing permission. Repeat for each operation you expose.
 
 Convert legacy ciphertext offline. Back up the original data, identify the source cipher and key, then convert a copy and verify representative records before switching traffic. Stop the conversion if the key is wrong or cannot be identified unambiguously. Keep the untouched backup and old runtime settings for rollback. Check existing sign-in behavior separately with a staging account that represents the stored password format. [Identity and cipher settings](configs/services.md#identity-and-oauth)
 
 ## Data providers
 
-The 1.0.0 plan includes 19 database and search targets. Full release acceptance is required for PostgreSQL, MySQL, MariaDB, MongoDB, Redis, Valkey and Elasticsearch in their remote and loopback modes, H2 and DuckDB in local file and memory modes, and SQLite in local file mode. Document the verified scope for the other nine targets: Oracle, YugabyteDB YSQL, SQL Server, ClickHouse, CockroachDB, BigQuery, Snowflake, Cassandra and Couchbase. A target in the inventory does not establish support for every connection mode. Before switching traffic, consult the final support table for the driver, version, operation and mode you use.
+The 1.0.0 plan includes 19 database and search targets. Full release acceptance is required for PostgreSQL, MySQL, MariaDB, MongoDB, Redis, Valkey and Elasticsearch in their remote and loopback modes, H2 and DuckDB in local file and memory modes, and SQLite in local file mode. Document the verified scope for the other nine targets: Oracle, YugabyteDB YSQL, SQL Server, ClickHouse, CockroachDB, BigQuery, [Snowflake](../../providers/provider-snowflake/README.md#configuration), Cassandra and [Couchbase](../../providers/docs/log-store-integration-tests.md#couchbase). A target in the inventory does not establish support for every connection mode. Before switching traffic, consult the final support table for the driver, version, operation and mode you use.
+
+For the 1.0.0 candidate's MongoDB driver change, inspect the effective dependency tree and TLS settings after combining your configuration sources. If a deployment used the aggregate provider or logging module with 4.3.0, validate the candidate's 4.7.2 client in staging before switching traffic. [MongoDB connection settings](configs/services.md#data-providers-and-application-owned-settings)
 
 For database connections, choose TLS and verification settings in the driver or SDK to meet the deployment's requirements. The application developer is responsible for that choice, including trust and endpoint identity verification where required. Verify the selected connection configuration during initial connection and reconnection or pool renewal. Check working local and embedded data paths too. If a needed mode is still awaiting acceptance, retain the previous verified deployment or select a verified mode. [Provider guides and verification](../../providers/docs/data-source-providers.md)
 

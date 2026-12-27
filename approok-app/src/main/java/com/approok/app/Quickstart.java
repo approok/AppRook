@@ -1,8 +1,8 @@
 package com.approok.app;
 
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.app.EventBusApplication;
-import com.approok.core.app.WiApplication;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Handler;
 import com.approok.web.HttpUtil;
@@ -63,7 +63,7 @@ public final class Quickstart {
         runtime.setWorkerThreadCount(1);
         application = new EventBusApplication("quickstart", runtime);
         application.setAttributes(new HashMap<>());
-        Quickstart.<WiApplication>await(application::deploy);
+        Quickstart.<AppRookApplication>await(application::deploy);
 
         var config = new HttpServerConfig().setHost(LOOPBACK).setPort(0).setRootPath("/");
         config.setWorkerThreads(1);

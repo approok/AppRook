@@ -93,8 +93,12 @@ public final class WiTelemetryJson {
 	 * @return the batch decoded from the buffer
 	 */
 	public static WiTelemetryBatch decodeBatch(Buffer body) {
+		return decodeBatch(body, WiTelemetryBatch.class);
+	}
+
+	static <T extends WiTelemetryBatch> T decodeBatch(Buffer body, Class<T> type) {
 		try {
-			return MAPPER.readValue(body.getBytes(), WiTelemetryBatch.class);
+			return MAPPER.readValue(body.getBytes(), type);
 		} catch (IOException e) {
 			throw new JsonDecodeException(e.getMessage(), e);
 		}
@@ -107,6 +111,10 @@ public final class WiTelemetryJson {
 	 * @return the messages encoded as a JSON array
 	 */
 	public static String encodeMessages(List<WiTelemetryMessage> messages) {
+		return encodeMessageList(messages);
+	}
+
+	static String encodeMessageList(List<? extends WiTelemetryMessage> messages) {
 		try {
 			return MAPPER.writeValueAsString(messages);
 		} catch (JsonProcessingException e) {

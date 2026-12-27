@@ -39,7 +39,7 @@ import com.approok.core.type.TcpMessageCode;
  * @param <V> cache value type
  * @author muharrem ugurelli
  */
-public abstract class CacheWrapper<V> implements WiCache<V> {
+public abstract class CacheWrapper<V> implements WiCache<V>, AppRookCache<V> {
     private volatile CacheActivity activity;
 
     void observeActivity(CacheActivity activity) { this.activity = activity; }

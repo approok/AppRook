@@ -73,9 +73,7 @@ public class HttpServerChannelInitializer extends AbstractServerChannelInitializ
 			ch.pipeline().addLast("supportCompression", new HttpContentCompressor(StandardCompressionOptions.gzip()));
 		}
 
-		WiLabsHttpRequestDecoder decoder = new WiLabsHttpRequestDecoder(getServer().getConfig());
-		ch.pipeline().addLast("requestDecoder", decoder);
-		ch.pipeline().addLast("responseEncoder", new WiLabsHttpResponseEncoder(decoder));
+		AppRookHttpRequestDecoder.installCodecs(ch.pipeline(), getServer().getConfig());
 		if (observation != null) ch.pipeline().addLast("httpRequestMeter", new HttpRequestMeter(observation,
 				getServer().getContext(), com.approok.core.telemetry.RuntimeTracer.Kind.HTTP_SERVER));
 

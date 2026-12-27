@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import com.approok.core.SslConfig;
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.cluster.ClusterConfig;
 import com.approok.core.cluster.discovery.DiscoveryConfig;
@@ -105,7 +105,7 @@ public class LoggerProg {
 
 	}
 
-	private static void generateLogs(WiApplication result) {
+	private static void generateLogs(AppRookApplication result) {
 		EventBusLogOutputConfig eventBusLogOutputConfig = new EventBusLogOutputConfig();
 		eventBusLogOutputConfig.setLogAnnounceAddress("example.logs");
 

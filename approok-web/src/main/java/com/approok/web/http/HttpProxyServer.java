@@ -13,7 +13,7 @@ import com.approok.core.socket.AbstractServer;
 import com.approok.core.socket.http.HttpServerDiagnostics.Kind;
 import com.approok.core.socket.http.HttpServerDiagnostics.Listener;
 import com.approok.core.socket.tcp.AbstractTCPServerConfig;
-import com.approok.core.threading.WiThreadFactory;
+import com.approok.core.threading.AppRookThreadFactory;
 import com.approok.core.traffic.GatewayIngress;
 import com.approok.core.traffic.GatewaySourceHistory;
 import com.approok.core.traffic.TrafficDiagnostics.CountryData;
@@ -149,7 +149,7 @@ public class HttpProxyServer extends AbstractServer<HttpMessageSocket<HttpReques
     // the actual TCP handshake — boss just calls accept() and hands off.
     if (mBossGroup == mWorkerGroup) {
       mBossGroup = new NioEventLoopGroup(1,
-          new WiThreadFactory("wilabs-" + getThreadFactoryPrefix() + "-boss-" + getAddress().host() + "-"));
+          new AppRookThreadFactory("wilabs-" + getThreadFactoryPrefix() + "-boss-" + getAddress().host() + "-"));
       getContext().logger().info(
           "HttpProxyServer: dedicated boss group created (1 thread). Worker threads=" + workerThreadCount);
     }

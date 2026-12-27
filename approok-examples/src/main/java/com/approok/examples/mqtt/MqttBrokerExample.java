@@ -35,7 +35,7 @@ public final class MqttBrokerExample {
                 || brokerConfig.listeners().getFirst().tls() != null) {
             throw new IllegalArgumentException("Configure one plain MQTT listener on 127.0.0.1 for this example");
         }
-        var broker = new MqttBrokerApplication("sensor-broker", ExampleSupport.runtimeConfig());
+        var broker = new MqttBrokerApplication("sensor-broker", ExampleSupport.appRookConfig());
         broker.setMqttBrokerConfig(brokerConfig);
         try (AutoCloseable stopBroker = () -> ExampleSupport.<Void>await(broker::stopApplication)) {
             ExampleSupport.deploy(broker);
@@ -47,7 +47,7 @@ public final class MqttBrokerExample {
     private static void exchange(JsonObject clientSettings, int port) throws Exception {
         var subscriberConfig = clientConfig(clientSettings, port, "sensor-subscriber");
         var publisherConfig = clientConfig(clientSettings, port, "sensor-publisher");
-        var context = new EventBusApplication("sensor-clients", ExampleSupport.runtimeConfig());
+        var context = new EventBusApplication("sensor-clients", ExampleSupport.appRookConfig());
         try (AutoCloseable stopContext = () -> ExampleSupport.shutdown(context)) {
             var subscriber = MqttClient.create(context, subscriberConfig);
             try (AutoCloseable closeSubscriber = () -> ExampleSupport.await(subscriber.closeAsync())) {

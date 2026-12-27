@@ -12,6 +12,7 @@ import java.util.concurrent.CompletableFuture;
 import com.approok.app.AbstractApplication;
 import com.approok.app.ApplicationBuilder;
 import com.approok.app.ApplicationInitializer;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.WiApplication;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Handler;
@@ -59,8 +60,8 @@ class MqttBrokerLaunchTest {
                     .build(MqttBrokerApplication.class, outcome -> complete(built, outcome));
             var fromJava = built.get(5, SECONDS);
             try {
-                var deployed = new CompletableFuture<WiApplication>();
-                fromJava.<WiApplication>deploy(outcome -> complete(deployed, outcome));
+                var deployed = new CompletableFuture<AppRookApplication>();
+                fromJava.<AppRookApplication>deploy(outcome -> complete(deployed, outcome));
                 assertSame(fromJava, deployed.get(10, SECONDS));
                 assertEquals(fromFile.getMqttBrokerConfig(), fromJava.getMqttBrokerConfig());
                 assertTrue(fromJava.isAcceptingMqttTraffic());
@@ -91,7 +92,7 @@ class MqttBrokerLaunchTest {
         assertEquals(unresolved, legacyEntry.getString("placeholder"));
     }
 
-    private static void stop(WiApplication app) throws Exception {
+    private static void stop(AppRookApplication app) throws Exception {
         var stopped = new CompletableFuture<Void>();
         app.stopApplication(outcome -> complete(stopped, outcome));
         stopped.get(10, SECONDS);

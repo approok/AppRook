@@ -13,7 +13,7 @@ import com.couchbase.client.java.json.JsonObject;
 import com.couchbase.client.java.query.QueryResult;
 import com.approok.core.app.EventBusApplication;
 import com.approok.core.app.AppRookConfig;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.provider.DataSourceProviderBuilder;
 import com.approok.provider.core.sql.QueryParameter;
 import com.approok.provider.core.sql.types.ConnectionType;
@@ -98,7 +98,7 @@ public class CassandraTest {
 															+ "VALUES (?, ?, ?::json, ?, ?)";
 
 													QueryParameter parameter = QueryParameter.create();
-													parameter.addString(WiUUID.randomUUID().toString());
+													parameter.addString(AppRookUUID.randomUUID().toString());
 													parameter.addInt(1);
 													parameter.addValue(document.getArray("data").toString());
 

@@ -2,6 +2,7 @@ package com.approok.core.app;
 
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonObject;
+import com.approok.core.telemetry.AppRookTelemetryConfig;
 import com.approok.core.telemetry.TelemetryConfig;
 import com.approok.core.telemetry.WiTelemetryConfig;
 import com.fasterxml.jackson.annotation.JsonGetter;
@@ -256,7 +257,7 @@ public class WiLabsConfig implements Serializable {
 	/** {@return validated producer settings after applying versioned overrides} */
 	public WiTelemetryConfig resolveTelemetryProducer() {
 		if (telemetryConfig != null) return telemetryConfig.resolveProducer(wiTelemetryConfig);
-		return (wiTelemetryConfig == null ? new WiTelemetryConfig() : wiTelemetryConfig).validate();
+		return (wiTelemetryConfig == null ? new AppRookTelemetryConfig() : wiTelemetryConfig).validate();
 	}
 
 	/** {@return the context thread count} */

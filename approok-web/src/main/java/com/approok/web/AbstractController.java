@@ -9,7 +9,7 @@ import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonObject;
 import com.approok.core.type.LogLevel;
 import com.approok.core.utils.Util;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.web.app.RestAPIApplication;
 import com.approok.web.http.HttpRoutingContext;
 import com.approok.web.http.HttpServerResponse;
@@ -116,7 +116,7 @@ public abstract class AbstractController implements HttpController {
 			boolean createLog) {
 
 		if (createLog) {
-			String trackingId = String.valueOf(WiUUID.timeBasedUUID().clockSequence());
+			String trackingId = String.valueOf(AppRookUUID.timeBasedUUID().clockSequence());
 			application().logger().trace(trackingId, cause, logLevel);
 			HttpUtil.endResponse(response, status, getErrorMessage() + " Support Code = " + trackingId);
 		} else {

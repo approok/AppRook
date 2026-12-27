@@ -1,5 +1,6 @@
 package com.approok.app;
 
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.app.EventBusApplication;
 import com.approok.core.app.SecurityProfile;
@@ -376,7 +377,7 @@ class DeploymentSecurityProfileIntegrationTest {
     }
 
     private static void deployDirectly(RuntimeProbe runtime) throws Exception {
-        var deployment = new CompletableFuture<AsyncResult<WiApplication>>();
+        var deployment = new CompletableFuture<AsyncResult<AppRookApplication>>();
         runtime.deploy(deployment::complete);
         var result = deployment.get(8, SECONDS);
         assertTrue(result.succeeded(), () -> String.valueOf(result.cause()));

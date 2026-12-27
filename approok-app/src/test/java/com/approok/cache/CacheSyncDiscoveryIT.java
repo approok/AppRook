@@ -32,8 +32,9 @@ class CacheSyncDiscoveryIT {
             assertEquals("value", WilabsClusterTestLauncher.<String>await(callback -> storeCache.put("entry", "value").onComplete(callback)));
 
             try (var client = WilabsClusterTestLauncher.startClusterNode(clusterName, "cache-client", addresses.get(0), addresses.get(3))) {
-                WiCache<String> clientCache = client.app().caching().getCache(cacheName);
+                AppRookCache<String> clientCache = client.app().caching().cache(cacheName);
                 assertNotNull(clientCache, "The non-store node must receive the descriptor at startup");
+                assertSame(clientCache, client.app().caching().getCache(cacheName));
                 var rows = WilabsClusterTestLauncher.<List<Map.Entry<Object, String>>>await(clientCache::getAll);
                 assertEquals(List.of(Map.entry("entry", "value")), rows);
                 assertTrue(clientCache.store().isEmpty());

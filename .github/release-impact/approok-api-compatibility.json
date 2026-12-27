@@ -1,0 +1,87 @@
+{
+  "change": "Expose AppRook API names and maintain 1.x telemetry compatibility",
+  "owner": "AppRook maintainers",
+  "next": "Verify published consumers and the coordinated telemetry upgrade with release artifacts.",
+  "impact": "feature",
+  "semver": "minor",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Add AppRook names alongside the legacy APIs and use JSON for typed telemetry.",
+      "files": [
+        "approok-core/src/main/java/com/approok/core/telemetry/AppRookTelemetry.java",
+        "approok-core/src/main/java/com/approok/cache/TelemetryCacheWire.java",
+        "approok-web/src/main/java/com/approok/web/http/AppRookHttpRequestDecoder.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Cover legacy binary linkage, reused Web codec calls and typed telemetry wire round trips.",
+      "files": [
+        "approok-core/src/test/java/com/approok/compatibility/LegacyCoreBinaryTest.java",
+        "approok-core/src/test/java/com/approok/cache/TelemetryCacheWireTest.java",
+        "approok-web/src/test/java/com/approok/web/http/HttpCodecCompatibilityTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The new names ship in the existing artifacts."
+    },
+    "guide": {
+      "state": "ready",
+      "note": "List the 25 mappings and the 1.x compatibility period.",
+      "files": [
+        "docs/developer/migrate-to-1.0.0.md"
+      ]
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The migration guide contains the upgrade procedure."
+    },
+    "api": {
+      "state": "ready",
+      "note": "Document the mapping, legacy signatures and inherited Web codec declarations.",
+      "files": [
+        "docs/developer/migrate-to-1.0.0.md"
+      ]
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "Existing serialized configuration names and telemetry topic values remain valid."
+    },
+    "example": {
+      "state": "ready",
+      "note": "Use the AppRook telemetry API in the local Management example.",
+      "files": [
+        "approok-examples/src/main/java/com/approok/examples/management/DemoNode.java"
+      ]
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "The transport change applies to the telemetry payload. It adds no deployable configuration."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The versioned migration guide carries the mapping and operator instructions."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The existing Management demo exercises the telemetry stream."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "Describe the API names, inherited methods and coordinated telemetry upgrade.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
+    },
+    "migration": {
+      "state": "ready",
+      "note": "Retain 1.x API compatibility and update telemetry participants together.",
+      "files": [
+        "docs/developer/migrate-to-1.0.0.md"
+      ]
+    }
+  }
+}

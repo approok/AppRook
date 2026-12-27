@@ -25,7 +25,7 @@ import com.approok.core.log.Log;
 import com.approok.core.log.LogOutputConfig;
 import com.approok.core.log.DrainableLogOutputProvider;
 import com.approok.core.log.LogOutputProvider;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.core.worker.QueueWorker;
 import com.approok.core.worker.QueueWorkerExecution;
 import com.approok.web.config.HttpClientConfig;
@@ -81,7 +81,7 @@ public class WebLogOutputProvider implements DrainableLogOutputProvider {
 		this.setContext(context);
 		this.config(config);
 		setLogQueue(new ConcurrentHashMap<String, JsonObject>()); 
-		REQUEST_QUEUE_WORKER_NAME = "LOGGER-WEB-API-LOG-PROVIDER-RQ-" + WiUUID.randomUUID();
+		REQUEST_QUEUE_WORKER_NAME = "LOGGER-WEB-API-LOG-PROVIDER-RQ-" + AppRookUUID.randomUUID();
 		mHttpClientConfig = new HttpClientConfig();
 		mHandlers = new ConcurrentHashMap<>();
 
@@ -191,7 +191,7 @@ public class WebLogOutputProvider implements DrainableLogOutputProvider {
             logObject.put("sourceHost", sourceHost).put("sourceName", context.name()).put("logLevel", log.getLogLevel());
             synchronized (lifecycle) {
                 if (closed != null) return Future.failedFuture(new RejectedExecutionException("WEB log output is closing"));
-                logQueue.put(WiUUID.randomUUID().toString(), logObject);
+                logQueue.put(AppRookUUID.randomUUID().toString(), logObject);
                 if (logQueue.size() < getConfig().getBatchLogSize()) return Future.succeededFuture();
                 return submitBuffered().future();
             }

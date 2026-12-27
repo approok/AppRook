@@ -29,6 +29,10 @@ public class WiThreadFactory implements ThreadFactory {
 		this.threadNamePrefix = threadPrefix;
 	}
 
+	static String nextThreadName(WiThreadFactory factory) {
+		return factory.threadNamePrefix + factory.threadCount.getAndIncrement();
+	}
+
 	/**
 	 * Creates an unstarted non-daemon worker.
 	 * @param r task to run, or null for no task
@@ -36,7 +40,7 @@ public class WiThreadFactory implements ThreadFactory {
 	 */
 	@Override
 	public Thread newThread(Runnable r) {
-		return new WiThread(r, threadNamePrefix + threadCount.getAndIncrement(), true);
+		return new WiThread(r, nextThreadName(this), true);
 	}
 
 	/**
@@ -49,7 +53,7 @@ public class WiThreadFactory implements ThreadFactory {
 	 * @throws NullPointerException if the task is null
 	 */
 	public Thread newThread(WiRunnable<Object> r, Object data) {
-		return new WiThread(r, threadNamePrefix + threadCount.getAndIncrement(), data, true);
+		return new WiThread(r, nextThreadName(this), data, true);
 	}
 
 }

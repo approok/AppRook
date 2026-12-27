@@ -1,7 +1,7 @@
 package com.approok.core.worker;
 
 import com.approok.core.type.QueueEntryStatus;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 
 import java.io.Serializable;
 
@@ -39,7 +39,7 @@ public abstract class AbstractQueueEntry implements Serializable {
 	 * 
 	 */
 	public AbstractQueueEntry() {
-		setId(WiUUID.timeBasedUUID().toString());
+		setId(AppRookUUID.timeBasedUUID().toString());
 		setStatus(QueueEntryStatus.NEW);
 		setTime(System.currentTimeMillis());
 	}
@@ -48,7 +48,7 @@ public abstract class AbstractQueueEntry implements Serializable {
 	 * Get the unique Id for queue entry The default create method fill
 	 * automatically set by the
 	 * <p>
-	 * <code>WiUUID.timeBasedUUID()</code> method
+	 * <code>AppRookUUID.timeBasedUUID()</code> method
 	 *
 	 * @return the identifier
 	 */
@@ -60,7 +60,7 @@ public abstract class AbstractQueueEntry implements Serializable {
 	 * Get the unique Id for queue entry The default create method fill
 	 * automatically set by the
 	 * <p>
-	 * <code>WiUUID.timeBasedUUID()</code> method
+	 * <code>AppRookUUID.timeBasedUUID()</code> method
 	 *
 	 * @param id identifier
 	 */

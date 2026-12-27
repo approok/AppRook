@@ -12,7 +12,7 @@ import com.approok.core.Context;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonObject;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.stream.provider.FileInputSource;
 import com.approok.stream.provider.OutputProvider;
 import com.approok.stream.type.ChainType;
@@ -69,7 +69,7 @@ public class FileChain extends AbstractChain {
 			FileChain chain = new FileChain(context, outputProvider);
 			chain.setFile(file.toString());
 			chain.setBufferSize(bufferSize);
-			chain.setId(WiUUID.timeBasedUUID().toString());
+			chain.setId(AppRookUUID.timeBasedUUID().toString());
 			chain.setFileName(file.getFileName().toString());
 			chain.setChainSize(file.toFile().length());
 			chain.setFileType(Files.probeContentType(file));

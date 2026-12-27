@@ -1,5 +1,7 @@
 package com.approok.core.threading;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.TimeUnit;
@@ -8,15 +10,16 @@ import org.junit.jupiter.api.Test;
 class WorkerLoopGroupTest {
     @Test
     void usesTheSuppliedFactoryForNettyThreads() throws Exception {
-        assertThreadPrefix(new WiThreadFactory("custom-loop-"), "custom-loop-");
+        assertThread(new WiThreadFactory("custom-loop-"), "custom-loop-", WiThread.class);
     }
 
     @Test
     void usesTheDefaultFactoryWhenNoneIsSupplied() throws Exception {
-        assertThreadPrefix(null, "wi-thread-");
+        assertThread(null, "wi-thread-", AppRookThread.class);
     }
 
-    private static void assertThreadPrefix(WiThreadFactory factory, String expectedPrefix) throws Exception {
+    private static void assertThread(WiThreadFactory factory, String expectedPrefix,
+            Class<? extends WiThread> expectedType) throws Exception {
         WiRunnable<Object> task = new WiRunnable<>() {
             @Override
             public void run() {
@@ -24,10 +27,11 @@ class WorkerLoopGroupTest {
         };
         WorkerLoopGroup group = new WorkerLoopGroup(factory, 0, task);
         try {
-            String threadName = group.getEventLoopGroup()
-                    .submit(() -> Thread.currentThread().getName())
-                    .get(5, TimeUnit.SECONDS);
-            assertTrue(threadName.startsWith(expectedPrefix), threadName);
+            assertSame(factory, group.getWiThreadFactory());
+            assertSame(task, group.getRunnable());
+            var thread = group.getEventLoopGroup().submit(Thread::currentThread).get(5, TimeUnit.SECONDS);
+            assertEquals(expectedType, thread.getClass());
+            assertTrue(thread.getName().startsWith(expectedPrefix), thread.getName());
         } finally {
             group.getEventLoopGroup().shutdownGracefully(0, 5, TimeUnit.SECONDS).get(5, TimeUnit.SECONDS);
         }

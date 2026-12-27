@@ -82,9 +82,7 @@ public class HttpProxyServerChannelInitializer
       });
     }
 
-    WiLabsHttpRequestDecoder decoder = new WiLabsHttpRequestDecoder(getServer().getConfig());
-    ch.pipeline().addLast("requestDecoder", decoder);
-    ch.pipeline().addLast("responseEncoder", new WiLabsHttpResponseEncoder(decoder));
+    AppRookHttpRequestDecoder.installCodecs(ch.pipeline(), getServer().getConfig());
     if (observation != null) ch.pipeline().addLast("httpRequestMeter", new HttpRequestMeter(observation,
             getServer().getContext(), com.approok.core.telemetry.RuntimeTracer.Kind.GATEWAY));
     if (ingress != null) ch.pipeline().addLast("gatewayIngressTraffic", ingressHandler(ingress));

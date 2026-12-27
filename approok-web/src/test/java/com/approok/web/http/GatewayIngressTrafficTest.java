@@ -223,7 +223,7 @@ class GatewayIngressTrafficTest {
 		var channel = new EmbeddedChannel(false, false) {
 			@Override protected SocketAddress remoteAddress0() { return address; }
 		};
-		if (decode) channel.pipeline().addLast(new WiLabsHttpRequestDecoder(fixture.serverConfig));
+			if (decode) channel.pipeline().addLast(new AppRookHttpRequestDecoder(fixture.serverConfig));
 		channel.pipeline().addLast(HttpProxyServerChannelInitializer.ingressHandler(ingress), fixture.adapter());
 		channel.register();
 		return new FixtureChannel(channel);

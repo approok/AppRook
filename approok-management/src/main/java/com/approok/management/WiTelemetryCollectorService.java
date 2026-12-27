@@ -27,10 +27,10 @@ import com.approok.core.async.Handler;
 import com.approok.core.async.Promise;
 import com.approok.core.eventbus.Consumer;
 import com.approok.core.eventbus.EventBusMessage;
-import com.approok.core.telemetry.WiTelemetryBatch;
-import com.approok.core.telemetry.WiTelemetryJson;
+import com.approok.core.telemetry.AppRookTelemetryBatch;
+import com.approok.core.telemetry.AppRookTelemetryJson;
+import com.approok.core.telemetry.AppRookTelemetryTopics;
 import com.approok.core.telemetry.WiTelemetryMessage;
-import com.approok.core.telemetry.WiTelemetryTopics;
 import com.approok.core.type.CacheMode;
 
 /**
@@ -110,7 +110,7 @@ public class WiTelemetryCollectorService {
 		retentionTimerId = app.periodic(ignored -> scheduleSweep(), interval, interval);
 		try {
 			var runtime = app.getAppRookConfig();
-			String address = runtime == null ? WiTelemetryTopics.TELEMETRY_INGEST
+			String address = runtime == null ? AppRookTelemetryTopics.TELEMETRY_INGEST
 					: runtime.resolveTelemetryProducer().getCollectorAddress();
 			registration = app.eventBus().consumer(address, this::onBatch);
 			state = "ready";
@@ -170,7 +170,7 @@ public class WiTelemetryCollectorService {
 			rejectBatch(msg, expectsReply, "Telemetry collector stopped");
 			return;
 		}
-		WiTelemetryBatch batch;
+		AppRookTelemetryBatch batch;
 		try {
 			batch = decodeBatch(msg);
 		} catch (RuntimeException invalid) {
@@ -189,11 +189,11 @@ public class WiTelemetryCollectorService {
 		reply(msg, expectsReply, null);
 	}
 
-	private WiTelemetryBatch decodeBatch(EventBusMessage msg) {
+	private AppRookTelemetryBatch decodeBatch(EventBusMessage msg) {
 		var body = msg.getPayload();
 		if (body == null) throw new IllegalArgumentException("Telemetry batch has no body");
 		try {
-			return WiTelemetryJson.decodeBatch(body);
+			return AppRookTelemetryJson.decodeBatch(body);
 		} finally {
 			body.release();
 		}
@@ -305,7 +305,7 @@ public class WiTelemetryCollectorService {
 	}
 
 	private int sizeOf(WiTelemetryMessage record) {
-		return encodedSizes.computeIfAbsent(record, WiTelemetryJson::recordSizeBytes);
+		return encodedSizes.computeIfAbsent(record, AppRookTelemetryJson::recordSizeBytes);
 	}
 
 	private List<Future<?>> removeKeys(List<Object> keys) {

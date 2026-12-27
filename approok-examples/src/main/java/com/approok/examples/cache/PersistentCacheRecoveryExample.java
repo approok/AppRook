@@ -151,7 +151,7 @@ public final class PersistentCacheRecoveryExample {
         }
 
         private static JsonObject queryNode(Path storage, JsonObject seed) throws Exception {
-            var runtime = ExampleSupport.runtimeConfig();
+            var runtime = ExampleSupport.appRookConfig();
             runtime.setCachePersistenceDirectory(storage.toString());
             var app = new EventBusApplication(STORE_NAME, runtime);
             var discovery = new DiscoveryConfig(SocketAddress.inetSocketAddress(0, "127.0.0.1"))

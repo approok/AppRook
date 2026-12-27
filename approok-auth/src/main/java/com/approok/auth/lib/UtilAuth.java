@@ -8,7 +8,7 @@ import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Future;
 import com.approok.core.async.Handler;
 import com.approok.core.json.JsonObject;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.security.AuthContext;
 import com.approok.security.Token;
 import com.approok.security.captcha.CaptchaConfig;
@@ -375,7 +375,7 @@ public class UtilAuth {
 						}
 					});
 				} else {
-					jsonObjectResult.put("id", WiUUID.timeBasedUUID().toString());
+					jsonObjectResult.put("id", AppRookUUID.timeBasedUUID().toString());
 					HttpUtil.endResponse(response, HttpResponseStatus.OK, jsonObjectResult);
 				}
 
@@ -546,7 +546,7 @@ public class UtilAuth {
 			jsonObjectResult.put("twoFAEnabled", twoFAEnabled);
 
 			if (status.equals("succeeded")) {
-				jsonObjectResult.put("id", WiUUID.timeBasedUUID().toString());
+				jsonObjectResult.put("id", AppRookUUID.timeBasedUUID().toString());
 				HttpUtil.endResponse(response, HttpResponseStatus.OK, jsonObjectResult);
 			} else if (status.equals("failed") || status.equals("failed-captcha")) {
 				HttpUtil.endResponse(response, HttpResponseStatus.UNAUTHORIZED, jsonObjectResult);

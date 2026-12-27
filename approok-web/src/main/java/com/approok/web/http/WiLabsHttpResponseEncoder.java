@@ -1,26 +1,13 @@
 package com.approok.web.http;
 
-import java.util.Queue;
-import io.netty.handler.codec.http.HttpMethod;
-import io.netty.handler.codec.http.HttpResponse;
-import io.netty.handler.codec.http.HttpResponseEncoder;
-
-/** Pairs responses with decoded request methods, including locally generated errors. */
-public final class WiLabsHttpResponseEncoder extends HttpResponseEncoder {
-    private final Queue<HttpMethod> methods;
-
+/** Compatibility name for {@link AppRookHttpResponseEncoder} throughout AppRook 1.x. */
+public final class WiLabsHttpResponseEncoder extends AppRookHttpResponseEncoder {
     /**
-     * Creates a labs HTTP response encoder with the supplied decoder.
+     * Creates an encoder with the original 1.x constructor signature.
      *
-     * @param decoder decoder for this operation
+     * @param decoder the request decoder on the same channel
      */
     public WiLabsHttpResponseEncoder(WiLabsHttpRequestDecoder decoder) {
-        methods = decoder.trackResponseMethods();
-    }
-
-    @Override protected boolean isContentAlwaysEmpty(HttpResponse response) {
-        // Interim responses must not consume the request's method.
-        HttpMethod method = response.status().code() < 200 ? methods.peek() : methods.poll();
-        return HttpMethod.HEAD.equals(method) || super.isContentAlwaysEmpty(response);
+        super(decoder);
     }
 }

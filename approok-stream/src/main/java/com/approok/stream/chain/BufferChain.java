@@ -8,7 +8,7 @@ import com.approok.core.buffer.Buffer;
 import com.approok.core.buffer.BufferChannel;
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonObject;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.stream.provider.BufferInputSource;
 import com.approok.stream.provider.OutputProvider;
 import com.approok.stream.type.ChainType;
@@ -54,7 +54,7 @@ public class BufferChain extends AbstractChain {
 	public static BufferChain create(Context context, OutputProvider outputProvider, ByteBuffer buffer, int messageBufferSize) throws Exception {
 		try {
 			BufferChain chain = new BufferChain(context, outputProvider);
-			chain.setId(WiUUID.timeBasedUUID().toString());
+			chain.setId(AppRookUUID.timeBasedUUID().toString());
 			chain.setBufferInputSource(new BufferInputSource(new BufferChannel(buffer), outputProvider.useCompress()));
 			chain.setChainSize(buffer.array().length);
 			chain.setBufferSize(messageBufferSize);

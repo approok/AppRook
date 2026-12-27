@@ -27,7 +27,7 @@ import com.approok.core.socket.AbstractServer;
 import com.approok.core.type.NodeType;
 import com.approok.core.utils.Util;
 import com.approok.core.utils.UtilNetwork;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.security.BasicAuthProvider;
 import com.approok.web.AbstractController;
 import com.approok.web.HttpUtil;
@@ -292,7 +292,7 @@ public abstract class AbstractWebApplication extends EventBusApplication {
 	public void initHttpPaths(HttpRouter router, Map<String, String> httpPaths) {
 		try {
 			for (String root : httpPaths.keySet()) {
-				router.routeFile(WiUUID.timeBasedUUID().toString(), root, Paths.get(httpPaths.get(root)));
+				router.routeFile(AppRookUUID.timeBasedUUID().toString(), root, Paths.get(httpPaths.get(root)));
 				logger().info("Static File Handler initialized for -> " + root + "/" + httpPaths.get(root));
 			}
 

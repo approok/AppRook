@@ -5,7 +5,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonObject;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.security.SecureObject;
 
 /**
@@ -52,7 +52,7 @@ public abstract class AbstractUser implements User {
 				? SecureObject.fromPasswordVerifier(jsonObject.getString("passwordVerifier"))
 				: SecureObject.pbkdf2(jsonObject.getString("password"));
 
-		this.id = jsonObject.getString("id", WiUUID.randomUUID().toString());
+		this.id = jsonObject.getString("id", AppRookUUID.randomUUID().toString());
 		this.userName = jsonObject.getString("userName");
 		this.lang = jsonObject.getString("lang");
 		this.password = verifier;
