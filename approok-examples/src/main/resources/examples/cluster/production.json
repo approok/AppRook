@@ -1,0 +1,63 @@
+{
+  "type": "EventBusApp",
+  "name": "$ENV(APPROOK_MEMBER_NAME)",
+  "appRookConfig": {
+    "securityProfile": "Production",
+    "contextThreadCount": 2,
+    "workerThreadCount": 2,
+    "tcpMemory": {
+      "mode": "ADAPTIVE",
+      "totalBytes": 33554432,
+      "reservedBytes": 4194304,
+      "connectionBytes": 8388608,
+      "pressurePercent": 75,
+      "criticalPercent": 92
+    }
+  },
+  "eventBusConfig": {
+    "accessEntry": []
+  },
+  "clusterConfig": {
+    "clusterName": "transport-example",
+    "clusterId": "$ENV(APPROOK_CLUSTER_ID)",
+    "sslConfiguration": {
+      "ssl": true,
+      "disabledTrustManager": false,
+      "keyStoreType": "PKCS12",
+      "keyStoreFilePath": "$ENV(APPROOK_NODE_STORE_PATH)",
+      "keyStorePassword": "$ENV(APPROOK_NODE_STORE_PASSWORD)",
+      "trustStoreType": "PKCS12",
+      "trustStoreFilePath": "$ENV(APPROOK_TRUST_STORE_PATH)",
+      "trustStorePassword": "$ENV(APPROOK_TRUST_STORE_PASSWORD)"
+    },
+    "communicationSpiConfig": {
+      "localAddress": {
+        "host": "$ENV(APPROOK_MEMBER_IP)",
+        "port": 4381
+      },
+      "maxInboundFrameBytes": 4194304,
+      "allowedSerializedTypes": [],
+      "requirePeerAuthentication": true,
+      "ssl": true,
+      "clientAuth": "REQUIRE",
+      "trustAll": false,
+      "hostnameVerification": true,
+      "hostnameVerificationAlgorithm": "HTTPS"
+    },
+    "discoverySpiConfig": {
+      "discoveryType": "TCP",
+      "localAddress": {
+        "host": "$ENV(APPROOK_MEMBER_IP)",
+        "port": 45300
+      },
+      "ips": ["$ENV(APPROOK_DISCOVERY_SEED)"],
+      "maxInboundFrameBytes": 131072,
+      "requirePeerAuthentication": true,
+      "ssl": true,
+      "clientAuth": "REQUIRE",
+      "trustAll": false,
+      "hostnameVerification": true,
+      "hostnameVerificationAlgorithm": "HTTPS"
+    }
+  }
+}
