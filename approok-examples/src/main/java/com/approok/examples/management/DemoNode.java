@@ -24,8 +24,8 @@ import com.approok.core.json.JsonObject;
 import com.approok.core.socket.SocketAddress;
 import com.approok.core.socket.spi.CommunicationSpiConfig;
 import com.approok.core.telemetry.TelemetryConfig;
-import com.approok.core.telemetry.WiTelemetry;
-import com.approok.core.telemetry.WiTelemetryType;
+import com.approok.core.telemetry.AppRookTelemetry;
+import com.approok.core.telemetry.AppRookTelemetryType;
 import com.approok.core.type.DiscoveryType;
 import com.approok.examples.support.ExampleSupport;
 import com.approok.examples.support.LoopbackTls;
@@ -244,19 +244,19 @@ public final class DemoNode {
     private static void completeDispatch(AppRookApplication app, EventBusMessage request) {
         JsonObject processed = new JsonObject().put("service", "orders")
                 .put("event", DISPATCH_EVENT).put("processedBy", app.getName());
-        publish(app, EVENT_TOPIC, WiTelemetryType.EVENTBUS, processed);
+        publish(app, EVENT_TOPIC, AppRookTelemetryType.EVENTBUS, processed);
         request.replySuccess(processed);
     }
 
-    private static void publish(AppRookApplication app, String id, WiTelemetryType type, JsonObject sample) {
-        var telemetry = WiTelemetry.get(app);
+    private static void publish(AppRookApplication app, String id, AppRookTelemetryType type, JsonObject sample) {
+        var telemetry = AppRookTelemetry.get(app);
         if (telemetry != null) {
-            telemetry.publish(id, type, sample);
+            telemetry.publish(id, type.asEnum(), sample);
         }
     }
 
     private static void stop(AppRookApplication app) throws Exception {
-        var telemetry = WiTelemetry.get(app);
+        var telemetry = AppRookTelemetry.get(app);
         if (telemetry != null) {
             telemetry.stop();
         }
@@ -309,7 +309,7 @@ public final class DemoNode {
 
         private void status(HttpRoutingContext context) {
             JsonObject response = new JsonObject().put("service", getName()).put("status", "up");
-            publish(this, getName() + ".status", WiTelemetryType.HTTP, response);
+            publish(this, getName() + ".status", AppRookTelemetryType.HTTP, response);
             HttpUtil.endResponse(context.response(), HttpResponseStatus.OK, response);
         }
 
@@ -335,7 +335,7 @@ public final class DemoNode {
                 HttpResponseStatus status = reply.succeeded() ? HttpResponseStatus.OK : HttpResponseStatus.SERVICE_UNAVAILABLE;
                 JsonObject response = reply.succeeded() ? reply.getBodyAsJsonObject()
                         : new JsonObject().put("service", getName()).put("status", "eventbus-unavailable");
-                publish(this, "orders.dispatch", WiTelemetryType.HTTP,
+                publish(this, "orders.dispatch", AppRookTelemetryType.HTTP,
                         new JsonObject().put("service", getName()).put("statusCode", status.code()));
                 context.response().getChannelContext().executor()
                         .execute(() -> HttpUtil.endResponse(context.response(), status, response));

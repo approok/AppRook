@@ -44,7 +44,7 @@ public final class WebSocketEventBusExample {
      * @throws Exception if the upgrade, request, reply or shutdown fails
      */
     public static void main(String[] args) throws Exception {
-        var app = new RestAPIApplication("websocket-example", ExampleSupport.runtimeConfig());
+        var app = new RestAPIApplication("websocket-example", ExampleSupport.appRookConfig());
         String password = UUID.randomUUID().toString();
         try (var tls = LoopbackTls.create(); AutoCloseable stopContext = () -> ExampleSupport.shutdown(app)) {
             var config = HttpServerConfig.of(HOST, 0, "/");

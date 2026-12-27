@@ -1,6 +1,9 @@
 /**
  * Management endpoints and telemetry collection for an AppRook deployment. Provision the
  * local administrator file and configure a TLS listener before deploying the application.
+ * {@link AppRookTelemetryCollectorService} extends {@link WiTelemetryCollectorService}.
+ * Applications using Management's built-in collector can continue to use its existing
+ * instance and cache throughout 1.x.
  * {@snippet :
  * import com.approok.core.app.AppRookConfig;
  * import com.approok.management.ManagementApplication;

@@ -21,7 +21,10 @@ public final class WiTelemetry {
 	 * @return the started pool
 	 */
 	public static WiTelemetryPool init(Context context, WiTelemetryConfig cfg) {
-		WiTelemetryPool pool = new WiTelemetryPool(context, cfg == null ? null : cfg.validate());
+		return start(context, new WiTelemetryPool(context, cfg == null ? null : cfg.validate()));
+	}
+
+	static <P extends WiTelemetryPool> P start(Context context, P pool) {
 		pool.start();
 		try {
 			if (context.getAttributes() != null) {

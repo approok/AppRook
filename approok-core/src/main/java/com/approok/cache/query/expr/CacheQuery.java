@@ -14,9 +14,9 @@ import java.util.List;
 
 /**
  * Mutable description of a cache request. Build a filter with {@link Q}, set row options,
- * then pass it to {@link com.approok.cache.WiCache#query}. Each fluent setter modifies
+ * then pass it to {@link com.approok.cache.AppRookCache#query}. Each fluent setter modifies
  * and returns this instance. Use a separate descriptor for a scalar count and submit it
- * with {@link com.approok.cache.WiCache#aggregate}. Scalar counts reject ordering,
+ * with {@link com.approok.cache.AppRookCache#aggregate}. Scalar counts reject ordering,
  * pagination, pruning and custom result types.
  */
 public final class CacheQuery implements Serializable {

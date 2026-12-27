@@ -59,7 +59,7 @@ public final class CacheQueryEvaluator<V> {
 	public EvalResult<V> evaluate(Map<Object, V> map, CacheQuery query) {
         if (query != null && query.getAggregation() != null && query.getAggregation().getOp() != null
                 && query.getAggregation().getOp().isScalar())
-            throw new IllegalArgumentException("Scalar aggregation requires WiCache.aggregate");
+            throw new IllegalArgumentException("Scalar aggregation requires AppRookCache.aggregate");
 	    final long startedAtMillis = System.currentTimeMillis();
 	    final long t0 = System.nanoTime();
 

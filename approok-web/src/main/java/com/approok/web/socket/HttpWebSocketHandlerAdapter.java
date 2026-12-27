@@ -6,7 +6,7 @@ import com.approok.core.app.WiApplication;
 import com.approok.core.socket.AbstractNetworkSocket;
 import com.approok.core.socket.AbstractServer;
 import com.approok.core.socket.AbstractServerHandlerAdapter;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.security.Token;
 import com.approok.web.WebSecurity;
 import com.approok.web.http.HttpMessageSocket;
@@ -84,7 +84,7 @@ public class HttpWebSocketHandlerAdapter extends AbstractServerHandlerAdapter<Ht
 								ctx.close();
 							}else {
 								getServer().getWebSocketManager().getClients().put(ctx.channel().remoteAddress().hashCode(),
-										new WebSocketClient(WiUUID.randomUUID().toString(), mRequest, ctx));
+										new WebSocketClient(AppRookUUID.randomUUID().toString(), mRequest, ctx));
 							}
 							
 							

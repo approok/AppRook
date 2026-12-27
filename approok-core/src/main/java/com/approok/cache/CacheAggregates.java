@@ -111,8 +111,8 @@ final class CacheAggregates {
 
     private CacheWrapper<?> requireStore(AggregateRequest request) {
         if (!caching.getContext().id().equals(request.targetNodeId())) throw new AggregateException(STALE_TARGET);
-        WiCache<?> candidate = caching.getCache(request.cacheName());
-        if (!(candidate instanceof CacheWrapper<?> cache) || cache.replicationDisposed || !caching.isStoreNode(cache))
+        if (!(caching.getCache(request.cacheName()) instanceof CacheWrapper<?> cache)
+                || cache.replicationDisposed || !caching.isStoreNode(cache))
             throw new AggregateException(NOT_STORE);
         if (request.requirePrimary() && (!Objects.equals(cache.getPrimaryNodeId(), request.targetNodeId()) || !cache.isPrimaryReady()))
             throw new AggregateException(STALE_TARGET);

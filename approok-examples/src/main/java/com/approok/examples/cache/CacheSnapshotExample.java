@@ -31,7 +31,7 @@ public final class CacheSnapshotExample {
      * @throws Exception if deployment, publication, aggregation or cleanup fails
      */
     public static void main(String[] args) throws Exception {
-        var config = ExampleSupport.runtimeConfig();
+        var config = ExampleSupport.appRookConfig();
         config.setCacheSnapshotPolicy(new SnapshotPolicy().setEnabled(true));
         var app = new EventBusApplication("cache-snapshot-example", config);
         try {

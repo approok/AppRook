@@ -1,6 +1,6 @@
 package examples;
 
-import com.approok.core.app.WiApplication;
+import com.approok.core.app.AppRookApplication;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Future;
 import com.approok.core.async.Handler;
@@ -132,7 +132,7 @@ public class TestController extends AbstractController {
 
 	}
 
-	private static void testMulti(WiApplication result) {
+	private static void testMulti(AppRookApplication result) {
 
 		sendGet(result, h -> {
 			try {
@@ -147,7 +147,7 @@ public class TestController extends AbstractController {
 
 	}
 
-	private static void sendGet(WiApplication result, Handler<AsyncResult<Void>> handler) {
+	private static void sendGet(AppRookApplication result, Handler<AsyncResult<Void>> handler) {
 		try {
 			HttpClientConfig config = new HttpClientConfig();
 			config.setSsl(true);

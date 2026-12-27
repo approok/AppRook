@@ -16,7 +16,7 @@ import com.approok.core.app.EventBusApplication;
 import com.approok.core.app.AppRookConfig;
 import com.approok.core.json.JsonObject;
 import com.approok.core.utils.FileUtil;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.provider.DataSourceProviderBuilder;
 import com.approok.provider.core.sql.types.ConnectionType;
 import com.approok.provider.couchbase.CouchBaseConenctionPool;
@@ -82,13 +82,13 @@ public class TestCouchBase {
 		try {
 
 			JsonObject data = FileUtil.readFile(new File("resources/data.json")).toJsonObject();
-			data.put("ledgerId", WiUUID.timeBasedUUID().toString());
+			data.put("ledgerId", AppRookUUID.timeBasedUUID().toString());
 			long time = System.currentTimeMillis();
 			long totalTime = 0;
 			long[] m = new long[ac];
 			for (int i = 0; i < ac; i++) {
 				time = System.currentTimeMillis();
-				bucket.defaultCollection().insert(WiUUID.timeBasedUUID().toString(), com.couchbase.client.java.json.JsonObject.from(data.toMap()));
+				bucket.defaultCollection().insert(AppRookUUID.timeBasedUUID().toString(), com.couchbase.client.java.json.JsonObject.from(data.toMap()));
 				m[i] = System.currentTimeMillis() - time;
 				totalTime += m[i];
 			}

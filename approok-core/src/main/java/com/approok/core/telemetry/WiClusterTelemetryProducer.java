@@ -8,8 +8,8 @@ import com.approok.core.cluster.Cluster;
 import com.approok.core.cluster.ClusterNode;
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonObject;
-import com.approok.core.telemetry.payload.WiClusterNodeSnapshot;
-import com.approok.core.telemetry.payload.WiClusterSnapshotTelemetry;
+import com.approok.core.telemetry.payload.AppRookClusterNodeSnapshot;
+import com.approok.core.telemetry.payload.AppRookClusterSnapshotTelemetry;
 import com.approok.core.type.NodeType;
 
 /**
@@ -57,16 +57,16 @@ public final class WiClusterTelemetryProducer {
 				return;
 			}
 
-			WiClusterSnapshotTelemetry snap = buildSnapshot(cluster);
+			var snap = buildSnapshot(cluster);
 			JsonObject payload = new JsonObject(Json.encode(snap));
-			pool.publish(TELEMETRY_ID, WiTelemetryType.CLUSTER, payload);
+			pool.publish(TELEMETRY_ID, AppRookTelemetryType.CLUSTER, payload);
 		} catch (Exception ignore) {
 			// must not break main flow
 		}
 	}
 
-	private static WiClusterSnapshotTelemetry buildSnapshot(Cluster cluster) {
-		WiClusterSnapshotTelemetry s = new WiClusterSnapshotTelemetry();
+	private static AppRookClusterSnapshotTelemetry buildSnapshot(Cluster cluster) {
+		var s = new AppRookClusterSnapshotTelemetry();
 		s.setClusterName(cluster.getName());
 		s.setTimestamp(System.currentTimeMillis());
 
@@ -90,8 +90,8 @@ public final class WiClusterTelemetryProducer {
 		return s;
 	}
 
-	private static WiClusterNodeSnapshot toNodeSnapshot(Cluster cluster, ClusterNode n) {
-		WiClusterNodeSnapshot ns = new WiClusterNodeSnapshot();
+	private static AppRookClusterNodeSnapshot toNodeSnapshot(Cluster cluster, ClusterNode n) {
+		var ns = new AppRookClusterNodeSnapshot();
 		ns.setId(n.id());
 		ns.setName(n.getName());
 		ns.setNodeType(n.nodeType());

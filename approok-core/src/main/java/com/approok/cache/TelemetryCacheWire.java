@@ -1,6 +1,7 @@
 package com.approok.cache;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -8,25 +9,30 @@ import java.util.function.UnaryOperator;
 import com.approok.cache.query.eval.EvalResult;
 import com.approok.cache.query.eval.ResultEntry;
 import com.approok.core.buffer.Buffer;
-import com.approok.core.telemetry.WiTelemetryBatch;
-import com.approok.core.telemetry.WiTelemetryJson;
+import com.approok.core.telemetry.AppRookTelemetryBatch;
+import com.approok.core.telemetry.AppRookTelemetryJson;
+import com.approok.core.telemetry.AppRookTelemetryMessage;
 import com.approok.core.telemetry.WiTelemetryMessage;
 
 /** Adapts telemetry values at the wire boundary while retaining typed local cache entries. */
 final class TelemetryCacheWire {
     static final String NAME = "system.telemetry.messages";
+    // Cache-only single-record batches have no producer batch ID. Older readers use only messages.
+    private static final String APP_ROOK_BATCH_ID = "AppRookTelemetryMessage";
 
     private TelemetryCacheWire() {}
 
     static boolean isBuiltInRecord(Object value) {
         if (value == null) return false;
-        return value.getClass() == WiTelemetryMessage.class;
+        return value.getClass() == WiTelemetryMessage.class || value.getClass() == AppRookTelemetryMessage.class;
     }
 
     static Object encode(Object value) {
         if (!isBuiltInRecord(value)) return value;
         WiTelemetryMessage record = (WiTelemetryMessage) value;
-        Buffer body = WiTelemetryJson.encodeBatch(new WiTelemetryBatch().setMessages(List.of(record)));
+        var batch = new AppRookTelemetryBatch().setMessages(List.of(record));
+        if (record instanceof AppRookTelemetryMessage) batch.setBatchId(APP_ROOK_BATCH_ID);
+        Buffer body = AppRookTelemetryJson.encodeBatch(batch);
         try {
             return body.getBytes();
         } finally {
@@ -36,10 +42,19 @@ final class TelemetryCacheWire {
 
     static Object decode(Object value) {
         if (!(value instanceof byte[] bytes)) return value;
-        Buffer body = Buffer.buffer(bytes);
+        // Read existing prefixed entries, but always send an ordinary JSON batch.
+        boolean prefixed = bytes.length > 0 && bytes[0] == 0;
+        Buffer body = Buffer.buffer(prefixed ? Arrays.copyOfRange(bytes, 1, bytes.length) : bytes);
         try {
-            var records = WiTelemetryJson.decodeBatch(body).getMessages();
-            if (records.size() == 1 && records.getFirst() != null) return records.getFirst();
+            var batch = AppRookTelemetryJson.decodeBatch(body);
+            var records = batch.getMessages();
+            if (records.size() == 1 && records.getFirst() != null) {
+                var record = records.getFirst();
+                if (!prefixed && !APP_ROOK_BATCH_ID.equals(batch.getBatchId())) return record;
+                return new AppRookTelemetryMessage().setId(record.getId()).setType(record.getType())
+                        .setSourceNodeId(record.getSourceNodeId()).setSourceNodeName(record.getSourceNodeName())
+                        .setTimestamp(record.getTimestamp()).setSeq(record.getSeq()).setPayload(record.getPayload());
+            }
         } catch (RuntimeException invalid) {
             // Reply with a standard exception supported by the cluster envelope.
             throw new IllegalArgumentException("Invalid telemetry cache value");

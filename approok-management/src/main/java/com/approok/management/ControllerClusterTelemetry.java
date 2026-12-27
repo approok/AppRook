@@ -7,6 +7,7 @@ import com.approok.cache.query.expr.Q;
 import com.approok.cache.query.model.SortDir;
 import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonObject;
+import com.approok.core.telemetry.AppRookClusterTelemetryProducer;
 import com.approok.core.telemetry.WiTelemetryMessage;
 import com.approok.web.AbstractController;
 import com.approok.web.HttpMethod;
@@ -45,14 +46,14 @@ public class ControllerClusterTelemetry extends AbstractController {
 	public void overview(HttpRoutingContext rc) {
 		try {
 			Cache<WiTelemetryMessage> cache = application().caching()
-					.cache(WiTelemetryCollectorService.CACHE_TELEMETRY_MESSAGES);
+					.cache(AppRookTelemetryCollectorService.CACHE_TELEMETRY_MESSAGES);
 			if (cache == null) {
 				HttpUtil.endResponse(rc.response(), HttpResponseStatus.OK,
 						new JsonObject().put("status", "ok").put("data", new JsonObject()).encode());
 				return;
 			}
 
-			CacheQuery q = Q.val("id").eq("cluster.snapshot")
+			CacheQuery q = Q.val("id").eq(AppRookClusterTelemetryProducer.TELEMETRY_ID)
 					.end()
 					.orderBy(Q.orderBy("timestamp", SortDir.DESC))
 					.limit(1);

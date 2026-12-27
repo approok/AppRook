@@ -14,8 +14,8 @@ import com.approok.cache.query.eval.ResultEntry;
 import com.approok.core.Context;
 import com.approok.core.async.Handler;
 import com.approok.core.documentation.ChannelDocument;
-import com.approok.core.threading.WiRunnable;
-import com.approok.core.threading.WiThreadFactory;
+import com.approok.core.threading.AppRookRunnable;
+import com.approok.core.threading.AppRookThreadFactory;
 import com.approok.core.type.CacheMode;
 import com.approok.core.type.QueueEntryStatus;
 
@@ -118,7 +118,7 @@ public class QueueWorker<T extends AbstractQueueEntry> {
 			queueWorker.setName(name);
 			queueWorker.setContext(context);
 			queueWorker.setQueueCache(cache);
-			queueWorker.setWorkerEventLoopGroup(new NioEventLoopGroup(parallelProcessCount, new WiThreadFactory()));
+			queueWorker.setWorkerEventLoopGroup(new NioEventLoopGroup(parallelProcessCount, new AppRookThreadFactory()));
 			queueWorker.setParallelProcessCount(parallelProcessCount);
 			queueWorker.setPeriod(period);
 			queueWorker.setInitialDelay(initialDelay);
@@ -253,7 +253,7 @@ public class QueueWorker<T extends AbstractQueueEntry> {
 								for (int i = 0; i < entries.size(); i++) {
 									ResultEntry<T> entry = entries.get(i);
 									getQueueCache().setEntryStatus(entry.getValue(), QueueEntryStatus.IN_PROCESS);
-									getWorkerEventLoopGroup().execute(new WiRunnable<ResultEntry<T>>(entry) {
+									getWorkerEventLoopGroup().execute(new AppRookRunnable<>(entry) {
 										@Override
 										public void run() {
 											var execution = QueueWorkerExecution.create(getData().getValue(), getQueueCache());

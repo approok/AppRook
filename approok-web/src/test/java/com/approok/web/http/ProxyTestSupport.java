@@ -66,8 +66,8 @@ public final class ProxyTestSupport implements AutoCloseable {
                 .childHandler(new ChannelInitializer<Channel>() {
                     protected void initChannel(Channel ch) {
                         channels.add(ch);
-                        WiLabsHttpRequestDecoder decoder = new WiLabsHttpRequestDecoder(serverConfig);
-                        ch.pipeline().addLast(decoder, new WiLabsHttpResponseEncoder(decoder), adapterFactory.get());
+                        AppRookHttpRequestDecoder.installCodecs(ch.pipeline(), serverConfig);
+                        ch.pipeline().addLast(adapterFactory.get());
                     }
                 }).bind("127.0.0.1", 0).sync().channel();
         channels.add(listener);

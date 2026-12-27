@@ -6,9 +6,9 @@ import java.util.Map.Entry;
 import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 
+import com.approok.cache.AppRookCache;
 import com.approok.cache.QueueEntry;
 import com.approok.cache.SystemCache;
-import com.approok.cache.WiCache;
 import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonDecodeException;
 import com.approok.core.json.JsonObject;
@@ -77,8 +77,8 @@ public class ControllerAuthAdmin extends AbstractController {
 	public void killTokens(HttpRoutingContext routingContext) {
 		HttpServerResponse response = routingContext.response();
 		try {
-			WiCache< QueueEntry<Token>> activeTokens = application().caching()
-					.getCache(SystemCache.CACHE_SYSTEM_AUTH_PROVIDER_MANAGED_TOKENS);
+			AppRookCache<QueueEntry<Token>> activeTokens = application().caching()
+					.queueCache(SystemCache.CACHE_SYSTEM_AUTH_PROVIDER_MANAGED_TOKENS);
 
 			List<Token> tokens = doGetTokenFilter(response, routingContext.params());
 			if (tokens != null) {
@@ -101,8 +101,8 @@ public class ControllerAuthAdmin extends AbstractController {
 	}
 
 	private List<Token> doGetTokenFilter(HttpServerResponse response, Map<String, String> params) {
-		WiCache< QueueEntry<Token>> activeTokens = application().caching()
-				.getCache(SystemCache.CACHE_SYSTEM_AUTH_PROVIDER_MANAGED_TOKENS);
+		AppRookCache<QueueEntry<Token>> activeTokens = application().caching()
+				.queueCache(SystemCache.CACHE_SYSTEM_AUTH_PROVIDER_MANAGED_TOKENS);
 
 		if (activeTokens != null) {
 			List<Token> tokens = null;

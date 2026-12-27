@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -21,6 +22,7 @@ import com.approok.core.app.WiLabsConfig;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Handler;
 import com.approok.core.json.JsonObject;
+import com.approok.web.http.route.HttpRouter;
 
 @SuppressWarnings("deprecation")
 class AppRookConfigBootstrapTest {
@@ -59,6 +61,21 @@ class AppRookConfigBootstrapTest {
         try (var launch = new Launch(profile().put("wiLabsConfig", threadCounts(2).encode()))) {
             assertNull(launch.failure);
             assertEquals(2, launch.getApplication().getAppRookConfig().getWorkerThreadCount());
+        }
+    }
+
+    @Test
+    void builderAndRouterKeepCustomLegacyRuntimeAndConfigurationIdentity() {
+        var config = WiLabsConfig.of(threadCounts(1));
+        var app = build(ApplicationBuilder.standart().setWiAppConfig(config), DirectLegacyApplication.class);
+        try {
+            var router = new HttpRouter(app);
+            assertSame(app, router.getApplication());
+            assertSame(app, router.getWebSecurity().getContext());
+            assertSame(config, app.getWiLabsConfig());
+            assertSame(config, AppRookConfig.toLegacy(app.getAppRookConfig()));
+        } finally {
+            shutdown(app);
         }
     }
 
@@ -153,6 +170,14 @@ class AppRookConfigBootstrapTest {
                 shutdown(getApplication());
             }
         }
+    }
+
+    public static final class DirectLegacyApplication extends WiApplication {
+        public DirectLegacyApplication(String name, WiLabsConfig config) {
+            super(name, config);
+        }
+
+        @Override public void initAttributes(Map<String, Object> attributes) {}
     }
 
     public static final class LegacyApplication extends EventBusApplication {

@@ -8,7 +8,7 @@ import com.approok.cache.query.expr.Q;
 import com.approok.cache.query.model.SortDir;
 import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonObject;
-import com.approok.core.telemetry.WiTelemetryJson;
+import com.approok.core.telemetry.AppRookTelemetryJson;
 import com.approok.core.telemetry.WiTelemetryMessage;
 import com.approok.web.AbstractController;
 import com.approok.web.HttpMethod;
@@ -43,7 +43,7 @@ public class ControllerTelemetry extends AbstractController {
 	@ServiceMethod(method = HttpMethod.GET, path = "keys", authorities = ManagementUserRepository.ADMIN_AUTHORITY)
 	public void keys(HttpRoutingContext rc) {
 		try {
-			Cache<WiTelemetryMessage> cache = application().caching().cache(WiTelemetryCollectorService.CACHE_TELEMETRY_MESSAGES);
+			Cache<WiTelemetryMessage> cache = application().caching().cache(AppRookTelemetryCollectorService.CACHE_TELEMETRY_MESSAGES);
 			if (cache == null) {
 				HttpUtil.endResponse(rc.response(), HttpResponseStatus.OK, new JsonArray().encode());
 				return;
@@ -86,7 +86,7 @@ public class ControllerTelemetry extends AbstractController {
 			}
 			limit = Math.clamp(limit, 1, Math.min(MAX_LATEST, retention.maxRecords()));
 
-			Cache<WiTelemetryMessage> cache = application().caching().cache(WiTelemetryCollectorService.CACHE_TELEMETRY_MESSAGES);
+			Cache<WiTelemetryMessage> cache = application().caching().cache(AppRookTelemetryCollectorService.CACHE_TELEMETRY_MESSAGES);
 			if (cache == null) {
 				HttpUtil.endResponse(rc.response(), HttpResponseStatus.OK, new JsonArray().encode());
 				return;
@@ -105,7 +105,7 @@ public class ControllerTelemetry extends AbstractController {
 					var messages = ar.result().getEntries().stream().map(ResultEntry::getValue)
 							.filter(Objects::nonNull).toList();
 					HttpUtil.endResponse(rc.response(), HttpResponseStatus.OK,
-							WiTelemetryJson.encodeMessages(messages));
+							AppRookTelemetryJson.encodeMessages(messages));
 				} catch (Exception e) {
 					HttpUtil.endResponse(rc.response(), HttpResponseStatus.INTERNAL_SERVER_ERROR,
 							new JsonObject().put("status", "failed").put("cause", e.getMessage()).encode());

@@ -152,7 +152,7 @@ public class WiTelemetryPool {
 					.setPayload(WiTelemetryJson.snapshotPayload(payload));
 
 			int bytes = maxBatchBytes == Long.MAX_VALUE && maxPendingBytes == Long.MAX_VALUE
-					? 0 : WiTelemetryJson.recordSizeBytes(msg);
+				? 0 : AppRookTelemetryJson.recordSizeBytes(msg);
 			synchronized (queue) {
 				if (bytes >= maxBatchBytes) drop(DropReason.BATCH_BYTES, 1);
 				else if (queue.size() >= config.getMaxPoolSize()) drop(DropReason.QUEUE_RECORDS, 1);
@@ -180,7 +180,7 @@ public class WiTelemetryPool {
 		try {
 			batch = drainBatch();
 			if (batch != null) {
-				Buffer body = WiTelemetryJson.encodeBatch(batch);
+				Buffer body = AppRookTelemetryJson.encodeBatch(batch);
 				EventBusMessage eb;
 				try {
 					if (body.length() > maxBatchBytes) {
@@ -214,7 +214,7 @@ public class WiTelemetryPool {
 					.setSourceNodeId(context.id()).setCreatedAt(System.currentTimeMillis());
 			long remainingBytes = maxBatchBytes;
 			if (maxBatchBytes != Long.MAX_VALUE) {
-				Buffer empty = WiTelemetryJson.encodeBatch(batch);
+			Buffer empty = AppRookTelemetryJson.encodeBatch(batch);
 				try {
 					remainingBytes -= empty.length();
 				} finally {

@@ -108,6 +108,19 @@ class ContextRetryTest {
         assertEquals(1, registrations.get());
     }
 
+    @Test void appRookRetryUsesTheExistingTaskOverloadAndCompletionHandler() throws Exception {
+        var done = new CompletableFuture<AsyncResult<String>>();
+        var calls = new AtomicInteger();
+        var task = new AppRookRetry<String>() {
+            @Override public void run() {
+                if (calls.incrementAndGet() == 2) complete("ready");
+            }
+        };
+        context.retry(task, done::complete, 2, 1);
+        assertEquals("ready", done.get(5, SECONDS).result());
+        assertEquals(2, calls.get());
+    }
+
     @Test void periodicExhaustionPreservesTheLastExceptionAcrossAQuietAttempt() throws Exception {
         var done = new CompletableFuture<AsyncResult<String>>();
         var calls = new AtomicInteger();

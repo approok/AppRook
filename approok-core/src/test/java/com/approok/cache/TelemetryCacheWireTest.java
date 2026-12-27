@@ -4,6 +4,9 @@ import com.approok.cache.query.eval.EvalResult;
 import com.approok.cache.query.eval.ResultEntry;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.json.JsonObject;
+import com.approok.core.telemetry.AppRookTelemetryMessage;
+import com.approok.core.telemetry.WiTelemetryBatch;
+import com.approok.core.telemetry.WiTelemetryJson;
 import com.approok.core.telemetry.WiTelemetryMessage;
 import com.approok.core.telemetry.WiTelemetryType;
 import com.approok.core.type.TcpMessageCode;
@@ -15,6 +18,7 @@ import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -105,6 +109,78 @@ class TelemetryCacheWireTest {
         private static final long serialVersionUID = 1L;
     }
 
+    @Test
+    void appRookRecordRetainsItsClassOnTheWire() throws Exception {
+        var operation = operation();
+        operation.setValue(new com.approok.core.telemetry.AppRookTelemetryMessage().setId("app").setSeq(29));
+        var restored = filtered(bytes(operation), CacheMessage.class);
+        var record = assertInstanceOf(com.approok.core.telemetry.AppRookTelemetryMessage.class, restored.valueForPut());
+        assertEquals("app", record.getId());
+        assertEquals(29, record.getSeq());
+    }
+
+    @Test
+    void bothRecordTypesUseTheExistingSingleMessageJsonBatch() {
+        for (var record : List.of(sample(), fill(new AppRookTelemetryMessage()))) {
+            var bytes = assertInstanceOf(byte[].class, TelemetryCacheWire.encode(record));
+            var body = Buffer.buffer(bytes);
+            try {
+                var messages = WiTelemetryJson.decodeBatch(body).getMessages();
+                assertEquals(1, messages.size());
+                assertEquals(WiTelemetryMessage.class, messages.getFirst().getClass());
+                assertRecord(messages.getFirst());
+            } finally {
+                body.release();
+            }
+            var decoded = TelemetryCacheWire.decode(bytes);
+            assertEquals(record.getClass(), decoded.getClass());
+            assertRecord(decoded);
+        }
+    }
+
+    @Test
+    void existingBatchDecodesAsTheOriginalClassAndRetainsItsBytes() {
+        var body = WiTelemetryJson.encodeBatch(new WiTelemetryBatch().setMessages(List.of(sample())));
+        try {
+            var bytes = body.getBytes();
+            var decoded = TelemetryCacheWire.decode(bytes);
+            assertEquals(WiTelemetryMessage.class, decoded.getClass());
+            assertRecord(decoded);
+            assertArrayEquals(bytes, assertInstanceOf(byte[].class, TelemetryCacheWire.encode(decoded)));
+        } finally {
+            body.release();
+        }
+    }
+
+    @Test
+    void prefixedRecordRemainsReadableAndIsRewrittenAsJson() {
+        var bytes = assertInstanceOf(byte[].class, TelemetryCacheWire.encode(sample()));
+        var prefixed = new byte[bytes.length + 1];
+        System.arraycopy(bytes, 0, prefixed, 1, bytes.length);
+        var decoded = TelemetryCacheWire.decode(prefixed);
+        assertEquals(AppRookTelemetryMessage.class, decoded.getClass());
+        assertRecord(decoded);
+        var rewritten = assertInstanceOf(byte[].class, TelemetryCacheWire.encode(decoded));
+        assertEquals((byte) '{', rewritten[0]);
+        assertEquals(AppRookTelemetryMessage.class, TelemetryCacheWire.decode(rewritten).getClass());
+    }
+
+    @Test
+    void invalidMessageTypesAndCardinalityAreRejectedForBothClasses() {
+        for (var record : List.of(sample(), fill(new AppRookTelemetryMessage()))) {
+            var bytes = assertInstanceOf(byte[].class, TelemetryCacheWire.encode(record));
+            var invalid = new String(bytes, StandardCharsets.UTF_8).replace("\"HTTP\"", "\"UNKNOWN_TYPE\"");
+            assertTrue(invalid.contains("UNKNOWN_TYPE"));
+            assertThrows(IllegalArgumentException.class,
+                    () -> TelemetryCacheWire.decode(invalid.getBytes(StandardCharsets.UTF_8)));
+        }
+        for (var rows : List.of("[]", "[null]", "[{},{}]", "[42]")) {
+            var invalid = "{\"messages\":" + rows + "}";
+            assertThrows(IllegalArgumentException.class,
+                    () -> TelemetryCacheWire.decode(invalid.getBytes(StandardCharsets.UTF_8)));
+        }
+    }
+
     private static CacheMessage<WiTelemetryMessage> operation() {
         var message = new CacheMessage<WiTelemetryMessage>().setCode(TcpMessageCode.TCP_COM_CACHE_PUT);
         message.setCacheName(TelemetryCacheWire.NAME);
@@ -118,7 +194,11 @@ class TelemetryCacheWireTest {
     }
 
     private static WiTelemetryMessage sample() {
-        return new WiTelemetryMessage().setId("api.request").setType(WiTelemetryType.HTTP).setSourceNodeId("node")
+        return fill(new WiTelemetryMessage());
+    }
+
+    private static WiTelemetryMessage fill(WiTelemetryMessage record) {
+        return record.setId("api.request").setType(WiTelemetryType.HTTP).setSourceNodeId("node")
                 .setSourceNodeName("örnek").setTimestamp(123L).setSeq(7)
                 .setPayload(new JsonObject().put("duration", new BigDecimal("0.1234567890123456789")));
     }

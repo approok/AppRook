@@ -2,6 +2,7 @@ package com.approok.app;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -12,6 +13,7 @@ import com.approok.core.app.WiApplication;
 import com.approok.core.async.AsyncResult;
 import com.approok.core.async.Handler;
 import com.approok.core.json.JsonObject;
+import com.approok.core.telemetry.AppRookTelemetryType;
 import com.approok.core.telemetry.WiTelemetryType;
 
 class TelemetryApplicationConfigTest {
@@ -47,7 +49,8 @@ class TelemetryApplicationConfigTest {
 			var producer = runtime.resolveTelemetryProducer();
 			assertEquals(3, producer.getFlushBatchSize());
 			assertEquals(30, producer.getMaxPoolSize());
-			assertEquals(Set.of(WiTelemetryType.HTTP), producer.getEnabledTypes());
+			assertEquals(Set.of(AppRookTelemetryType.HTTP), producer.getEnabledTypes());
+			assertSame(WiTelemetryType.HTTP, producer.getEnabledTypes().iterator().next());
 			assertEquals(4096L, runtime.getTelemetryConfig().events().maxBytes());
 		} finally {
 			var app = wrapper.getApplication();

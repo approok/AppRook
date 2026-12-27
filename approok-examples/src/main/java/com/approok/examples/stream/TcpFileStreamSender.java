@@ -57,7 +57,7 @@ public final class TcpFileStreamSender {
             throw new IllegalArgumentException("Supply a regular source file");
         }
 
-        var app = new EventBusApplication("tcp-file-stream-sender", ExampleSupport.runtimeConfig());
+        var app = new EventBusApplication("tcp-file-stream-sender", ExampleSupport.appRookConfig());
         int exitCode;
         try (AutoCloseable stop = () -> ExampleSupport.shutdown(app)) {
             ExampleSupport.deploy(app);

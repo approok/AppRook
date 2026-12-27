@@ -11,7 +11,7 @@ import com.approok.core.buffer.Buffer;
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonArray;
 import com.approok.core.json.JsonObject;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 
 import io.netty.handler.codec.http.QueryStringDecoder;
 import io.netty.handler.codec.http.multipart.Attribute;
@@ -88,7 +88,7 @@ public class DefaultHttpRequestBodyHandler extends AbstractHttpMessageBodyHandle
 
 		try {
 
-			String systemFileName = WiUUID.timeBasedUUID().toString();
+			String systemFileName = AppRookUUID.timeBasedUUID().toString();
 			if (!fileUpload.isInMemory()) {
 
 				try {

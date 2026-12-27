@@ -10,7 +10,7 @@ import com.approok.auth.lib.UtilAuth;
 import com.approok.cache.SystemCache;
 import com.approok.core.json.JsonDecodeException;
 import com.approok.core.json.JsonObject;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.security.OTPConfig;
 import com.approok.security.utils.UtilOTP;
 import com.approok.web.AbstractController;
@@ -58,7 +58,7 @@ public class ControllerAuthOTP extends AbstractController {
 			otpUrl += "?secret=" + key;
 			String qrData = new String(Base64.getEncoder().encode(UtilOTP.generateQRCode(otpUrl)));
 			result.put("qrCode", qrData);
-			String otpKeyId = WiUUID.timeBasedUUID().toString();
+			String otpKeyId = AppRookUUID.timeBasedUUID().toString();
 			application().caching().getCache(SystemCache.CACHE_SYSTEM_AUTH_PROVIDER_OTP).put(otpKeyId, key);
 			result.put("otpKeyId", otpKeyId);
 			HttpUtil.endResponse(response, HttpResponseStatus.OK, result);

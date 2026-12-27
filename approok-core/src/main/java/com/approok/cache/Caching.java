@@ -1023,8 +1023,7 @@ public class Caching {
 	 * @return matching cache, or null if absent
 	 */
 	public <V> WiCache< V> getCache(String cacheName) {
-		WiCache< V> cache = (WiCache< V>) getCaches().get(cacheName);
-		return cache;
+		return (WiCache<V>) getCaches().get(cacheName);
 	}
 
 	/**
@@ -1036,8 +1035,7 @@ public class Caching {
 	 * @return matching cache, or {@code null} if absent
 	 */
 	public < V, T> T getWiCache(String cacheName) {
-		WiCache< V> cache = (WiCache< V>) getCaches().get(cacheName);
-		return (T) cache;
+		return (T) getCaches().get(cacheName);
 	}
 
 	/**
@@ -1049,8 +1047,7 @@ public class Caching {
 	 * @return matching cache, or {@code null} if absent
 	 */
 	public < V, T> T getCache(WiCacheConfig<V> cacheConfig) {
-		WiCache<V> cache = (WiCache<V>) getCaches().get(cacheConfig.getName());
-		return (T) cache;
+		return (T) getCaches().get(cacheConfig.getName());
 	}
 
 	/**
@@ -1203,8 +1200,8 @@ public class Caching {
     }
 
     private static CacheGroup storeGroup(WiCache<?> cache) {
-        return cache.getConfig().getCacheMode() == CacheMode.REPLICATED
-                ? cache.getConfig().getCacheGroup() : cache.getConfig().getStoreGroup();
+        AppRookCacheConfig<?> config = cache.getConfig();
+        return config.getCacheMode() == CacheMode.REPLICATED ? config.getCacheGroup() : config.getStoreGroup();
     }
 
     private static boolean matchesGroup(CacheGroup group, ClusterNode node) {

@@ -18,7 +18,7 @@ import com.approok.core.async.Handler;
 import com.approok.core.async.Promise;
 import com.approok.core.buffer.Buffer;
 import com.approok.core.utils.UtilCompress;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import com.approok.security.Cipher;
 import com.approok.security.utils.UtilAES;
 import com.approok.stream.chain.ChainLink;
@@ -70,7 +70,7 @@ public abstract class AbstractOutputProvider implements OutputProvider {
 				this.mUtilAES = UtilAES.create(UtilAES.AES_CBC_PKCS5Padding);
 				setCipher(cipher);
 				cipher.init("RSA", null);
-				setSessionKey(UtilAES.generateKey(WiUUID.randomUUID().toString(), WiUUID.randomUUID().toString()));
+				setSessionKey(UtilAES.generateKey(AppRookUUID.randomUUID().toString(), AppRookUUID.randomUUID().toString()));
 				setSessionIv(UtilAES.generateIv());
 			}
 		} catch (Exception e) {

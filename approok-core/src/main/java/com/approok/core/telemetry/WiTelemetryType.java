@@ -3,7 +3,7 @@ package com.approok.core.telemetry;
 /**
  * High-level telemetry domains.
  */
-public enum WiTelemetryType {
+public enum WiTelemetryType implements AppRookTelemetryType {
 	/** Cluster. */
 	CLUSTER,
 	/** Event bus. */
@@ -17,5 +17,10 @@ public enum WiTelemetryType {
 	/** Queue worker. */
 	QUEUE_WORKER,
 	/** Auth. */
-	AUTH
+	AUTH;
+
+	@Override
+	public WiTelemetryType asEnum() {
+		return this;
+	}
 }

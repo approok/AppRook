@@ -34,7 +34,7 @@ public record TelemetryNodeHealth(String nodeId, long sampledAt, Configuration c
 	 * @return the node's telemetry health snapshot
 	 */
 	public static TelemetryNodeHealth sample(Context context) {
-		var pool = WiTelemetry.get(context);
+		var pool = AppRookTelemetry.get(context);
 		var config = context.getAppRookConfig().getTelemetryConfig();
 		var diagnostics = context.trafficDiagnostics();
 		var live = diagnostics.config();
@@ -66,7 +66,7 @@ public record TelemetryNodeHealth(String nodeId, long sampledAt, Configuration c
 	private static Producer producerPolicy(WiTelemetryPool pool) {
 		var config = pool.getConfig();
 		return new Producer(Math.max(100, config.getFlushIntervalMs()), config.getFlushBatchSize(), config.getMaxPoolSize(),
-				limit(pool.maxBatchBytes()), limit(pool.maxPendingBytes()), Arrays.stream(WiTelemetryType.values()).filter(config::allows).toList());
+				limit(pool.maxBatchBytes()), limit(pool.maxPendingBytes()), Arrays.stream(AppRookTelemetryType.values()).filter(config::allows).toList());
 	}
 
 	private static Long limit(long value) { return value == Long.MAX_VALUE ? null : value; }

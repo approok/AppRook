@@ -4,7 +4,7 @@ import com.approok.core.buffer.Buffer;
 import com.approok.core.json.Json;
 import com.approok.core.json.JsonEncodeException;
 import com.approok.core.json.JsonObject;
-import com.approok.core.utils.WiUUID;
+import com.approok.core.utils.AppRookUUID;
 import org.apache.commons.lang3.SerializationException;
 import org.apache.commons.lang3.SerializationUtils;
 
@@ -43,7 +43,7 @@ public abstract class AbstractMessage implements Message, Serializable {
 	 */
 	public AbstractMessage(Buffer payload) {
 		this.payload = payload.getBytes();
-		this.id = WiUUID.timeBasedUUID().toString();
+		this.id = AppRookUUID.timeBasedUUID().toString();
 		this.createdTime = System.nanoTime();
 	}
 

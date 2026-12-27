@@ -7,9 +7,9 @@ import static com.approok.cache.query.expr.Q.*;
 
 
 import com.approok.app.ApplicationBuilder;
+import com.approok.cache.AppRookCache;
 import com.approok.cache.CacheConfig;
 import com.approok.cache.CacheGroup;
-import com.approok.cache.WiCache;
 import com.approok.cache.query.eval.CacheQueryEvaluator;
 import com.approok.cache.query.eval.EvalResult;
 import com.approok.cache.query.expr.CacheQuery;
@@ -102,7 +102,7 @@ public class CacheInlineTest {
 	private static void genData1(AppRookApplication app, String string) {
 		try {
 
-			WiCache<Object> cache = app.caching().getCache(StressTestConfig.CACHE_NAME);
+			AppRookCache<Object> cache = app.caching().cache(StressTestConfig.CACHE_NAME);
 			 cache.put(100, new JsonObject()
 		                .put("customer", new JsonObject()
 		                        .put("id", "C-100")

@@ -5,10 +5,10 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.util.UUID;
 
+import com.approok.cache.AppRookCache;
 import com.approok.cache.Cache;
 import com.approok.cache.CacheConfig;
 import com.approok.cache.CacheGroup;
-import com.approok.cache.WiCache;
 import com.approok.cache.query.aggregate.AggregateOptions;
 import com.approok.cache.query.aggregate.ScalarAggregateResult;
 import com.approok.cache.query.eval.EvalResult;
@@ -99,7 +99,7 @@ public final class DistributedCacheExample {
     }
 
     private static void verifyQuery(EventBusApplication app) throws Exception {
-        WiCache<Integer> stock = app.caching().getCache(CACHE_NAME);
+        AppRookCache<Integer> stock = app.caching().cache(CACHE_NAME);
         if (stock == null) {
             throw new IllegalStateException("The cache client did not receive the stock cache descriptor");
         }

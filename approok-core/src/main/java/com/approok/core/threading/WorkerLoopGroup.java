@@ -36,14 +36,14 @@ public class WorkerLoopGroup {
 		setWiThreadFactory(threadFactory);
 		setPoolSize(pollSize);
 		setEventLoopGroup(new NioEventLoopGroup(pollSize + 1,
-				threadFactory == null ? new WiThreadFactory() : threadFactory));
+				threadFactory == null ? new AppRookThreadFactory() : threadFactory));
 		this.setRunnable(runnable);
 		startLoop();
 	}
 
 	private void startLoop() {
 
-		eventLoopGroup.scheduleAtFixedRate(new WiRunnable<Object>() {
+		eventLoopGroup.scheduleAtFixedRate(new AppRookRunnable<>() {
 			@Override
 			public void run() {
 
