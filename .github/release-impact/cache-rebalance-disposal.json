@@ -1,0 +1,71 @@
+{
+  "change": "Ignore delayed rebalance responses after cache disposal",
+  "owner": "AppRook Core maintainers",
+  "next": "Verify disposal and recreation on both supported Java versions before release.",
+  "impact": "internal",
+  "semver": "patch",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "Prevent a late response from creating queue state for a disposed cache.",
+      "files": [
+        "approok-core/src/main/java/com/approok/cache/CacheReplicationQueue.java"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Cover late success, late failure, queue close and stale joins for disposed caches.",
+      "files": [
+        "approok-core/src/test/java/com/approok/cache/CacheRebalanceDisposalTest.java"
+      ]
+    },
+    "catalog": {
+      "state": "not-needed",
+      "note": "The fix ships in the existing Core artifact."
+    },
+    "guide": {
+      "state": "not-needed",
+      "note": "Cache creation and shutdown use the existing lifecycle."
+    },
+    "how-to": {
+      "state": "not-needed",
+      "note": "The cache lifecycle procedure is unchanged."
+    },
+    "api": {
+      "state": "not-needed",
+      "note": "No public signatures change."
+    },
+    "configs": {
+      "state": "not-needed",
+      "note": "The cache replication configuration is unchanged."
+    },
+    "example": {
+      "state": "not-needed",
+      "note": "Existing examples keep the same cache lifecycle calls."
+    },
+    "json": {
+      "state": "not-needed",
+      "note": "No configuration or payload format changes."
+    },
+    "site": {
+      "state": "not-needed",
+      "note": "The release notes describe the corrected cache behavior."
+    },
+    "demo": {
+      "state": "not-needed",
+      "note": "The regression exercises disposal and reopening."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "Describe the effect of a delayed response on a reopened cache.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
+    },
+    "migration": {
+      "state": "not-needed",
+      "note": "Cache settings and stored data use the existing formats."
+    }
+  }
+}

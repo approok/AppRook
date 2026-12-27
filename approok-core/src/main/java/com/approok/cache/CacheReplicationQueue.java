@@ -476,6 +476,8 @@ final class CacheReplicationQueue implements AutoCloseable {
     }
     void pause(CacheWrapper<?> cache, String id, boolean paused) {
         synchronized (lock) {
+            // A remote create can finish after the local cache or the whole queue was closed.
+            if (closed || cache.replicationDisposed) return;
             CacheState state = caches.computeIfAbsent(cache, CacheState::new);
             if (paused) state.pausedNodes.add(id); else state.pausedNodes.remove(id);
             for (Lane lane : state.lanes.values())
@@ -621,9 +623,10 @@ final class CacheReplicationQueue implements AutoCloseable {
         List<CacheRemoteQueueEntry> discarded = new ArrayList<>();
         synchronized (lock) {
             CacheState state = caches.get(cache);
-            if (state == null) return;
-            if (discard && cache.durableStore != null) cache.durableStore.discard();
+            if (discard && state != null && cache.durableStore != null) cache.durableStore.discard();
+            // Mark even a cache with no lanes under the same lock as its first pause.
             if (discard) cache.replicationDisposed = true;
+            if (state == null) return;
             caches.remove(cache);
             for (Fence fence : new ArrayList<>(state.fences.values())) removeFenceIndex(fence.nodeId, state);
             state.fences.clear();
