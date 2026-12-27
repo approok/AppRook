@@ -4,7 +4,7 @@
   "next": "Review the cleanup and verify the rebuilt communication archives before the next publication.",
   "impact": "internal",
   "semver": "patch",
-  "target": "unassigned",
+  "target": "1.0.0",
   "outputs": {
     "code": {
       "state": "ready",
@@ -65,9 +65,11 @@
       "note": "The existing standalone launchers and local tests cover the examples."
     },
     "notes": {
-      "state": "pending",
-      "owner": "AppRook maintainers",
-      "note": "Record the email example and archive cleanup when it is assigned to a release."
+      "state": "ready",
+      "note": "The email examples now take account settings at startup. Two unused tax declaration examples were removed.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
     },
     "migration": {
       "state": "ready",

@@ -60,9 +60,11 @@
       "note": "Dependency resolution and existing integration scenarios cover the behavior of this change."
     },
     "notes": {
-      "state": "pending",
-      "owner": "AppRook maintainers",
-      "note": "Carry the MongoDB Sync Driver 4.7.2 default into the prepared 1.0.0 release notes."
+      "state": "ready",
+      "note": "Document the default MongoDB Sync Driver 4.7.2 and TLS compatibility guidance.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
     },
     "migration": {
       "state": "not-needed",

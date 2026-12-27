@@ -4,7 +4,7 @@
   "next": "Assign a target release and add this change to its release notes.",
   "impact": "feature",
   "semver": "minor",
-  "target": "unassigned",
+  "target": "1.0.0",
   "outputs": {
     "code": {
       "state": "ready",
@@ -66,9 +66,11 @@
       "note": "Loopback tests cover the queued join sequence."
     },
     "notes": {
-      "state": "pending",
-      "note": "Add the negotiated status wait to the versioned release notes when a release is assigned.",
-      "owner": "AppRook maintainers"
+      "state": "ready",
+      "note": "HTTP Discovery V2 can wait for a membership update between status requests.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
     },
     "migration": {
       "state": "not-needed",
