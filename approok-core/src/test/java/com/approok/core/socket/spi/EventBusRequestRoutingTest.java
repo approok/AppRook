@@ -75,6 +75,54 @@ class EventBusRequestRoutingTest {
         assertEquals(1, replies.size());
     }
 
+    @Test void localOverloadCannotEvictAnAlreadyAcceptedRequest() {
+        caller.eventBus().getConfig().setRequestQueueSize(1);
+        var accepted = enqueue("accepted");
+        var settings = caller.getAppRookConfig().getTcpMemory();
+        try (var held = caller.tcpMemoryBudget().begin(caller.link, false)) {
+            held.growTo(settings.totalBytes() - settings.reservedBytes());
+            caller.eventBus().request(TOPIC, "rejected", replies::add);
+            assertEquals(1, replies.size());
+            assertEquals("OVERLOADED", replies.getFirst().cause().getMessage());
+            assertEquals(List.of(accepted), new ArrayList<>(caller.eventBus().getQueue(TOPIC)));
+            assertTrue(caller.spi.mRequestQueue.containsKey(accepted.getId()));
+        }
+        server.eventBus().consumer(TOPIC, this::echo);
+        assertEquals(List.of("accepted"), delivered);
+        assertEquals(2, replies.size());
+        assertEquals("ok", bodyOf(replies.getLast()));
+        assertTrue(caller.spi.mRequestQueue.isEmpty());
+    }
+
+    @Test void queuedRequestReceivesOneOverloadReplyAndDoesNotRunAfterRecovery() {
+        var queued = enqueue("queued");
+        var settings = server.getAppRookConfig().getTcpMemory();
+        try (var held = server.tcpMemoryBudget().begin(server.link, false)) {
+            held.growTo(settings.totalBytes() - settings.reservedBytes());
+            server.eventBus().consumer(TOPIC, message -> {
+                String body = bodyOf(message);
+                if ("throw".equals(body)) throw new IllegalStateException("internal detail");
+                delivered.add(body);
+                message.replySuccess("ok");
+            });
+            assertTrue(delivered.isEmpty());
+            assertEquals(1, replies.size());
+            assertEquals(queued.getId(), replies.getFirst().getId());
+            assertEquals("OVERLOADED", replies.getFirst().cause().getMessage());
+            assertTrue(caller.eventBus().getQueue(TOPIC).isEmpty());
+            assertTrue(caller.spi.mRequestQueue.isEmpty());
+        }
+        caller.eventBus().request(TOPIC, "throw", replies::add);
+        assertEquals("Remote event bus consumer failed", replies.getLast().cause().getMessage());
+        caller.eventBus().request(TOPIC, "new", replies::add);
+        caller.spi.expireRequests();
+        assertEquals(List.of("new"), delivered);
+        assertEquals(3, replies.size());
+        assertEquals(3, caller.replyFrames);
+        assertEquals("ok", bodyOf(replies.getLast()));
+        assertTrue(caller.spi.mRequestQueue.isEmpty());
+    }
+
     @Test void defaultOverflowFailsOldestBeforeConsumerRegistration() {
         caller.eventBus().getConfig().setRequestQueueSize(2);
         var oldest = enqueue("oldest");

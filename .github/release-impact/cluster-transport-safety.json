@@ -51,14 +51,22 @@
       "owner": "AppRook maintainers"
     },
     "example": {
-      "state": "pending",
-      "note": "Validate the deployment examples together with the updated member settings.",
-      "owner": "AppRook maintainers"
+      "state": "ready",
+      "note": "The Production and Development templates were checked with the corresponding member settings in three local tests on Java 21 and 25.",
+      "files": [
+        "approok-examples/cluster-transport.md",
+        "approok-examples/src/test/java/com/approok/examples/cluster/ClusterTransportExampleTest.java",
+        "approok-examples/src/main/resources/examples/cluster/production.json",
+        "approok-examples/src/main/resources/examples/cluster/development.json"
+      ]
     },
     "json": {
-      "state": "pending",
-      "note": "Check sample JSON for production and local development.",
-      "owner": "AppRook maintainers"
+      "state": "ready",
+      "note": "The Production and Development JSON samples passed local parsing, channel limits, mutual TLS settings and Discovery reserve checks.",
+      "files": [
+        "approok-examples/src/main/resources/examples/cluster/production.json",
+        "approok-examples/src/main/resources/examples/cluster/development.json"
+      ]
     },
     "site": {
       "state": "pending",

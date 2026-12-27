@@ -1,0 +1,38 @@
+{
+  "type": "EventBusApp",
+  "name": "local-seed",
+  "appRookConfig": {
+    "securityProfile": "Development",
+    "contextThreadCount": 2,
+    "workerThreadCount": 2,
+    "tcpMemory": {
+      "mode": "SIMPLE",
+      "totalBytes": 16777216,
+      "reservedBytes": 2097152
+    }
+  },
+  "eventBusConfig": {
+    "accessEntry": []
+  },
+  "clusterConfig": {
+    "clusterName": "local-transport-example",
+    "clusterId": "0d810abb-d8f6-4eeb-8e68-09bc292dd5d9",
+    "communicationSpiConfig": {
+      "localAddress": {
+        "host": "127.0.0.1",
+        "port": 4381
+      },
+      "maxInboundFrameBytes": 2097152,
+      "allowedSerializedTypes": []
+    },
+    "discoverySpiConfig": {
+      "discoveryType": "TCP",
+      "localAddress": {
+        "host": "127.0.0.1",
+        "port": 45300
+      },
+      "ips": [],
+      "maxInboundFrameBytes": 65536
+    }
+  }
+}
