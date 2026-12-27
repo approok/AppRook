@@ -1062,7 +1062,7 @@ public class Caching {
 			WiCache<?> cache = getCache(cacheName);
             if (cache instanceof CacheWrapper<?> wrapper) {
                 if (wrapper.primaryHandoff != null) wrapper.primaryHandoff.close();
-                replicationQueue().dispose(wrapper); wrapper.replicationDisposed = true;
+                replicationQueue().dispose(wrapper);
                 synchronized (this) { durableCaches.remove(cacheName, wrapper); }
             }
             cache.clearLocal();
@@ -1091,8 +1091,10 @@ public class Caching {
 
                     CacheWrapper<?> wrapper = (CacheWrapper<?>) cache.getValue();
                     replicationQueue().pause(wrapper, clusterNode.id(), true);
+                    if (replicationClosed || wrapper.replicationDisposed) continue;
                     Futures.join(createRemoteCache(clusterNode, cache.getValue())).onSuccess(hndlrSuc -> {
                         replicationQueue().pause(wrapper, clusterNode.id(), false);
+                        if (replicationClosed || wrapper.replicationDisposed) return;
                         replicationQueue().nodeReady(clusterNode.id(), false);
 						wrapper.replaceSnapshotToRemote(clusterNode, handlerPutRemote -> {
 
