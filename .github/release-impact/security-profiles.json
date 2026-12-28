@@ -74,9 +74,11 @@
       "note": "The starter application and startup guide provide a runnable profile selection example."
     },
     "notes": {
-      "state": "pending",
-      "owner": "AppRook maintainers",
-      "note": "Describe the Production default, strict profile validation and explicit Legacy selection in the 1.0.0 release notes."
+      "state": "ready",
+      "note": "Describe the Production default, explicit Development and Legacy selection, and rejection of unknown or conflicting settings.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
     },
     "migration": {
       "state": "ready",

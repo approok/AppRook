@@ -59,6 +59,10 @@ Add or update one [delivery record](.github/release-impact/release-trace.json) i
 
 When the root POM changes to a stable release version, add a `release-<version>.json` record. The same pull request can assign earlier product records to that version and connect them to the prepared versioned release notes. The delivery check still validates the evidence in every changed record.
 
+For the 1.0.0 reactor, one batch can mark the eleven product records listed in `NOTES_100_RECORDS` in [Release Trace](scripts/release-trace.py) as documented. Change only `outputs.notes` from `pending` to `ready`. Summarize the change and cite the existing [1.0.0 release notes](docs/developer/release-notes-1.0.0.md) as the sole evidence. Leave the Kubernetes record and all other outputs unchanged.
+
+The batch may also update `scripts/release-trace.py`, `scripts/test_release_trace.py` and `CONTRIBUTING.md`. All files must already exist. Keep the release notes themselves unchanged and preserve records from published releases. The batch closes when 1.0.0 ships.
+
 ## Licensing
 
 Submit work you have the right to contribute. Section 5 of the [Apache License, Version 2.0](LICENSE) describes the terms for contributions. If your change includes third-party code or assets, identify their source and version and preserve the applicable license and attribution notices.

@@ -63,9 +63,11 @@
       "note": "No standalone demonstration is required for this runtime correction."
     },
     "notes": {
-      "state": "pending",
-      "note": "Mention the REST body limit and HTTP 413 in the 1.0.0 release notes.",
-      "owner": "AppRook maintainers"
+      "state": "ready",
+      "note": "Describe HTTP 413 before dispatch when the configured REST body limit is exceeded.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
     },
     "migration": {
       "state": "ready",

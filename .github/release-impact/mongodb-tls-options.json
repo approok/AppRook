@@ -61,9 +61,11 @@
       "note": "The change affects connection setup only."
     },
     "notes": {
-      "state": "pending",
-      "note": "Mention validation of conflicting MongoDB TLS options.",
-      "owner": "AppRook maintainers"
+      "state": "ready",
+      "note": "Require consistent MongoDB tls and ssl values and link the connection settings.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
     },
     "migration": {
       "state": "pending",

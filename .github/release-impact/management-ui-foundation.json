@@ -91,9 +91,11 @@
       ]
     },
     "notes": {
-      "state": "pending",
-      "owner": "AppRook release maintainer",
-      "note": "Summarize Management interface changes for 1.0.0."
+      "state": "ready",
+      "note": "Summarize the Management sign-in, navigation, overview metrics and node comparisons.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
     },
     "migration": {
       "state": "not-needed",

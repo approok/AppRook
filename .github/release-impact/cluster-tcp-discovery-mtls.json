@@ -67,9 +67,11 @@
       "note": "The regression tests exercise local application peers over both TCP transports."
     },
     "notes": {
-      "state": "pending",
-      "owner": "AppRook maintainers",
-      "note": "Call out the TCP discovery security requirements and the first EventBus request fix in the 1.0.0 release notes."
+      "state": "ready",
+      "note": "Describe mutual TLS for Node TCP and Discovery and the Node channel setup required for the first EventBus request.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
     },
     "migration": {
       "state": "ready",

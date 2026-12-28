@@ -63,9 +63,11 @@
       "note": "The packaged entry point provides the loopback demo."
     },
     "notes": {
-      "state": "pending",
-      "owner": "AppRook maintainers",
-      "note": "Document the new no-configuration HTTP launcher in the 1.0.0 release notes."
+      "state": "ready",
+      "note": "Describe the loopback HTTP Quickstart.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
     },
     "migration": {
       "state": "ready",

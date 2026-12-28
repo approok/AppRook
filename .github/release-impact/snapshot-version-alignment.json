@@ -81,9 +81,11 @@
       "note": "The existing standalone examples cover the local development change."
     },
     "notes": {
-      "state": "pending",
-      "owner": "AppRook maintainers",
-      "note": "Include the final artifact coordinates in the 1.0.0 release notes."
+      "state": "ready",
+      "note": "Specify the final 1.0.0 coordinates for the AppRook build parent, Core, and the selected modules and providers.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
     },
     "migration": {
       "state": "not-needed",

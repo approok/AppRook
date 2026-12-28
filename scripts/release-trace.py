@@ -190,6 +190,67 @@ def check_release_record_updates(base, records, added, version):
     return release_record
 
 
+# The 1.0.0 reactor was already stable when these release notes were prepared.
+NOTES_100 = "docs/developer/release-notes-1.0.0.md"
+NOTES_100_RECORDS = {f"{IMPACT}{name}.json" for name in (
+    "cache-config-approok-name", "cluster-tcp-discovery-mtls", "cors-explicit-origins",
+    "deployment-security-profile", "management-ui-foundation", "mongodb-tls-options",
+    "quickstart-loopback", "rest-request-body-limit", "security-profiles",
+    "snapshot-version-alignment", "tls-store-passwords",
+)}
+NOTES_100_SUPPORT = {"scripts/release-trace.py", "scripts/test_release_trace.py", "CONTRIBUTING.md"}
+
+
+def check_notes_batch(base, records):
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError("Duplicate fields in a release notes record")
+        return fields
+
+    if set(records) != NOTES_100_RECORDS:
+        raise ValueError("A notes batch must cover exactly the eleven reviewed 1.0.0 records")
+    # Keep path whitespace intact and expose both sides of moves as separate changes.
+    raw = subprocess.check_output(
+        ["git", "diff", "--raw", "--no-renames", "-z", "--no-abbrev", base, "HEAD"], cwd=ROOT)
+    fields = raw.decode("utf-8").split("\0")
+    if fields.pop() or not fields or len(fields) % 2:
+        raise ValueError("Expected NUL-terminated status and path pairs for the notes batch")
+    for index in range(0, len(fields), 2):
+        status, path = fields[index:index + 2]
+        if (path not in NOTES_100_RECORDS | NOTES_100_SUPPORT
+                or not re.fullmatch(r":100644 100644 [0-9a-f]{40} [0-9a-f]{40} M", status)):
+            raise ValueError(f"{path}: only existing records and release trace support files may change")
+
+    if (field(parse_pom("pom.xml"), "version") != "1.0.0"
+            or field(ET.fromstring(git("show", f"{base}:pom.xml")), "version") != "1.0.0"):
+        raise ValueError("A notes batch requires the existing 1.0.0 reactor")
+    previous, published = last_release_records(base)
+    if previous and tuple(map(int, previous.split("."))) >= (1, 0, 0):
+        raise ValueError("The 1.0.0 notes batch is closed after publication")
+    if not git("ls-tree", base, "--", NOTES_100).startswith("100644 blob "):
+        raise ValueError(f"{NOTES_100} must already exist in the PR base")
+    evidence = repo_file(NOTES_100).read_text(encoding="utf-8").strip()
+    if not evidence or evidence != git("show", f"{base}:{NOTES_100}"):
+        raise ValueError(f"{NOTES_100} must be nonempty and unchanged")
+
+    for path in records:
+        if path in published:
+            raise ValueError(f"{path}: already present in the published {previous} source")
+        original = json.loads(git("show", f"{base}:{path}"), object_pairs_hook=unique_fields)
+        updated = json.loads(repo_file(path).read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+        if original["target"] != "1.0.0" or original["impact"] not in {"internal", "feature", "provider"}:
+            raise ValueError(f"{path}: expected an existing 1.0.0 product record")
+        old = original["outputs"].pop("notes")
+        new = updated["outputs"].pop("notes")
+        if (set(old) != {"state", "note", "owner"} or old["state"] != "pending" or new["state"] != "ready"
+                or set(new) != {"state", "note", "files"} or new["files"] != [NOTES_100]):
+            raise ValueError(f"{path}: only pending notes can become ready with {NOTES_100}")
+        text_field(new, "note")
+        if original != updated:
+            raise ValueError(f"{path}: only outputs.notes may change")
+
+
 def changed_records(base, catalog):
     if not SHA.fullmatch(base):
         raise ValueError("PR base must be a full commit SHA")
@@ -206,7 +267,7 @@ def changed_records(base, catalog):
             and version != field(ET.fromstring(git("show", f"{merge_base}:pom.xml")), "version")):
         release_record = check_release_record_updates(merge_base, active, added, version)
     elif len(active) != 1:
-        raise ValueError(f"Add or update one {IMPACT}<change>.json entry in this PR")
+        check_notes_batch(merge_base, active)
     before = base_runtime_modules(merge_base)
     after = {path for (_, artifact), (path, packaging) in catalog.items()
              if packaging == "jar" and artifact not in INTERNAL}

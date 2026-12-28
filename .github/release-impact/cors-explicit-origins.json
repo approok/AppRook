@@ -84,9 +84,11 @@
       "note": "The independent loopback suite exercises browser-style requests with the real listeners."
     },
     "notes": {
-      "state": "pending",
-      "owner": "AppRook maintainers",
-      "note": "Describe the default-off policy, explicit credentials and Gateway ownership in the 1.0.0 release notes."
+      "state": "ready",
+      "note": "Describe the default-off CORS policy, explicit origins and credentials, and Gateway ownership on proxied routes.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
     },
     "migration": {
       "state": "ready",
