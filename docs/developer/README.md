@@ -6,6 +6,13 @@ Maven resolves AppRook 0.1.0 from Maven Central. Add Core to your own project, o
 
 This is the AppRook 1.0.0 source tree. Earlier changes are described in the [0.2.0 candidate release notes](release-notes-0.2.0.md). See the [upgrade guide](migrate-0.1.0-to-0.2.0.md) for deployment changes. The [0.2.1 candidate release notes](release-notes-0.2.1.md) describe the optional Snowflake adapter in the AppRook 0.2.1 source tree. The [0.2.2 development notes](release-notes-0.2.2.md) cover Gateway load balancing.
 
+## AppRook 1.0.0 guides
+
+- [Release notes](release-notes-1.0.0.md) · [Upgrade guide](migrate-to-1.0.0.md) · [Java API migration](migrate-to-1.0.0.md#java-type-names)
+- [Auth session cutover](configs/services.md#retire-session-tokens-without-an-expiration) · [Snowflake configuration](../../providers/provider-snowflake/README.md#configuration)
+- [Transport settings](configs/network.md#inbound-frame-limits-and-memory) · [Transport API](api/README.md#cluster-transport-api) · [Kubernetes reference](../../approok-examples/deployment/kubernetes/README.md)
+- [Web API Starter instructions](../../approok-web/starter/README.md.in) · [Maven setup](user-guide/start-a-maven-project.md)
+
 ## Overview
 
 [What is AppRook?](overview/README.md) follows a stock tracker from one Java process to a service that shares data with another. Read [why AppRook was created](overview/README.md#why-approok-was-created), see [what changes when someone else needs access](overview/README.md#when-someone-else-wants-to-use-your-app), or explore the [long-term vision](overview/README.md#what-i-hope-lasts).

@@ -1,12 +1,12 @@
 # Snowflake provider
 
-The AppRook 1.0.0-SNAPSHOT source tree includes the optional Snowflake adapter. Declare it explicitly alongside `com.approok.provider:provider` or an existing `com.approok:approok-all` dependency at the same AppRook version. Maven resolves Snowflake JDBC 4.4.1 through the adapter.
+The AppRook 1.0.0 source tree includes the optional Snowflake adapter. Declare it explicitly alongside `com.approok.provider:provider` or an existing `com.approok:approok-all` dependency at the same AppRook version. Maven resolves Snowflake JDBC 4.4.1 through the adapter.
 
 ```xml
 <dependency>
     <groupId>com.approok.provider</groupId>
     <artifactId>provider-snowflake</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>1.0.0</version>
 </dependency>
 ```
 

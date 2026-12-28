@@ -28,6 +28,14 @@ TCP discovery deployments in Production and Legacy require mutual TLS on both tr
 
 The distributed cache lesson starts an HTTP discovery server, a store and a client in one JVM. All three have individual peer TCP addresses. [Discovery options](../../../approok-core/src/main/java/com/approok/core/cluster/discovery/DiscoveryConfig.java) · [Communication options](../../../approok-core/src/main/java/com/approok/core/socket/spi/CommunicationSpiConfig.java) · [Cluster settings](../../../approok-core/src/main/java/com/approok/core/cluster/ClusterConfig.java) · [Discovery publication options](../../../approok-core/src/main/java/com/approok/core/documentation/DiscoveryDocumentationConfig.java) · [Distributed cache lesson](../../../approok-examples/src/main/java/com/approok/examples/cache/DistributedCacheExample.java)
 
+### Inbound frame limits and memory
+
+Set `clusterConfig.communicationSpiConfig.maxInboundFrameBytes` and `clusterConfig.discoverySpiConfig.maxInboundFrameBytes` before starting the listeners. Use positive byte limits excluding the delimiter, or zero for the channel default. Register the application message classes and their serializable nested types with `setAllowedSerializedTypes` on every member.
+
+Node TCP and TCP Discovery share one runtime budget under `appRookConfig.tcpMemory`. Set `totalBytes` and reserve part of it with `reservedBytes` for Discovery and membership. Size ordinary traffic for the remaining budget. `SIMPLE` uses hard limits. Distinguish the per-connection and pressure settings in `ADAPTIVE` from the shared budget.
+
+[Transport profiles and worked JSON examples](../../../approok-examples/cluster-transport.md#frame-and-memory-limits) · [Transport and channel budget API](../api/README.md#cluster-transport-api)
+
 ## Bind an HTTP endpoint
 
 The following extract binds a loopback HTTP service. Port `0` asks the OS to choose an available port. In a complete startup file, add the role, name and EventBus object from [Startup files](startup.md#select-the-role).

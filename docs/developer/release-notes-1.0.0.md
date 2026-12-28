@@ -4,7 +4,7 @@ AppRook 1.0.0 targets Java 21. Use version `1.0.0` for the `com.approok:approok-
 
 ## Application changes
 
-- The HTTP Quickstart starts a loopback listener. The Web API Starter generates a standalone Maven project from a service name and route. Enable Auth to generate a local OAuth authorization server and protected HTTPS routes. Use the `client_credentials` flow to obtain an expiring access token before calling those routes.
+- The HTTP Quickstart starts a loopback listener. The Web API Starter generates a standalone Maven project from a service name and route. Enable Auth to generate a local OAuth authorization server and protected HTTPS routes. Use the `client_credentials` flow to obtain an expiring access token before calling those routes. [Web API Starter instructions](../../approok-web/starter/README.md.in)
 - Existing Wi and WiLabs API names remain available alongside their AppRook counterparts. If your code calls `getDeclaredMethod` on the legacy Web decoder or encoder, look up inherited methods on the superclass.
 - Use `AppRookCacheConfig` for new cache configurations. Existing `WiCacheConfig` implementations remain supported throughout 1.x. A delayed response to a closed cache no longer marks a new cache with the same name as ready.
 - The Management console updates sign-in, navigation, overview metrics and node comparisons. Keep Management and App on the same version.
@@ -14,7 +14,7 @@ AppRook 1.0.0 targets Java 21. Use version `1.0.0` for the `com.approok:approok-
 
 - Production is the default. Select Development explicitly for local work or Legacy for a planned migration. Unknown or conflicting settings stop startup. Configure key store and trust store passwords separately, even when their values match. Provision an identity for each member.
 - Use `SecurityProfile.forDeployment(application)` to inspect the active profile. Configured OTLP tracing starts on a worker after deployment succeeds and before the deployment callback.
-- Production and Legacy TCP clusters require mutual TLS for Node and Discovery. The first EventBus request waits for Node channel setup. Register application message types before startup and review per-channel frame limits, the shared memory budget and the Discovery reserve.
+- Production and Legacy TCP clusters require mutual TLS for Node and Discovery. The first EventBus request waits for Node channel setup. Register application message types before startup and review per-channel frame limits, the shared memory budget and the Discovery reserve. [Transport settings](configs/network.md#inbound-frame-limits-and-memory) · [Transport API](api/README.md#cluster-transport-api)
 - The five-member Kubernetes reference runs Discovery, Auth, Gateway and two REST members with a local Java 21 image, in-Pod health checks and optional REST-to-Auth session validation. HTTP Discovery binds membership to the verified certificate identity. See the [Kubernetes start-up contract](../../approok-examples/deployment/kubernetes/config-contract.md#launch-the-five-members) for role-specific launchers and the optional validation route.
 - EventBus reports a failed request when no consumer is available, a remote handler fails, or a queue policy removes the request. It skips expired requests before dispatch.
 - REST returns HTTP 413 before dispatch when a configured body limit is exceeded. CORS is off by default. Set explicit origins on Gateway for proxied routes and on REST for direct access. Enable credentials only where needed.
