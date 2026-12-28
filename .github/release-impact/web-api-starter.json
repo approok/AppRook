@@ -17,7 +17,9 @@
     "tests": {
       "state": "ready",
       "note": "The generated test sends loopback requests and checks the HTTP status and JSON body for a greeting and a missing name.",
-      "files": ["approok-web/src/test/java/example/webapi/GreetingServerTest.java"]
+      "files": [
+        "approok-web/src/test/java/example/webapi/GreetingServerTest.java"
+      ]
     },
     "catalog": {
       "state": "not-needed",
@@ -26,12 +28,16 @@
     "guide": {
       "state": "ready",
       "note": "The generated README explains the Java 21 target, AppRook Maven default and Azure Maven alternative.",
-      "files": ["approok-web/starter/README.md.in"]
+      "files": [
+        "approok-web/starter/README.md.in"
+      ]
     },
     "how-to": {
       "state": "ready",
       "note": "The README gives terminal and Eclipse instructions, a sample request and the expected responses.",
-      "files": ["approok-web/starter/README.md.in"]
+      "files": [
+        "approok-web/starter/README.md.in"
+      ]
     },
     "api": {
       "state": "not-needed",
@@ -44,7 +50,9 @@
     "example": {
       "state": "ready",
       "note": "GreetingServer serves the selected GET route on an available loopback port and stops on Enter.",
-      "files": ["approok-web/src/test/java/example/webapi/GreetingServer.java"]
+      "files": [
+        "approok-web/src/test/java/example/webapi/GreetingServer.java"
+      ]
     },
     "json": {
       "state": "not-needed",
@@ -63,9 +71,11 @@
       "url": "https://github.com/approok/AppRook/issues/187"
     },
     "notes": {
-      "state": "pending",
-      "owner": "AppRook maintainers",
-      "note": "Include the Web API Starter in the 1.0.0 release notes."
+      "state": "ready",
+      "note": "Describe the standalone Starter, optional Auth, its HTTPS routes and expiring OAuth tokens.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
     },
     "migration": {
       "state": "not-needed",

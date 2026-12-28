@@ -114,9 +114,11 @@
       "note": "Repeat the secure join and REST replacement demonstration on the release build."
     },
     "notes": {
-      "state": "pending",
-      "owner": "AppRook maintainers",
-      "note": "Describe HTTP Discovery member identity, the optional validation route and the example launchers."
+      "state": "ready",
+      "note": "Describe authenticated Discovery member identity and link the reference launchers and optional validation route.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
     },
     "migration": {
       "state": "ready",

@@ -78,9 +78,11 @@
       "note": "The changes affect transport behavior."
     },
     "notes": {
-      "state": "pending",
-      "note": "List the cluster configuration and compatibility changes for 1.0.0.",
-      "owner": "AppRook maintainers"
+      "state": "ready",
+      "note": "Describe mutual TLS, message type registration and the frame and shared memory requirements.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
     },
     "migration": {
       "state": "ready",

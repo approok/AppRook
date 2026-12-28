@@ -1,0 +1,97 @@
+{
+  "change": "Prepare the AppRook 1.0.0 release",
+  "owner": "AppRook maintainers",
+  "next": "Bind the reviewed source and the Auth worker capacity fix already present in the unsigned rehearsal to the signed package and verify final acceptance before publication.",
+  "impact": "feature",
+  "semver": "major",
+  "target": "1.0.0",
+  "outputs": {
+    "code": {
+      "state": "ready",
+      "note": "The parent aligns the AppRook modules for 1.0.0.",
+      "files": [
+        "pom.xml"
+      ]
+    },
+    "tests": {
+      "state": "ready",
+      "note": "Offline release-trace checks passed. The unsigned Auth-integrated archive passed the focused checks on Java 21 and 25, including worker rejection, incorrect password and recovery. Verify the selected signed package independently.",
+      "files": [
+        "scripts/test_release_trace.py",
+        "scripts/verify-maven-archives.py"
+      ]
+    },
+    "catalog": {
+      "state": "ready",
+      "note": "The parent and aggregate module list the Java artifacts.",
+      "files": [
+        "pom.xml",
+        "approok-all/pom.xml"
+      ]
+    },
+    "guide": {
+      "state": "ready",
+      "note": "Start a Java application and configure its network and service connections.",
+      "files": [
+        "docs/developer/README.md",
+        "docs/developer/configs/startup.md"
+      ]
+    },
+    "how-to": {
+      "state": "ready",
+      "note": "Start the packaged loopback listener and check the HTTP response.",
+      "files": [
+        "docs/developer/configs/startup.md"
+      ]
+    },
+    "api": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "The unsigned rehearsal has 38 Javadoc attachments. Verify canonical versioned API links against the final published source."
+    },
+    "configs": {
+      "state": "ready",
+      "note": "Select inbound limits and verify that the MongoDB TLS settings agree.",
+      "files": [
+        "docs/developer/configs/network.md",
+        "docs/developer/configs/services.md"
+      ]
+    },
+    "example": {
+      "state": "ready",
+      "note": "Generate the standalone Web API example from the source distribution.",
+      "files": [
+        "approok-web/starter/WebApiStarter.java"
+      ]
+    },
+    "json": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Verify final deployed reference configurations with release images and deployment-specific identities. The local transport templates have separate evidence."
+    },
+    "site": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "Verify versioned documentation, Starter, release manifest, historical links and the two Maven channels against the approved release."
+    },
+    "demo": {
+      "state": "pending",
+      "owner": "AppRook maintainers",
+      "note": "The prior unsigned ZIP passed Core, Web and BigQuery on both JDKs. Verify the final signed package from both channels and check service replacement on the release deployment."
+    },
+    "notes": {
+      "state": "ready",
+      "note": "The merged English notes cover the approved scope, upgrade behavior, optional features and planned distribution channels.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
+    },
+    "migration": {
+      "state": "ready",
+      "note": "Prepare the cluster, provider and configuration transition.",
+      "files": [
+        "docs/developer/migrate-to-1.0.0.md"
+      ]
+    }
+  }
+}
