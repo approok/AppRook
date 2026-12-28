@@ -68,9 +68,11 @@
       "note": "The stock lesson demonstrates the new view using its existing configuration."
     },
     "notes": {
-      "state": "pending",
-      "owner": "AppRook release maintainers",
-      "note": "Add the new Core type and the 1.x compatibility window to the 1.0.0 release notes."
+      "state": "ready",
+      "note": "Describe AppRookCacheConfig and continued WiCacheConfig support throughout 1.x.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
     },
     "migration": {
       "state": "ready",

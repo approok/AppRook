@@ -70,9 +70,11 @@
       "note": "The existing tracing lesson demonstrates spans from requests after startup."
     },
     "notes": {
-      "state": "pending",
-      "owner": "AppRook maintainers",
-      "note": "List the Java accessor and the tracing startup boundary for 1.0.0."
+      "state": "ready",
+      "note": "Describe the SecurityProfile.forDeployment accessor and the deployment boundary for configured OTLP tracing.",
+      "files": [
+        "docs/developer/release-notes-1.0.0.md"
+      ]
     },
     "migration": {
       "state": "ready",
