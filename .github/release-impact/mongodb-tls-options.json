@@ -27,9 +27,11 @@
       "note": "The provider coordinates and dependencies are unchanged."
     },
     "guide": {
-      "state": "pending",
-      "note": "Explain that ssl and tls must agree when configured together.",
-      "owner": "AppRook maintainers"
+      "state": "ready",
+      "note": "Use consistent MongoDB TLS settings.",
+      "files": [
+        "docs/developer/configs/services.md"
+      ]
     },
     "how-to": {
       "state": "not-needed",
@@ -40,9 +42,11 @@
       "note": "Both existing option names and method signatures remain available."
     },
     "configs": {
-      "state": "pending",
-      "note": "Document the default and the behavior of conflicting explicit settings.",
-      "owner": "AppRook maintainers"
+      "state": "ready",
+      "note": "Document the default TLS state and rejection of conflicting explicit settings.",
+      "files": [
+        "docs/developer/configs/services.md"
+      ]
     },
     "example": {
       "state": "not-needed",
@@ -68,9 +72,11 @@
       ]
     },
     "migration": {
-      "state": "pending",
-      "note": "Check for contradictory ssl and tls values before upgrading.",
-      "owner": "AppRook maintainers"
+      "state": "ready",
+      "note": "Remove conflicting tls and ssl options before upgrading.",
+      "files": [
+        "docs/developer/migrate-to-1.0.0.md"
+      ]
     }
   }
 }

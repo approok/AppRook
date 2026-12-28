@@ -8,6 +8,12 @@ Use these pages to look up a Java contract or an HTTP response. Entries marked *
 - [Context](../../../approok-core/src/main/java/com/approok/core/Context.java) — context callbacks, workers and timers (*source Javadoc*).
 - [Future](../../../approok-core/src/main/java/com/approok/core/async/Future.java) and [Promise](../../../approok-core/src/main/java/com/approok/core/async/Promise.java) — asynchronous results and completion (*source Javadoc*).
 
+## Cluster transport API
+
+- [Deployment security profile](../../../approok-core/src/main/java/com/approok/core/app/SecurityProfile.java) and [CommunicationSpiConfig](../../../approok-core/src/main/java/com/approok/core/socket/spi/CommunicationSpiConfig.java) — profile selection, inbound frame sizes and registered message types (*source Javadoc*).
+- [DiscoveryConfig](../../../approok-core/src/main/java/com/approok/core/cluster/discovery/DiscoveryConfig.java) and [TcpMemoryBudget.Settings](../../../approok-core/src/main/java/com/approok/core/socket/tcp/TcpMemoryBudget.java) — Discovery settings, shared TCP memory and the Discovery reserve (*source Javadoc*).
+- [Network settings and examples](../configs/network.md#inbound-frame-limits-and-memory) — JSON paths, budgets and scope.
+
 ## Messaging APIs
 
 - [EventBus request/reply](eventbus-request-reply.md) — registration, callback timing, terminal replies and cleanup.
