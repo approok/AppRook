@@ -1,0 +1,23 @@
+{
+  "change": "Update the root README after the AppRook 1.0.0 release",
+  "owner": "AppRook maintainers",
+  "next": "Review the README links and Quickstart when the next stable version ships.",
+  "impact": "process",
+  "semver": "none",
+  "target": "unassigned",
+  "outputs": {
+    "code": {"state": "not-needed", "note": "The README update leaves runtime behavior unchanged."},
+    "tests": {"state": "not-needed", "note": "The existing documentation and delivery checks cover this edit."},
+    "catalog": {"state": "not-needed", "note": "The module list and package coordinates stay the same."},
+    "guide": {"state": "ready", "note": "The README identifies the stable release and links to the versioned guide, Javadoc, Starter, upgrade steps and release notes.", "files": ["README.md"]},
+    "how-to": {"state": "ready", "note": "The Quickstart shows how to add AppRook Core to a Maven project or run the bundled example from the release tag.", "files": ["README.md"]},
+    "api": {"state": "not-needed", "note": "The README links to existing Javadoc. Public APIs are unchanged."},
+    "configs": {"state": "not-needed", "note": "The Maven snippet uses existing repository settings."},
+    "example": {"state": "not-needed", "note": "The Quickstart uses the existing Hello World example."},
+    "json": {"state": "not-needed", "note": "The example requires no new JSON configuration."},
+    "site": {"state": "not-needed", "note": "The README links to existing versioned pages."},
+    "demo": {"state": "not-needed", "note": "The existing demo and previews stay unchanged."},
+    "notes": {"state": "not-needed", "note": "This post-release edit points readers to the existing 1.0.0 release notes."},
+    "migration": {"state": "not-needed", "note": "The README links to the existing upgrade guide and adds no migration steps."}
+  }
+}
