@@ -4,7 +4,11 @@
 [![Maven build](https://img.shields.io/badge/build-Maven-9C2638)](#build-from-source)
 [![License Apache-2.0](https://img.shields.io/badge/license-Apache%202.0-365A74)](LICENSE)
 
-[Quickstart](#quickstart) · [Developer guide](docs/developer/README.md) · [Examples](approok-examples/README.md) · [Architecture and configuration](approok-app/docs/README.md) · [Management demo](approok-examples/management-demo.md) · [Roadmap](ROADMAP.md)
+**AppRook 1.0.0 is the current stable release.** Packages target Java 21. Build and consumer checks passed on JDK 21 and 25.
+
+[GitHub Release v1.0.0](https://github.com/approok/AppRook/releases/tag/v1.0.0) · [1.0.0 developer guide](https://approok.com/docs/1.0.0/) · [Javadoc](https://approok.com/javadoc/1.0.0/) · [Download Web API Starter with Auth](https://approok.com/docs/1.0.0/starter/downloads/starter-1.0.0-auth.zip)
+
+[Quickstart](#quickstart) · [Examples](approok-examples/README.md) · [Architecture and configuration](approok-app/docs/README.md) · [Management demo](approok-examples/management-demo.md) · [Roadmap](ROADMAP.md)
 
 ## What is AppRook?
 
@@ -19,13 +23,11 @@ AppRook is the open-source release of WiLabs, a Java platform that has run data-
 - **Up to ~400 nodes** in a single deployment
 - **Audited** by bank security teams and Turkey's banking regulator (BDDK)
 
-*AppRook 0.1.0 is WiLabs 9.5.36, renamed for open source. Banks don't allow us to name them. See the [roadmap](ROADMAP.md) for what comes before 1.0.*
+*AppRook 0.1.0 is WiLabs 9.5.36, renamed for open source. Banks don't allow us to name them.*
 
-## Upcoming Releases
+## Release notes and roadmap
 
-AppRook 1.0.0 is in development. The next stable release targets Java 21 and 25 validation, AppRook type names with 1.x compatibility, a Starter, local container image builds, inside-Pod health probes, and EventBus measurements in a single JVM and across two nodes. See the [roadmap](ROADMAP.md), [migration guide](docs/developer/migrate-to-1.0.0.md) and [changelog](CHANGELOG.md) for the acceptance scope.
-
-AppRook Maven is planned as the primary 1.0.0 distribution channel, with Azure Maven as an alternative. Maven Central distribution for 1.0.0 remains pending. Version 0.1.0 remains available on Maven Central. [AppRook Maven](https://maven.approok.com/releases/) · [Azure Maven](https://approokmaven.z16.web.core.windows.net/releases/)
+See the [1.0.0 migration guide](https://approok.com/docs/1.0.0/upgrade/) and [changelog](https://approok.com/docs/1.0.0/release-notes/) for upgrade steps and release history.
 
 The 1.2.0 plan includes the following work.
 
@@ -75,10 +77,36 @@ Scrape application metrics with Prometheus or export request traces to an OpenTe
 
 ## Quickstart
 
+### Use AppRook Core in a Maven project
+
+AppRook 1.0.0 is available from [AppRook Maven](https://maven.approok.com/releases/) and the alternative [Azure Maven](https://approokmaven.z16.web.core.windows.net/releases/). Maven Central publication for 1.0.0 is pending.
+
+Add these entries inside your project's `<project>` element. If you already have a `<repositories>` or `<dependencies>` section, add the corresponding entry there.
+
+```xml
+<repositories>
+  <repository>
+    <id>approok-releases</id>
+    <url>https://maven.approok.com/releases/</url>
+  </repository>
+</repositories>
+<dependencies>
+  <dependency>
+    <groupId>com.approok</groupId>
+    <artifactId>approok-core</artifactId>
+    <version>1.0.0</version>
+  </dependency>
+</dependencies>
+```
+
+To use Azure Maven, set the repository ID to `approok-azure` and use the Azure Maven URL above.
+
+### Run the bundled example from source
+
 Build this source tree with JDK 21 or 25 and Apache Maven 3.10.0. The resulting AppRook packages target Java 21. Run `mvn -version` to check which JDK Maven is using. Clone the repository and build the examples.
 
 ```sh
-git clone https://github.com/approok/AppRook.git
+git clone --branch v1.0.0 https://github.com/approok/AppRook.git
 cd AppRook
 mvn -pl approok-examples -am package -DskipTests
 ```
